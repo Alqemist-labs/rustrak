@@ -9,7 +9,6 @@ import {
   FactList,
   Figure,
   FigureStrip,
-  formatSpanDuration,
   Tag,
   TimeSeriesChart,
 } from '@rustrak/ui';
@@ -21,9 +20,10 @@ import {
   perMinute,
 } from '@/features/transaction/model/endpoints';
 import { useRelativeTime } from '@/shared/i18n/use-now';
-import { axisDuration, isDaily } from '@/shared/lib/chart-format';
+import { isDaily } from '@/shared/lib/chart-format';
 import { Link } from '@/shared/ui/components/link';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
+import { useAxisDuration, useDuration } from '@/shared/ui/hooks/use-duration';
 
 /*
  * The pieces of an endpoint's page. The page lays them out the way the
@@ -44,6 +44,7 @@ export function EndpointFigures({
 }) {
   const t = useTranslations('performance.detail');
   const format = useFormatter();
+  const duration = useDuration();
   const tone = failureTone(group.failure_rate);
   const percent = (value: number) =>
     format.number(value, { style: 'percent', maximumFractionDigits: 1 });
@@ -60,11 +61,7 @@ export function EndpointFigures({
           })
         : null,
     ],
-    [
-      'p95',
-      formatSpanDuration(group.p95_ms),
-      t('p50', { time: formatSpanDuration(group.p50_ms) }),
-    ],
+    ['p95', duration(group.p95_ms), t('p50', { time: duration(group.p50_ms) })],
     [
       t('failures'),
       <span className={tone ? FAILURE_TEXT[tone] : undefined}>
@@ -77,7 +74,7 @@ export function EndpointFigures({
     [
       t('timeSpent'),
       percent(group.time_share),
-      t('totalTime', { time: formatSpanDuration(group.total_ms) }),
+      t('totalTime', { time: duration(group.total_ms) }),
     ],
   ];
 
@@ -102,15 +99,16 @@ export function EndpointFacts({
 }) {
   const t = useTranslations('performance.detail');
   const format = useFormatter();
+  const duration = useDuration();
   const relativeTime = useRelativeTime();
   const last = new Date(group.last_seen);
   const facts: [string, ReactNode][] = [
     [t('operation'), op && <span className="font-mono">{op}</span>],
     [t('environment'), environment ?? t('allEnvironments')],
-    ['p50', formatSpanDuration(group.p50_ms)],
-    ['p95', formatSpanDuration(group.p95_ms)],
-    ['p99', formatSpanDuration(group.p99_ms)],
-    [t('average'), formatSpanDuration(group.avg_ms)],
+    ['p50', duration(group.p50_ms)],
+    ['p95', duration(group.p95_ms)],
+    ['p99', duration(group.p99_ms)],
+    [t('average'), duration(group.avg_ms)],
     [
       t('lastSeen'),
       <span title={format.dateTime(last, 'dateTime')}>
@@ -136,6 +134,7 @@ export function LatencyChart({
 }) {
   const t = useTranslations('performance.detail');
   const label = useBucketLabel(isDaily(points));
+  const axisDuration = useAxisDuration();
   return (
     <TimeSeriesChart
       data={points.map((p) => ({
@@ -196,6 +195,7 @@ export function SlowestSamples({
 }) {
   const t = useTranslations('performance.detail');
   const relativeTime = useRelativeTime();
+  const duration = useDuration();
   if (rows.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{t('noSamples')}</p>;
   }
@@ -231,9 +231,7 @@ export function SlowestSamples({
                   className="flex items-center gap-3 after:absolute after:inset-0"
                 >
                   <span className="w-16 shrink-0 text-right font-mono text-fg text-mono-sm tabular-nums">
-                    {row.duration_ms == null
-                      ? '–'
-                      : formatSpanDuration(row.duration_ms)}
+                    {row.duration_ms == null ? '–' : duration(row.duration_ms)}
                   </span>
                   <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-pill bg-surface-chip">
                     <span
