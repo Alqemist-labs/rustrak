@@ -7,7 +7,8 @@
 //!
 //! - **Figures and trend** come from `transactions`, as the endpoint list's
 //!   do. No index of it starts with `(project_id, timestamp)`, so the window
-//!   filters the project's transactions instead of bounding the read.
+//!   alone does not bound the read; PostgreSQL 18 may skip-scan
+//!   `idx_transactions_group_window` when a project has few endpoints.
 //! - **The time breakdown** reads the spans of a sample of the window's
 //!   transactions through `idx_spans_transaction`: at most [`SAMPLED`] in
 //!   all, spread over the buckets. Picking the sample reads the transactions
