@@ -101,7 +101,7 @@ describe('sentry-ruby exceptions', () => {
       values: [
         {
           type: 'RuntimeError',
-          value: 'Vérification (RuntimeError)',
+          value: 'something went wrong',
           stacktrace: {
             frames: [
               {
