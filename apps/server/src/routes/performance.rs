@@ -159,7 +159,7 @@ pub async fn get_breakdown(
 ))]
 /// Returns the database statements of the window grouped by shape (the same
 /// SQL with different values is one), with their calls, time, mean, slowest
-/// call and share of all database time, the largest share first.
+/// call and share of all database time, ranked by `sort`.
 pub async fn list_queries(
     pool: web::Data<DbPool>,
     path: web::Path<i32>,

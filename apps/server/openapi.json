@@ -11408,7 +11408,7 @@
         "tags": [
           "Performance"
         ],
-        "summary": "Returns the database statements of the window grouped by shape (the same\nSQL with different values is one), with their calls, time, mean, slowest\ncall and share of all database time, the largest share first.",
+        "summary": "Returns the database statements of the window grouped by shape (the same\nSQL with different values is one), with their calls, time, mean, slowest\ncall and share of all database time, ranked by `sort`.",
         "operationId": "performance.listQueries",
         "parameters": [
           {
@@ -26088,7 +26088,7 @@
             "items": {
               "$ref": "#/components/schemas/SlowQueryEndpoint"
             },
-            "description": "The endpoints and jobs it runs in, the most time first."
+            "description": "The endpoints and jobs it runs in, the most time first. A call\nstreamed in a segment has no transaction and counts in none."
           },
           "p50_ms": {
             "type": "number",
@@ -26899,7 +26899,7 @@
       },
       "TimeBreakdown": {
         "type": "object",
-        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on up to 2000 transactions in all, spread over the buckets and\npicked at random, and scaled to all of them: `sampled` of `count`.",
+        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on up to 2000 transactions in all, spread over the buckets and\npicked at random, and scaled to all of them: `sampled` of `count`. A\ntransaction made from a streamed segment's root has no spans of its own,\nso its time counts as `other_ms`.",
         "required": [
           "count",
           "sampled",
@@ -26922,7 +26922,7 @@
           "sampled": {
             "type": "integer",
             "format": "int64",
-            "description": "How many of them were read span by span; all of them up to the limit."
+            "description": "How many of them were read span by span. Each bucket reads up to its\nshare of the 2000 (80 an hour over 24 hours), so a busy bucket is\nsampled even when the window holds fewer."
           },
           "time": {
             "$ref": "#/components/schemas/TimeByCategory",

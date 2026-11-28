@@ -5,12 +5,14 @@
 //! Everything is read from `transactions` and `spans` as they are, with no
 //! table of its own:
 //!
-//! - **Figures and trend** come from `transactions` through
-//!   `idx_transactions_group_window`, as the endpoint list does.
+//! - **Figures and trend** come from `transactions`, as the endpoint list's
+//!   do. No index of it starts with `(project_id, timestamp)`, so the window
+//!   filters the project's transactions instead of bounding the read.
 //! - **The time breakdown** reads the spans of a sample of the window's
 //!   transactions through `idx_spans_transaction`: at most [`SAMPLED`] in
-//!   all, spread over the buckets. Picking the sample still reads every
-//!   transaction of the window; only the span read is bounded.
+//!   all, spread over the buckets. Picking the sample reads the transactions
+//!   as the figures do; only the span read is bounded. A segment's streamed
+//!   spans are not tied to its transaction, so they are not read.
 //! - **Slow queries** read every database span of the window through
 //!   `idx_spans_project_start`, grouped by raw statement in SQL and merged by
 //!   [`fingerprint`] here. No index holds a span's duration, so that read

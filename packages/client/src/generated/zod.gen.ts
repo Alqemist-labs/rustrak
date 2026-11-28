@@ -2490,7 +2490,9 @@ export const zTimeBreakdownPoint = z.object({
  * Where the transactions' time goes, over the window and bucket by bucket.
  *
  * Measured on up to 2000 transactions in all, spread over the buckets and
- * picked at random, and scaled to all of them: `sampled` of `count`.
+ * picked at random, and scaled to all of them: `sampled` of `count`. A
+ * transaction made from a streamed segment's root has no spans of its own,
+ * so its time counts as `other_ms`.
  */
 export const zTimeBreakdown = z.object({
     count: z.int(),
