@@ -164,16 +164,8 @@ impl PerformanceIssues {
         for problem in &problems {
             let key = grouping_key(&detection.transaction, &problem.query);
             let key_hash = crate::services::hash_grouping_key(&key);
-            if processors.errors.is_draining() {
-                return Ok(());
-            }
-            if !processors
-                .performance
-                .take_slot(detection.project_id, &key_hash, Utc::now())
-            {
-                continue;
-            }
-            // Turned away like an event while the spool is full.
+            // Turned away like an event while the server drains or the spool
+            // is full, before it takes one of the hour's slots.
             let pending = processors
                 .errors
                 .pending()
@@ -181,6 +173,12 @@ impl PerformanceIssues {
                 .installation;
             if processors.admit(pending).is_err() {
                 return Ok(());
+            }
+            if !processors
+                .performance
+                .take_slot(detection.project_id, &key_hash, Utc::now())
+            {
+                continue;
             }
             let event_id = occurrence_event_id(detection.event_id, &key);
             let event = occurrence_event(&detection, problem, event_id);

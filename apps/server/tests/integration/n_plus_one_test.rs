@@ -8,6 +8,8 @@ use chrono::Utc;
 use rustrak::app::AppState;
 use rustrak::config::{Config, NPlusOneConfig};
 use rustrak::db::DbPool;
+use rustrak::digest::performance::PerformanceIssues;
+use rustrak::digest::processors::ProcessorCtx;
 use rustrak::models::{
     AlertRuleChannelInput, AlertType, CreateAlertIntegration, CreateAlertRule, CreateProject,
     Project, ProviderType,
@@ -30,6 +32,14 @@ async fn setup() -> Setup {
 }
 
 async fn setup_with(n_plus_one: NPlusOneConfig) -> Setup {
+    setup_config(|config| Config {
+        n_plus_one,
+        ..config
+    })
+    .await
+}
+
+async fn setup_config(configure: impl FnOnce(Config) -> Config) -> Setup {
     let db = TestDb::new().await;
     let project = ProjectService::create(
         &db.pool,
@@ -42,10 +52,7 @@ async fn setup_with(n_plus_one: NPlusOneConfig) -> Setup {
     .await
     .unwrap();
     let ingest = tempfile::tempdir().unwrap();
-    let config = Config {
-        n_plus_one,
-        ..crate::common::config_with_ingest_dir(ingest.path())
-    };
+    let config = configure(crate::common::config_with_ingest_dir(ingest.path()));
     let state = crate::common::state(&db.pool, config).await;
     Setup {
         db,
@@ -327,6 +334,48 @@ async fn an_issue_stores_at_most_its_hourly_share_of_occurrences() {
             .await
             .unwrap();
     assert_eq!(transactions, 4);
+}
+
+#[actix_web::test]
+async fn a_full_spool_leaves_the_hours_occurrences_to_later_transactions() {
+    let s = setup_config(|config| Config {
+        ingest_max_pending_events: 1,
+        n_plus_one: NPlusOneConfig {
+            max_events_per_hour: 1,
+            ..NPlusOneConfig::default()
+        },
+        ..config
+    })
+    .await;
+    // Ingest would shed the transaction itself while the spool is full:
+    // stored and handed over directly, it reaches the stage at that moment.
+    let pending = s.state.processors.errors.pending();
+    let waiting = Uuid::new_v4();
+    pending.insert(s.project.id, waiting);
+    let ctx = ProcessorCtx {
+        pool: s.db.pool.clone(),
+        project_id: s.project.id,
+        event_id: Uuid::new_v4(),
+        ingested_at: Utc::now(),
+        remote_addr: None,
+        keep_ai_spans: true,
+    };
+    let payload = transaction("PostsController#index", 6).to_string();
+    let detection = s
+        .state
+        .processors
+        .transactions
+        .process_and_collect(payload.into(), &ctx, true)
+        .await
+        .unwrap()
+        .unwrap();
+    PerformanceIssues::submit(&s.state.processors, &s.db.pool, detection);
+    s.state.processors.performance.idle_for_test().await;
+    pending.remove(s.project.id, waiting);
+
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
+    let rows = wait_for_events(&s, 1).await;
+    assert_eq!(rows[0].digested_event_count, 1);
 }
 
 async fn rule(s: &Setup, alert_type: AlertType, conditions: Value) {
