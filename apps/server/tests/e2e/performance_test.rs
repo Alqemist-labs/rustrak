@@ -3,7 +3,7 @@
 
 use super::sentry_sdk_test::{count_rows, post_items, TestServer};
 use crate::common::{create_test_project, create_test_token, TestDb};
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use rustrak::services::performance::query_id;
 use serde_json::{json, Value};
 
@@ -80,12 +80,30 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
         .await;
         assert_eq!(status, 200);
     }
+    // A failed request of the day before, without spans so that the
+    // window's queries stay as they are.
+    let mut old = transaction("GET /old", "http.server", "production", "");
+    old["spans"] = json!([]);
+    old["contexts"]["trace"]["status"] = json!("internal_error");
+    let status = post_items(
+        &server,
+        &project,
+        &[(json!({ "type": "transaction" }), old)],
+    )
+    .await;
+    assert_eq!(status, 200);
     crate::common::eventually(|| async {
-        (count_rows(&db.pool, "transactions", project.id).await == 4
+        (count_rows(&db.pool, "transactions", project.id).await == 5
             && !crate::common::has_files(server.ingest_dir.path()))
         .then_some(())
     })
     .await;
+
+    sqlx::query("UPDATE transactions SET timestamp = $1 WHERE transaction_name = 'GET /old'")
+        .bind(Utc::now() - Duration::hours(30))
+        .execute(&db.pool)
+        .await
+        .unwrap();
 
     let p = project.id;
     let overview = read(
@@ -95,7 +113,11 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
     )
     .await;
     assert_eq!(overview["current"]["count"], 4);
-    assert_eq!(overview["previous"]["count"], 0);
+    assert_eq!(overview["current"]["failures"], 0);
+    assert_eq!(overview["previous"]["count"], 1);
+    assert_eq!(overview["previous"]["failures"], 1);
+    let p50 = overview["previous"]["p50_ms"].as_f64().unwrap();
+    assert!((p50 - 200.0).abs() < 0.01, "{overview}");
     assert_eq!(overview["points"].as_array().unwrap().len(), 25);
     let jobs = read(
         &server,

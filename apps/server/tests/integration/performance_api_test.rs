@@ -425,6 +425,40 @@ async fn the_breakdown_counts_a_clock_running_ahead_in_the_current_bucket() {
     assert_eq!(counts[counts.len() - 4], 1, "{counts:?}");
 }
 
+/// Over 90 days a daily bucket reads 21 of its transactions (2000 / 91
+/// buckets): 50 alike are split as the ones read are, sampled or not.
+#[actix_web::test]
+async fn the_breakdown_scales_a_buckets_sample_to_all_of_it() {
+    let db = TestDb::new().await;
+    let p = create_test_project(&db.pool, "Busy").await.id;
+    for _ in 0..50 {
+        store(
+            &db.pool,
+            p,
+            "GET /busy",
+            "http.server",
+            "production",
+            100.0,
+            &[("db.sql.active_record", "SELECT 1", 0.0, 40.0)],
+        )
+        .await;
+    }
+
+    let (status, breakdown) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/breakdown?period=90d"),
+    )
+    .await;
+    assert_eq!(status, 200, "{breakdown}");
+    assert_eq!(breakdown["count"], 50);
+    assert!(breakdown["sampled"].as_i64().unwrap() < 50, "{breakdown}");
+    // Timestamps in seconds as floats: within a millisecond in all.
+    let time = &breakdown["time"];
+    let ms = |key: &str| time[key].as_f64().unwrap();
+    assert!((ms("database_ms") - 2000.0).abs() < 1.0, "{time}");
+    assert!((ms("other_ms") - 3000.0).abs() < 1.0, "{time}");
+}
+
 /// The same check as every other performance read: no permission on the
 /// project, 403; not in it at all, 404.
 #[actix_web::test]
