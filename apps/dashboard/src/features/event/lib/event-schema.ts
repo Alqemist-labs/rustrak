@@ -104,11 +104,11 @@ const threadsSchema = z.union([
  */
 const breadcrumbSchema = z.object({
   timestamp: z.unknown().optional(),
-  type: z.string().optional(),
-  category: z.string().optional(),
-  message: z.string().optional(),
-  level: z.string().optional(),
-  data: z.record(z.string(), z.unknown()).optional(),
+  type: absent(z.string()),
+  category: absent(z.string()),
+  message: absent(z.string()),
+  level: absent(z.string()),
+  data: absent(z.record(z.string(), z.unknown())),
 });
 
 /**

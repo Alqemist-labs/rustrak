@@ -157,6 +157,18 @@ describe('sentry-ruby exceptions', () => {
     expect(frames[1]?.module).toBeUndefined();
   });
 
+  it('keeps a breadcrumb sent without a message', () => {
+    const parsed = parseEventData({
+      breadcrumbs: {
+        values: [
+          { category: 'net.http', message: null, data: { method: 'GET' } },
+        ],
+      },
+    });
+
+    expect(normalizeBreadcrumbs(parsed.breadcrumbs)).toHaveLength(1);
+  });
+
   it('reads a thread with a null name and no stack trace', () => {
     const threads = normalizeThreads(parseEventData(rubyEvent).threads);
 
