@@ -2112,7 +2112,12 @@
       "openIssue": "Open as an issue",
       "back": "Back to the list"
     },
-    "spanCount": "{count, plural, =1 {# span} other {# spans}}"
+    "spanCount": "{count, plural, =1 {# span} other {# spans}}",
+    "query": {
+      "meta": {
+        "title": "Query | Performance | Rustrak"
+      }
+    }
   },
   "settings": {
     "nav": {
@@ -2972,6 +2977,94 @@
       "status": "Status",
       "spanId": "Span id",
       "missingInstrumentation": "missing instrumentation"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "endpoints": "Endpoints",
+      "queries": "Queries"
+    },
+    "overview": {
+      "throughput": "Throughput",
+      "perMinute": "{rate}/min",
+      "previous": "Before: {value}",
+      "failureRate": "Failure rate",
+      "responseTime": "Response time",
+      "throughputChart": "Throughput",
+      "breakdown": "Where the time goes",
+      "breakdownHint": "The average transaction of each interval, by what its time went to",
+      "breakdownSampled": "The average transaction of each interval, measured on {sampled, number} of {count, number} transactions",
+      "categories": {
+        "database_ms": "Database",
+        "http_ms": "Outgoing HTTP",
+        "cache_ms": "Cache",
+        "view_ms": "Templates",
+        "other_ms": "Application code"
+      },
+      "endpoint": "Name",
+      "timeShare": "Time spent",
+      "calls": "Calls",
+      "query": "Query",
+      "impact": "Database time",
+      "mean": "Mean",
+      "noQueries": "No database queries in this window",
+      "topWeb": "Web requests",
+      "topJobs": "Background jobs",
+      "topHint": "The most time spent in all",
+      "noWeb": "No web requests in this window",
+      "noJobs": "No background jobs in this window",
+      "topQueries": "Queries",
+      "topQueriesHint": "The most database time in all",
+      "allQueries": "All queries",
+      "kinds": {
+        "label": "Transactions",
+        "all": "All",
+        "web": "Web",
+        "background": "Jobs"
+      },
+      "windowSplit": "Over the window:"
+    },
+    "queries": {
+      "most": "Most first",
+      "perMinute": "{rate} per minute",
+      "environment": "Environment",
+      "search": "Search queries…",
+      "empty": "No database queries",
+      "columns": {
+        "query": "Query",
+        "impact": "Database time",
+        "calls": "Calls",
+        "mean": "Mean",
+        "max": "Slowest"
+      },
+      "detail": {
+        "crumb": "Query",
+        "figures": "Figures",
+        "calls": "Calls",
+        "perMinute": "{rate} per minute",
+        "mean": "Mean",
+        "p50": "p50 {time}",
+        "max": "Slowest {time}",
+        "impact": "Database time",
+        "totalTime": "{time} in all",
+        "duration": "Duration",
+        "durationHint": "Mean and p95 over the window",
+        "throughput": "Calls",
+        "throughputHint": "How often it ran",
+        "endpoints": "Where it runs",
+        "endpointsHint": "More than one call per transaction is the same query in a loop",
+        "noEndpoints": "Only in spans sent on their own",
+        "endpoint": "Endpoint or job",
+        "share": "Share",
+        "perTransaction": "Per transaction",
+        "slowest": "Slowest calls",
+        "slowestHint": "Open one to see its trace",
+        "transaction": "Transaction",
+        "when": "When",
+        "streamed": "Streamed span",
+        "statement": "Statement",
+        "operation": "Operation",
+        "slowestStatement": "The slowest call, as it ran"
+      }
     }
   },
   "access": {
