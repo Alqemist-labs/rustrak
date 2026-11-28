@@ -162,29 +162,4 @@ describe('sentry-ruby exceptions', () => {
 
     expect(threads).toEqual([{ id: 11160, crashed: true, current: true }]);
   });
-
-  it('keeps the line numbering when a null sits between real lines', () => {
-    const parsed = parseEventData({
-      exception: {
-        values: [
-          {
-            type: 'E',
-            stacktrace: {
-              frames: [
-                {
-                  lineno: 10,
-                  context_line: 'x',
-                  pre_context: [null, 'a', null, 'b'],
-                },
-              ],
-            },
-          },
-        ],
-      },
-    });
-
-    expect(
-      parsed.exception?.values?.[0]?.stacktrace?.frames?.[0]?.pre_context,
-    ).toEqual(['a', '', 'b']);
-  });
 });
