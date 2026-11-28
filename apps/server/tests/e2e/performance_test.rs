@@ -104,6 +104,12 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
         .execute(&db.pool)
         .await
         .unwrap();
+    // The staging request comes from a clock two hours ahead.
+    sqlx::query("UPDATE transactions SET timestamp = $1 WHERE environment = 'staging'")
+        .bind(Utc::now() + Duration::hours(2))
+        .execute(&db.pool)
+        .await
+        .unwrap();
 
     let p = project.id;
     let overview = read(
@@ -118,7 +124,11 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
     assert_eq!(overview["previous"]["failures"], 1);
     let p50 = overview["previous"]["p50_ms"].as_f64().unwrap();
     assert!((p50 - 200.0).abs() < 0.01, "{overview}");
-    assert_eq!(overview["points"].as_array().unwrap().len(), 25);
+    let points = overview["points"].as_array().unwrap();
+    assert_eq!(points.len(), 25);
+    // The clock ahead counts in the current bucket.
+    let counted: i64 = points.iter().map(|p| p["count"].as_i64().unwrap()).sum();
+    assert_eq!(counted, 4);
     let jobs = read(
         &server,
         &token,
