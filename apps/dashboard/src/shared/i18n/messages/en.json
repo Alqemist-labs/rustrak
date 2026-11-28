@@ -435,7 +435,12 @@
         "muted": "Archived",
         "all": "All"
       },
-      "project": "Project"
+      "project": "Project",
+      "categories": {
+        "label": "Issue category",
+        "error": "Errors",
+        "performance": "Performance"
+      }
     },
     "detail": {
       "linkCopied": "Link copied",
@@ -1983,7 +1988,8 @@
     },
     "issues": {
       "title": "Issues",
-      "subtitle": "Errors from {project}, grouped by what caused them"
+      "subtitle": "Errors from {project}, grouped by what caused them",
+      "subtitlePerformance": "N+1 queries found in the transactions of {project}, grouped by endpoint and query"
     },
     "logs": {
       "meta": {
@@ -2084,7 +2090,21 @@
       "sectionAttachments": "Attachments",
       "attachmentDownload": "Download",
       "attachmentsFailed": "Could not load the attachments",
-      "userFeedbackFailed": "Could not load the user feedback"
+      "userFeedbackFailed": "Could not load the user feedback",
+      "sectionNPlusOne": "N+1 query",
+      "nPlusOne": {
+        "summary": "The same query ran once per record, one after the other, where one query could have loaded them all.",
+        "loopSummary": "The same queries ran once per record, in a loop, where one query each could have loaded them all.",
+        "runs": "Ran",
+        "loopRuns": "Loop ran",
+        "times": "{count, plural, one {# time} other {# times}}",
+        "time": "Time",
+        "timeShare": "{duration}, {share} of the transaction",
+        "transaction": "Transaction",
+        "parent": "Under",
+        "op": "Operation",
+        "viewTrace": "View the trace"
+      }
     },
     "feedback": {
       "title": "User Feedback",
@@ -2971,7 +2991,15 @@
       "start": "Start",
       "status": "Status",
       "spanId": "Span id",
-      "missingInstrumentation": "missing instrumentation"
+      "missingInstrumentation": "missing instrumentation",
+      "nPlusOne": {
+        "title": "{count, plural, one {N+1 query} other {# N+1 queries}}",
+        "hint": "The repeated spans are marked in the trace",
+        "mark": "N+1",
+        "repeats": "×{count}",
+        "under": "under {parent}",
+        "openIssue": "Open the issue"
+      }
     }
   },
   "access": {

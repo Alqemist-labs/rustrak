@@ -435,7 +435,12 @@
         "muted": "已归档",
         "all": "全部"
       },
-      "project": "项目"
+      "project": "项目",
+      "categories": {
+        "label": "问题类别",
+        "error": "错误",
+        "performance": "性能"
+      }
     },
     "detail": {
       "linkCopied": "已复制链接",
@@ -1983,7 +1988,8 @@
     },
     "issues": {
       "title": "问题",
-      "subtitle": "{project} 的错误，按原因分组"
+      "subtitle": "{project} 的错误，按原因分组",
+      "subtitlePerformance": "在 {project} 的事务中发现的 N+1 查询，按端点和查询分组"
     },
     "logs": {
       "meta": {
@@ -2084,7 +2090,21 @@
       "sectionAttachments": "附件",
       "attachmentDownload": "下载",
       "attachmentsFailed": "无法加载附件",
-      "userFeedbackFailed": "无法加载用户反馈"
+      "userFeedbackFailed": "无法加载用户反馈",
+      "sectionNPlusOne": "N+1 查询",
+      "nPlusOne": {
+        "summary": "同一条查询按每条记录各执行一次、依次执行，而一条查询本可以一次全部加载。",
+        "loopSummary": "同一组查询按每条记录在循环中各执行一次，而每条查询本可以一次全部加载。",
+        "runs": "执行次数",
+        "loopRuns": "循环次数",
+        "times": "{count, plural, other {# 次}}",
+        "time": "耗时",
+        "timeShare": "{duration}，占事务的 {share}",
+        "transaction": "事务",
+        "parent": "所属",
+        "op": "操作",
+        "viewTrace": "查看追踪"
+      }
     },
     "feedback": {
       "title": "用户反馈",
@@ -2971,7 +2991,15 @@
       "start": "开始",
       "status": "状态",
       "spanId": "Span ID",
-      "missingInstrumentation": "缺少插桩"
+      "missingInstrumentation": "缺少插桩",
+      "nPlusOne": {
+        "title": "{count, plural, other {# 个 N+1 查询}}",
+        "hint": "重复的 span 已在追踪中标出",
+        "mark": "N+1",
+        "repeats": "×{count}",
+        "under": "位于 {parent}",
+        "openIssue": "打开问题"
+      }
     }
   },
   "access": {

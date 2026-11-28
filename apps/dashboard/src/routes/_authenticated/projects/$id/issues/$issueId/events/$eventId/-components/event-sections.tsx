@@ -4,6 +4,7 @@ import { useTranslations } from 'use-intl';
 import type { readEventPayload } from '@/features/event/lib/event-payload';
 import { readFeedback } from '@/features/event/lib/feedback';
 import { formatStackTraceAsText } from '@/features/event/lib/format-stack-trace';
+import { readNPlusOne } from '@/features/event/lib/n-plus-one';
 import { AttachmentsSection } from '@/features/event/ui/components/attachments-section';
 import { Breadcrumbs } from '@/features/event/ui/components/breadcrumbs';
 import { EventContext } from '@/features/event/ui/components/event-context';
@@ -11,6 +12,7 @@ import { EventDetails } from '@/features/event/ui/components/event-details';
 import { EventHighlights } from '@/features/event/ui/components/event-highlights';
 import { EventTags } from '@/features/event/ui/components/event-tags';
 import { FeedbackSection } from '@/features/event/ui/components/feedback-section';
+import { NPlusOneSection } from '@/features/event/ui/components/n-plus-one-section';
 import { RawJson } from '@/features/event/ui/components/raw-json';
 import type { FrameSourceUrl } from '@/features/event/ui/components/stack-frame-item';
 import { StackTrace } from '@/features/event/ui/components/stack-trace';
@@ -53,6 +55,7 @@ export function EventSections({
   const t = useTranslations('projectPages');
   const { breadcrumbs, contexts, modules, user, tags: safeTags, has } = payload;
   const feedback = readFeedback(eventData);
+  const nPlusOne = readNPlusOne(eventData);
   const attachmentHref = (attachment: AttachmentInfo) =>
     `/api/projects/${projectId}/attachments/${attachment.id}`;
   const attachments = attachmentsRead.data ?? [];
@@ -75,6 +78,19 @@ export function EventSections({
             }
             attachments={attachments}
             attachmentHref={attachmentHref}
+          />
+        </Section>
+      )}
+
+      {nPlusOne && (
+        <Section id="n-plus-one" title={t('event.sectionNPlusOne')}>
+          <NPlusOneSection
+            nPlusOne={nPlusOne}
+            traceHref={
+              nPlusOne.transactionId
+                ? `/projects/${projectId}/performance/${nPlusOne.transactionId}`
+                : null
+            }
           />
         </Section>
       )}

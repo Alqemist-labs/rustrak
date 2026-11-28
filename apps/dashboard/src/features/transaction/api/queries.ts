@@ -44,6 +44,22 @@ export const transactionQueries = {
           }),
         ),
     }),
+  /** The transaction's N+1 queries, with the spans each one repeats. */
+  performanceIssues: (projectId: number, transactionId: string) =>
+    queryOptions({
+      queryKey: [
+        ...transactionQueries.all(projectId),
+        'performance-issues',
+        transactionId,
+      ],
+      queryFn: ({ signal }) =>
+        orThrow(
+          api().transactions.getPerformanceIssues({
+            path: { project_id: projectId, transaction_id: transactionId },
+            signal,
+          }),
+        ),
+    }),
   stats: (projectId: number, query: TransactionStatsQuery = {}) =>
     queryOptions({
       queryKey: [...transactionQueries.all(projectId), 'stats', query],

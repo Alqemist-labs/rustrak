@@ -16,6 +16,14 @@ export const ISSUE_VIEWS = ['open', 'resolved', 'muted', 'all'] as const;
 
 export type IssueView = (typeof ISSUE_VIEWS)[number];
 
+/**
+ * What the issues are made of: errors, or performance issues found in
+ * transactions (N+1 queries). One list at a time, as the API serves them.
+ */
+export const ISSUE_CATEGORIES = ['error', 'performance'] as const;
+
+export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
+
 /** How each filterable column reads in the `q` string. */
 export const ISSUE_FILTER_VARIANTS: FilterVariants = {
   level: 'options',
@@ -110,12 +118,17 @@ const FILTER_PARAMS: Record<string, Apply> = {
   },
 };
 
-/** One table query, in a view, as the list endpoint's parameters. */
+/**
+ * One table query, in a view and a category, as the list endpoint's
+ * parameters. Errors are the API's default, so they send no category.
+ */
 export function issueListParams(
   query: DataTableQuery,
   view: IssueView,
+  category: IssueCategory = 'error',
 ): ListQuery {
   const params: ListQuery = { filter: STATUS[view] };
+  if (category !== 'error') params.category = category;
 
   if (query.search) params.q = query.search;
 

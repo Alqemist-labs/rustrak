@@ -435,7 +435,12 @@
         "muted": "Archivados",
         "all": "Todos"
       },
-      "project": "Proyecto"
+      "project": "Proyecto",
+      "categories": {
+        "label": "Categoría de problema",
+        "error": "Errores",
+        "performance": "Rendimiento"
+      }
     },
     "detail": {
       "linkCopied": "Enlace copiado",
@@ -1983,7 +1988,8 @@
     },
     "issues": {
       "title": "Problemas",
-      "subtitle": "Errores de {project}, agrupados por su causa"
+      "subtitle": "Errores de {project}, agrupados por su causa",
+      "subtitlePerformance": "Consultas N+1 encontradas en las transacciones de {project}, agrupadas por endpoint y consulta"
     },
     "logs": {
       "meta": {
@@ -2084,7 +2090,21 @@
       "sectionAttachments": "Adjuntos",
       "attachmentDownload": "Descargar",
       "attachmentsFailed": "No se pudieron cargar los adjuntos",
-      "userFeedbackFailed": "No se pudo cargar el feedback de usuarios"
+      "userFeedbackFailed": "No se pudo cargar el feedback de usuarios",
+      "sectionNPlusOne": "Consulta N+1",
+      "nPlusOne": {
+        "summary": "La misma consulta se ejecutó una vez por registro, una tras otra, cuando una sola consulta podría haberlos cargado todos.",
+        "loopSummary": "Las mismas consultas se ejecutaron una vez por registro, en bucle, cuando una consulta cada una podría haberlos cargado todos.",
+        "runs": "Ejecuciones",
+        "loopRuns": "Vueltas del bucle",
+        "times": "{count, plural, one {# vez} other {# veces}}",
+        "time": "Tiempo",
+        "timeShare": "{duration}, {share} de la transacción",
+        "transaction": "Transacción",
+        "parent": "Bajo",
+        "op": "Operación",
+        "viewTrace": "Ver la traza"
+      }
     },
     "feedback": {
       "title": "Feedback de usuarios",
@@ -2971,7 +2991,15 @@
       "start": "Inicio",
       "status": "Estado",
       "spanId": "Id del span",
-      "missingInstrumentation": "instrumentación ausente"
+      "missingInstrumentation": "instrumentación ausente",
+      "nPlusOne": {
+        "title": "{count, plural, one {Consulta N+1} other {# consultas N+1}}",
+        "hint": "Los spans repetidos están marcados en la traza",
+        "mark": "N+1",
+        "repeats": "×{count}",
+        "under": "bajo {parent}",
+        "openIssue": "Abrir el problema"
+      }
     }
   },
   "access": {

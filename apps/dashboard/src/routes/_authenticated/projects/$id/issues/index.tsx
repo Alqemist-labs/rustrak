@@ -3,6 +3,8 @@ import {
   type DataTableQuery,
   Page,
   PageHeader,
+  SegmentedControl,
+  SegmentedItem,
   Skeleton,
   Tab,
   TabList,
@@ -14,8 +16,10 @@ import { useDeferredValue } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { issueQueries } from '@/features/issue/api/queries';
 import {
+  ISSUE_CATEGORIES,
   ISSUE_FILTER_VARIANTS,
   ISSUE_VIEWS,
+  type IssueCategory,
   type IssueView,
   issueListParams,
   withServerQuery,
@@ -44,6 +48,8 @@ const PAGE_SIZE = 50;
  */
 interface IssuesSearch extends TableSearch {
   view?: IssueView;
+  /** Absent for errors, the list's default. */
+  category?: IssueCategory;
 }
 
 const table = tableSearch({
@@ -56,12 +62,24 @@ const table = tableSearch({
 function issuesList(projectId: number, search: IssuesSearch) {
   return issueQueries.list(
     projectId,
-    issueListParams(table.read(search), search.view ?? 'open'),
+    issueListParams(
+      table.read(search),
+      search.view ?? 'open',
+      search.category ?? 'error',
+    ),
   );
 }
 
-function toSearch(query: DataTableQuery, view: IssueView): IssuesSearch {
-  return { view: view === 'open' ? undefined : view, ...table.write(query) };
+function toSearch(
+  query: DataTableQuery,
+  view: IssueView,
+  category: IssueCategory,
+): IssuesSearch {
+  return {
+    view: view === 'open' ? undefined : view,
+    category: category === 'error' ? undefined : category,
+    ...table.write(query),
+  };
 }
 
 /** The address as typed search; a saved view's text goes through it too. */
@@ -72,8 +90,10 @@ function validateIssuesSearch(search: Record<string, unknown>): IssuesSearch {
     // then still open the view they name.
     searchOneOf(search.filter, ISSUE_VIEWS) ??
     'open';
+  const category = searchOneOf(search.category, ISSUE_CATEGORIES);
   return {
     view: view === 'open' ? undefined : view,
+    category: category === 'error' ? undefined : category,
     ...table.validate(search),
   };
 }
@@ -197,14 +217,20 @@ function IssuesScreen({
   const setQuery = (
     update: (previous: DataTableQuery) => DataTableQuery,
     nextView?: IssueView,
+    nextCategory?: IssueCategory,
   ) =>
     navigate({
       search: (previous) =>
         toSearch(
           update(table.read(previous)),
           nextView ?? previous.view ?? 'open',
+          nextCategory ?? previous.category ?? 'error',
         ),
     });
+  const firstPage = (previous: DataTableQuery) => ({
+    ...previous,
+    pagination: { ...previous.pagination, pageIndex: 0 },
+  });
 
   return (
     <div className="flex h-full flex-col">
@@ -217,21 +243,38 @@ function IssuesScreen({
           // Not `loading`: that is also true while a new filter loads, and
           // unmounting the menu then forgets the view being edited.
           !project ? undefined : (
-            <SavedViews
-              projectId={projectId}
-              page="issues"
-              search={search}
-              onApply={(next) =>
-                navigate({ search: validateIssuesSearch(next) })
-              }
-            />
+            <>
+              <SegmentedControl
+                aria-label={tIssues('table.categories.label')}
+                value={search.category ?? 'error'}
+                onValueChange={(next) =>
+                  setQuery(firstPage, undefined, next as IssueCategory)
+                }
+              >
+                {ISSUE_CATEGORIES.map((value) => (
+                  <SegmentedItem key={value} value={value}>
+                    {tIssues(`table.categories.${value}`)}
+                  </SegmentedItem>
+                ))}
+              </SegmentedControl>
+              <SavedViews
+                projectId={projectId}
+                page="issues"
+                search={search}
+                onApply={(next) =>
+                  navigate({ search: validateIssuesSearch(next) })
+                }
+              />
+            </>
           )
         }
         // What the page is, then how much of it there is.
         summary={
           project && page
             ? [
-                t('issues.subtitle', { project: project.name }),
+                search.category === 'performance'
+                  ? t('issues.subtitlePerformance', { project: project.name })
+                  : t('issues.subtitle', { project: project.name }),
                 tIssues('table.count', {
                   count: page.total_count,
                   display: format.number(page.total_count),
@@ -242,15 +285,7 @@ function IssuesScreen({
         tabs={
           <Tabs
             value={view}
-            onValueChange={(next) =>
-              setQuery(
-                (previous) => ({
-                  ...previous,
-                  pagination: { ...previous.pagination, pageIndex: 0 },
-                }),
-                next as IssueView,
-              )
-            }
+            onValueChange={(next) => setQuery(firstPage, next as IssueView)}
           >
             <TabList>
               {ISSUE_VIEWS.map((value) => (
