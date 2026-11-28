@@ -23,7 +23,6 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { IssueRow } from '@/features/issue/ui/components/issue-row';
-import { splitVersion } from '@/features/release/model/session-health';
 import {
   AdoptionBar,
   HealthRate,
@@ -31,6 +30,7 @@ import {
 import type { ApiError } from '@/shared/api/query';
 import { useRelativeTime } from '@/shared/i18n/use-now';
 import { isDaily } from '@/shared/lib/chart-format';
+import { splitVersion } from '@/shared/lib/release-version';
 import { DetailHeader } from '@/shared/ui/components/detail-layout';
 import { Link } from '@/shared/ui/components/link';
 import { QueryState } from '@/shared/ui/components/query-state';
