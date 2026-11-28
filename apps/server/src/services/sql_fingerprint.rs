@@ -258,8 +258,8 @@ mod tests {
     #[test]
     fn string_literals_and_escaped_quotes_become_one_placeholder() {
         assert_eq!(
-            fingerprint("SELECT * FROM venues WHERE name = 'O''Brien' AND status = 'published'"),
-            "SELECT * FROM venues WHERE name = ? AND status = ?"
+            fingerprint("SELECT * FROM authors WHERE name = 'O''Brien' AND status = 'active'"),
+            "SELECT * FROM authors WHERE name = ? AND status = ?"
         );
         assert_eq!(fingerprint("SELECT E'a\\'b'"), "SELECT ?");
     }
