@@ -122,6 +122,29 @@ describe('formatIssueMarkdown', () => {
     expect(md).not.toMatch(/SECRET|hunter2|abc&|X-Internal|cookie/i);
   });
 
+  it('redacts a key by its words, not by any substring', () => {
+    const out = build({
+      request: {
+        data: {
+          className: 'Cart',
+          passed: true,
+          password: 'x',
+          api_key: 'x',
+          creditCard: 'x',
+          csrftoken: 'x',
+        },
+      },
+      tags: { session_id: 'x', browser: 'Chrome' },
+    });
+    expect(out).toContain('"className":"Cart","passed":true');
+    expect(out).toContain('"password":"[Filtered]"');
+    expect(out).toContain('"api_key":"[Filtered]"');
+    expect(out).toContain('"creditCard":"[Filtered]"');
+    expect(out).toContain('"csrftoken":"[Filtered]"');
+    expect(out).toContain('- **session_id:** [Filtered]');
+    expect(out).toContain('- **browser:** Chrome');
+  });
+
   it('gives the user id, tags, runtime and trace id', () => {
     expect(md).toContain('## User\n\n- **ID:** 77');
     expect(md).not.toContain('1.2.3.4');

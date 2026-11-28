@@ -37,9 +37,19 @@ const KEPT_HEADERS = new Set([
   'x-requested-with',
 ]);
 
-/** Keys whose value is replaced, in the request and in frame variables. */
-const SENSITIVE_KEY =
-  /pass(word|wd)?|secret|token|api[-_]?key|authorization|cookie|credit|card|ssn|session/i;
+/** Sensitive anywhere in a key, as in `csrftoken` or `user[password]`. */
+const SENSITIVE =
+  /password|passwd|secret|token|api[-_]?key|authorization|cookie|credit|session/;
+/** Sensitive only as a whole word: `card_number`, not `discard`. */
+const SENSITIVE_WORDS = new Set(['pass', 'card', 'ssn']);
+
+function isSensitive(key: string): boolean {
+  const words = key.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase();
+  return (
+    SENSITIVE.test(words) ||
+    words.split(/[^a-z\d]+/).some((word) => SENSITIVE_WORDS.has(word))
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -65,7 +75,7 @@ function redact(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, v]) => [
       key,
-      SENSITIVE_KEY.test(key) ? '[Filtered]' : redact(v, depth + 1),
+      isSensitive(key) ? '[Filtered]' : redact(v, depth + 1),
     ]),
   );
 }
@@ -79,9 +89,7 @@ function redactQuery(query: string): string {
     .split('&')
     .map((pair) => {
       const [name = ''] = new URLSearchParams(pair).keys();
-      return SENSITIVE_KEY.test(name)
-        ? `${pair.split('=')[0]}=[Filtered]`
-        : pair;
+      return isSensitive(name) ? `${pair.split('=')[0]}=[Filtered]` : pair;
     })
     .join('&');
 }
@@ -318,7 +326,10 @@ export function formatIssueMarkdown({
       'Tags',
       list(
         ...Object.entries(payload.tags).map(([key, value]) =>
-          item(oneLine(key, 100), oneLine(value, 200)),
+          item(
+            oneLine(key, 100),
+            isSensitive(key) ? '[Filtered]' : oneLine(value, 200),
+          ),
         ),
       ),
     ),
