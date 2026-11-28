@@ -7,7 +7,6 @@ import {
   DataTable,
   type DataTableQuery,
   EnvironmentIcon,
-  formatSpanDuration,
   QueryBar,
   type QueryField,
   useDataTable,
@@ -16,6 +15,7 @@ import { type ReactNode, useMemo } from 'react';
 import { useTranslations } from 'use-intl';
 import type { TransactionKind } from '@/features/transaction/model/performance';
 import { ShareBar } from '@/features/transaction/ui/components/share-bar';
+import { useDuration } from '@/shared/ui/hooks/use-duration';
 import { useStableFormatter } from '@/shared/ui/hooks/use-stable-formatter';
 
 const column = createDataTableColumnHelper<SlowQuery>();
@@ -55,15 +55,14 @@ export function SlowQueriesTable({
 }) {
   const t = useTranslations('performance');
   const format = useStableFormatter();
+  const spanDuration = useDuration();
   const impact = kind
     ? t('queries.columns.impactOf', { kind: t(`overview.kinds.${kind}`) })
     : t('queries.columns.impact');
 
   const columns = useMemo(() => {
     const duration = (ms: number) => (
-      <span className="text-fg-secondary tabular-nums">
-        {formatSpanDuration(ms)}
-      </span>
+      <span className="text-fg-secondary tabular-nums">{spanDuration(ms)}</span>
     );
     const figure = { align: 'end' as const };
     // The server ranks from the most down; both directions read the same.
@@ -143,7 +142,7 @@ export function SlowQueriesTable({
         },
       }),
     ]);
-  }, [t, format, impact, kind]);
+  }, [t, format, impact, kind, spanDuration]);
 
   const fields = useMemo<QueryField[]>(
     () => [
