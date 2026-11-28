@@ -26899,7 +26899,7 @@
       },
       "TimeBreakdown": {
         "type": "object",
-        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on at most a few hundred transactions per bucket, picked at\nrandom, and scaled to all of them: `sampled` of `count`.",
+        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on up to 2000 transactions in all, spread over the buckets and\npicked at random, and scaled to all of them: `sampled` of `count`.",
         "required": [
           "count",
           "sampled",

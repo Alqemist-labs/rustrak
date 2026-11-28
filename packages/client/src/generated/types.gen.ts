@@ -3412,8 +3412,8 @@ export type TestIntegrationBody = {
 /**
  * Where the transactions' time goes, over the window and bucket by bucket.
  *
- * Measured on at most a few hundred transactions per bucket, picked at
- * random, and scaled to all of them: `sampled` of `count`.
+ * Measured on up to 2000 transactions in all, spread over the buckets and
+ * picked at random, and scaled to all of them: `sampled` of `count`.
  */
 export type TimeBreakdown = {
     /**
