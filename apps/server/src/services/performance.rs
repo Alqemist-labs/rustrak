@@ -45,7 +45,7 @@ use crate::services::transaction::{percentile_cont, TransactionKind};
 pub struct PerformanceService;
 
 /// The most transactions the time breakdown reads span by span.
-pub const SAMPLED: i64 = 2000;
+const SAMPLED: i64 = 2000;
 
 /// The fewest it reads per bucket, however many buckets there are.
 const SAMPLED_PER_BUCKET: i64 = 20;
