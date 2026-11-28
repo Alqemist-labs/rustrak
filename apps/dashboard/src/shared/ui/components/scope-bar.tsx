@@ -43,10 +43,8 @@ export function ScopeSegment({
   actions: MenuAction[];
 }) {
   // Its own box: an open menu puts focus guards beside its trigger, and the
-  // box keeps them from taking part in the bar's gap. On a phone each part
-  // starts at the width of what it says and shares what room is left, so a
-  // long value never cuts a short one ("Environnem…"), and in a header's
-  // sideways row of chips nothing is cut at all.
+  // box keeps them from taking part in the bar's gap. On a phone it starts
+  // at its content's width, so a short value never cuts a long one.
   return (
     <div
       className={cn(
