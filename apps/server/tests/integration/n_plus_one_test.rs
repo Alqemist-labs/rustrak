@@ -553,3 +553,92 @@ async fn another_projects_transaction_is_not_found() {
     let (status, _) = waterfall_issues(&s, other.id).await;
     assert_eq!(status, 404);
 }
+
+/// A span as an SDK that streams them sends it (#552), its attributes typed.
+fn streamed(span_id: &str, parent: Option<&str>, name: &str, at: f64, ms: f64) -> Value {
+    const SEGMENT: &str = "8632fabd5206435c";
+    let op = if parent.is_some() {
+        "db"
+    } else {
+        "http.server"
+    };
+    let attributes: serde_json::Map<String, Value> = [
+        ("sentry.op", op),
+        ("sentry.segment.id", SEGMENT),
+        ("sentry.segment.name", "GET /posts"),
+        ("db.system", "postgresql"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), json!({ "value": value, "type": "string" })))
+    .collect();
+    json!({
+        "trace_id": "da245123602b428cb8f92a34062b63c3",
+        "span_id": span_id,
+        "parent_span_id": parent,
+        "name": name,
+        "status": "ok",
+        "is_segment": parent.is_none(),
+        "start_timestamp": at,
+        "end_timestamp": at + ms / 1000.0,
+        "attributes": attributes,
+    })
+}
+
+/// A streamed segment has no transaction for ingest to hand over, so no
+/// issue is raised for it; its waterfall reads the spans as they are
+/// stored, and marks the N+1 among them all the same.
+#[actix_web::test]
+async fn a_streamed_segment_marks_its_n_plus_one_without_an_issue() {
+    use rustrak::digest::processors::{ProcessorCtx, SpanV2Processor};
+
+    let s = setup().await;
+    let root = "8632fabd5206435c";
+    let start = Utc::now().timestamp() as f64 - 10.0;
+    let mut items = vec![
+        streamed(root, None, "GET /posts", start, 1000.0),
+        streamed(
+            "c000000000000000",
+            Some(root),
+            "SELECT * FROM posts WHERE status = 'published'",
+            start + 0.001,
+            4.0,
+        ),
+    ];
+    let offenders: Vec<String> = (1..=6)
+        .map(|i| format!("{:016x}", 0xc000_u64 + i))
+        .collect();
+    for (i, id) in offenders.iter().enumerate() {
+        items.push(streamed(
+            id,
+            Some(root),
+            &format!("SELECT * FROM authors WHERE id = {i}"),
+            start + 0.01 + i as f64 * 0.012,
+            12.0,
+        ));
+    }
+    let body = json!({ "version": 2, "items": items });
+    SpanV2Processor
+        .process(
+            serde_json::to_vec(&body).unwrap().into(),
+            &ProcessorCtx {
+                pool: s.db.pool.clone(),
+                project_id: s.project.id,
+                event_id: Uuid::new_v4(),
+                ingested_at: Utc::now(),
+                remote_addr: None,
+                keep_ai_spans: true,
+            },
+        )
+        .await
+        .unwrap();
+
+    let (status, body) = waterfall_issues(&s, s.project.id).await;
+
+    assert_eq!(status, 200, "{body}");
+    let found = body.as_array().unwrap();
+    assert_eq!(found.len(), 1, "{body}");
+    assert_eq!(found[0]["query"], "SELECT * FROM authors WHERE id = ?");
+    assert_eq!(found[0]["offender_span_ids"], json!(offenders));
+    assert_eq!(found[0]["issue_id"], Value::Null);
+    assert!(issues(&s.db.pool, s.project.id).await.is_empty());
+}
