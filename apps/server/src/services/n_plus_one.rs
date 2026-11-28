@@ -639,8 +639,10 @@ fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
         // if what lies between holds a query and something else (later
         // candidates are suffixes of it). The last one is left out: that
         // would be a plain N+1.
-        let start = (0..recent.len() - 1)
-            .position(|i| recent[i].key == step.key)
+        let start = recent
+            .iter()
+            .take(recent.len() - 1)
+            .position(|s| s.key == step.key)
             .filter(|&i| {
                 let mut pattern = recent.range(i..);
                 pattern.clone().any(|s| s.query && s.complete) && pattern.any(|s| s.key != step.key)
