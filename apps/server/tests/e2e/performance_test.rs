@@ -1,7 +1,7 @@
 //! The performance overview and the slow queries over real HTTP, on both
 //! backends: transactions sent as an SDK sends them, then each page's read.
 
-use super::sentry_sdk_test::{count_rows, post_items, TestServer};
+use crate::common::server::{count_rows, post_items, TestServer};
 use crate::common::{create_test_project, create_test_token, TestDb};
 use chrono::{Duration, Utc};
 use rustrak::services::performance::query_id;
