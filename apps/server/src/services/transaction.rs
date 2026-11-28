@@ -1,17 +1,21 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
+use crate::config::NPlusOneConfig;
 use crate::db::dialect::{like_pattern, since_utc};
 use crate::db::payload::Stored;
 use crate::db::DbPool;
+use crate::digest::performance::grouping_key;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    SpanResponse, TransactionDetailResponse, TransactionResponse, TransactionStatsResponse,
-    TransactionTimeseriesPoint,
+    SpanResponse, TransactionDetailResponse, TransactionPerformanceIssue, TransactionResponse,
+    TransactionStatsResponse, TransactionTimeseriesPoint,
 };
+use crate::services::hash_grouping_key;
+use crate::services::n_plus_one::{self, Trace};
 use crate::services::scope::bucket_hours;
 use crate::services::span::{span_data, span_object};
 use crate::services::span_description::hex_id;
@@ -497,6 +501,63 @@ impl TransactionService {
             .collect();
 
         Ok(spans)
+    }
+
+    /// The N+1 queries of a transaction, the slowest first, each with the
+    /// performance issue it is grouped in. Found again from the stored spans
+    /// with the detector the performance stage runs, so a waterfall marks the
+    /// spans an issue was raised for, whether its occurrence was stored or
+    /// the hourly cap left it out.
+    pub async fn performance_issues(
+        pool: &DbPool,
+        config: &NPlusOneConfig,
+        project_id: i32,
+        transaction_id: Uuid,
+    ) -> AppResult<Vec<TransactionPerformanceIssue>> {
+        let transaction = Self::get_by_id(pool, project_id, transaction_id).await?;
+        let spans = transaction
+            .data
+            .get("spans")
+            .and_then(|s| s.as_array())
+            .map_or(&[][..], Vec::as_slice);
+        let problems = match Trace::from_transaction(&transaction.data, spans) {
+            Some(trace) if config.enabled => n_plus_one::detect(&trace, config),
+            _ => Vec::new(),
+        };
+        if problems.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let hashes: Vec<String> = problems
+            .iter()
+            .map(|p| hash_grouping_key(&grouping_key(&transaction.transaction_name, &p.query)))
+            .collect();
+        let mut query = QueryBuilder::<crate::db::Db>::new(
+            "SELECT grouping_key_hash, issue_id FROM groupings WHERE project_id = ",
+        );
+        query
+            .push_bind(project_id)
+            .push(" AND grouping_key_hash IN (");
+        let mut list = query.separated(", ");
+        for hash in &hashes {
+            list.push_bind(hash);
+        }
+        query.push(")");
+        let issues: HashMap<String, Uuid> = query
+            .build_query_as::<(String, Uuid)>()
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect();
+
+        Ok(problems
+            .into_iter()
+            .zip(hashes)
+            .map(|(problem, hash)| TransactionPerformanceIssue {
+                issue_id: issues.get(&hash).copied(),
+                problem,
+            })
+            .collect())
     }
 
     /// Endpoints -- one per (transaction_name, op) -- with how often they

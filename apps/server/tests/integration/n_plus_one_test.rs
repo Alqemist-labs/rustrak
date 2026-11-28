@@ -528,7 +528,6 @@ async fn the_waterfall_marks_the_spans_the_issue_was_raised_for() {
     let found = body.as_array().unwrap();
     assert_eq!(found.len(), 1, "{body}");
     assert_eq!(found[0]["issue_id"], json!(rows[0].id));
-    assert_eq!(found[0]["title"], "N+1 Query");
     assert_eq!(found[0]["query"], VENUE_SHAPE);
     assert_eq!(found[0]["repeats"], 6);
     // Found again from the stored spans, they are the ones ingest found.

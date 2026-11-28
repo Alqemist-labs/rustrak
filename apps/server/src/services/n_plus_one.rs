@@ -32,6 +32,7 @@
 
 use crate::config::NPlusOneConfig;
 use crate::services::sql_fingerprint::fingerprint;
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -239,7 +240,9 @@ fn is_query_op(op: &str) -> bool {
 
 /// One N+1 found in a transaction. A query repeated in several places of
 /// the same transaction is one problem: its spans and times add up.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = NPlusOneQuery))]
 pub struct Problem {
     /// The repeated query's shape. A cycle's is the smallest shape among its
     /// queries, so a loop is named the same whichever record it was caught at.
@@ -251,7 +254,7 @@ pub struct Problem {
     /// The span the queries run under.
     pub parent_span_id: String,
     /// That span as Sentry shows it, `op - description`.
-    pub parent: String,
+    pub parent_span: String,
     /// The query that came before the repeats (a plain N+1), or the loop's
     /// queries (a cycle), as Sentry's `cause_span_ids`.
     pub cause_span_ids: Vec<String>,
@@ -259,7 +262,8 @@ pub struct Problem {
     pub offender_span_ids: Vec<String>,
     /// How many times the query (or the loop) ran.
     pub repeats: usize,
-    /// Time taken by the repeated spans, overlaps counted once.
+    /// Time taken by the repeated spans, overlaps counted once, to the
+    /// tenth of a millisecond.
     pub duration_ms: f64,
 }
 
@@ -286,6 +290,10 @@ pub fn detect(trace: &Trace, config: &NPlusOneConfig) -> Vec<Problem> {
             }
             None => merged.push(problem),
         }
+    }
+    // Spans are timed to the microsecond, in float seconds.
+    for problem in &mut merged {
+        problem.duration_ms = (problem.duration_ms * 10.0).round() / 10.0;
     }
     merged.sort_by(|a, b| b.duration_ms.total_cmp(&a.duration_ms));
     merged
@@ -517,7 +525,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
             pattern: vec![query.clone()],
             query,
             op: first.span.op.clone(),
-            parent: walk.parent_label(&parent_span_id),
+            parent_span: walk.parent_label(&parent_span_id),
             parent_span_id,
             cause_span_ids: vec![source.span.span_id.clone()],
             offender_span_ids: run.iter().map(|s| s.span.span_id.clone()).collect(),
@@ -710,7 +718,7 @@ fn cycle_problem(
         query: walk.shape(named).to_string(),
         op,
         pattern: shapes.iter().map(|&s| walk.shape(s).to_string()).collect(),
-        parent: walk.parent_label(parent_span_id),
+        parent_span: walk.parent_label(parent_span_id),
         parent_span_id: parent_span_id.to_string(),
         cause_span_ids: queries.iter().map(|s| s.span.span_id.clone()).collect(),
         offender_span_ids: offenders.iter().map(|s| s.span.span_id.clone()).collect(),

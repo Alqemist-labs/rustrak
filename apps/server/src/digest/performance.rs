@@ -262,6 +262,10 @@ pub fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
 /// `message` is what a server without performance issues makes of it: an
 /// event readable as what it is.
 pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid) -> Value {
+    let mut evidence = json!(problem);
+    evidence["transaction_id"] = json!(detection.transaction_id);
+    evidence["transaction_event_id"] = json!(detection.event_id.simple().to_string());
+    evidence["transaction_duration_ms"] = json!(detection.duration_ms);
     let mut event = json!({
         "type": "transaction",
         "event_id": event_id.simple().to_string(),
@@ -281,21 +285,7 @@ pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid
             "type": ISSUE_TYPE,
             "title": TITLE,
             "subtitle": problem.query,
-            "evidence": {
-                "transaction_id": detection.transaction_id,
-                "transaction_event_id": detection.event_id.simple().to_string(),
-                "transaction_duration_ms": detection.duration_ms,
-                "op": problem.op,
-                "query": problem.query,
-                "pattern": problem.pattern,
-                "parent_span_id": problem.parent_span_id,
-                "parent_span": problem.parent,
-                "cause_span_ids": problem.cause_span_ids,
-                "offender_span_ids": problem.offender_span_ids,
-                "repeats": problem.repeats,
-                // Spans are timed to the microsecond, in float seconds.
-                "duration_ms": (problem.duration_ms * 10.0).round() / 10.0,
-            },
+            "evidence": evidence,
         },
     });
     for (key, value) in [

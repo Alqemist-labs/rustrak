@@ -141,7 +141,7 @@ fn the_same_query_run_once_per_record_is_an_n_plus_one() {
     assert_eq!(problem.cause_span_ids, vec![source]);
     assert_eq!(problem.parent_span_id, VIEW);
     assert_eq!(
-        problem.parent,
+        problem.parent_span,
         "view.process_action.action_controller - EventsController#index"
     );
 }
@@ -439,7 +439,10 @@ fn a_loop_straight_under_the_transaction_is_reported() {
     let problems = spans.detect();
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert_eq!(problems[0].parent_span_id, ROOT);
-    assert_eq!(problems[0].parent, "http.server - EventsController#index");
+    assert_eq!(
+        problems[0].parent_span,
+        "http.server - EventsController#index"
+    );
     assert_eq!(problems[0].repeats, 40);
 }
 

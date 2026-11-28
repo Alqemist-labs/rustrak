@@ -14,7 +14,6 @@ pub mod members;
 pub mod metrics;
 pub mod monitors;
 pub mod oauth;
-pub mod performance_issues;
 pub mod period;
 pub mod plugins;
 pub mod projects;
@@ -82,7 +81,6 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                 .configure(spans::configure_project)
                 .configure(stats::configure_project)
                 .configure(transactions::configure_project)
-                .configure(performance_issues::configure_project)
                 .configure(web_vitals::configure_project),
         );
 }

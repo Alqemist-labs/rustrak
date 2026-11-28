@@ -1829,6 +1829,52 @@ export type MyPluginAccess = {
 };
 
 /**
+ * One N+1 found in a transaction. A query repeated in several places of
+ * the same transaction is one problem: its spans and times add up.
+ */
+export type NPlusOneQuery = {
+    /**
+     * The query that came before the repeats (a plain N+1), or the loop's
+     * queries (a cycle), as Sentry's `cause_span_ids`.
+     */
+    cause_span_ids: Array<string>;
+    /**
+     * Time taken by the repeated spans, overlaps counted once, to the
+     * tenth of a millisecond.
+     */
+    duration_ms: number;
+    /**
+     * The repeated spans.
+     */
+    offender_span_ids: Array<string>;
+    /**
+     * The repeated query's op, `db.sql.active_record` say.
+     */
+    op: string;
+    /**
+     * That span as Sentry shows it, `op - description`.
+     */
+    parent_span: string;
+    /**
+     * The span the queries run under.
+     */
+    parent_span_id: string;
+    /**
+     * Every query shape of the loop, in order: one for a plain N+1.
+     */
+    pattern: Array<string>;
+    /**
+     * The repeated query's shape. A cycle's is the smallest shape among its
+     * queries, so a loop is named the same whichever record it was caught at.
+     */
+    query: string;
+    /**
+     * How many times the query (or the loop) ran.
+     */
+    repeats: number;
+};
+
+/**
  * A connected client, as its user sees it.
  */
 export type OAuthGrant = {
@@ -3299,56 +3345,12 @@ export type TransactionDetailResponse = {
 /**
  * An N+1 query found in a transaction.
  */
-export type TransactionPerformanceIssue = {
-    /**
-     * The query before the repeats, or the loop's queries.
-     */
-    cause_span_ids: Array<string>;
-    /**
-     * Time the repeated spans took, overlaps counted once.
-     */
-    duration_ms: number;
+export type TransactionPerformanceIssue = NPlusOneQuery & {
     /**
      * The performance issue it is grouped in, once the digest has created
      * it.
      */
     issue_id: string | null;
-    /**
-     * `n_plus_one_db`.
-     */
-    issue_type: string;
-    /**
-     * The repeated spans.
-     */
-    offender_span_ids: Array<string>;
-    /**
-     * The op of the repeated query, `db.sql.active_record` say.
-     */
-    op: string;
-    /**
-     * That span, `op - description`.
-     */
-    parent_span: string;
-    /**
-     * The span the queries ran under.
-     */
-    parent_span_id: string;
-    /**
-     * Every query shape of the loop, in order: one for a plain N+1.
-     */
-    pattern: Array<string>;
-    /**
-     * The repeated query, its values replaced with `?`.
-     */
-    query: string;
-    /**
-     * How many times the query, or the loop, ran.
-     */
-    repeats: number;
-    /**
-     * `N+1 Query`.
-     */
-    title: string;
 };
 
 /**
@@ -10424,58 +10426,14 @@ export type TransactionsGetPerformanceIssuesError = TransactionsGetPerformanceIs
 
 export type TransactionsGetPerformanceIssuesResponses = {
     /**
-     * The transaction's N+1 queries, the slowest first
+     * An N+1 query found in a transaction.
      */
-    200: Array<{
-        /**
-         * The query before the repeats, or the loop's queries.
-         */
-        cause_span_ids: Array<string>;
-        /**
-         * Time the repeated spans took, overlaps counted once.
-         */
-        duration_ms: number;
+    200: Array<NPlusOneQuery & {
         /**
          * The performance issue it is grouped in, once the digest has created
          * it.
          */
         issue_id: string | null;
-        /**
-         * `n_plus_one_db`.
-         */
-        issue_type: string;
-        /**
-         * The repeated spans.
-         */
-        offender_span_ids: Array<string>;
-        /**
-         * The op of the repeated query, `db.sql.active_record` say.
-         */
-        op: string;
-        /**
-         * That span, `op - description`.
-         */
-        parent_span: string;
-        /**
-         * The span the queries ran under.
-         */
-        parent_span_id: string;
-        /**
-         * Every query shape of the loop, in order: one for a plain N+1.
-         */
-        pattern: Array<string>;
-        /**
-         * The repeated query, its values replaced with `?`.
-         */
-        query: string;
-        /**
-         * How many times the query, or the loop, ran.
-         */
-        repeats: number;
-        /**
-         * `N+1 Query`.
-         */
-        title: string;
     }>;
 };
 

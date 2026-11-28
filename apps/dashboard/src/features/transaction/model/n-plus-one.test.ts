@@ -19,8 +19,6 @@ const issue = (
   causes: string[] = [],
 ): TransactionPerformanceIssue => ({
   issue_id: null,
-  issue_type: 'n_plus_one_db',
-  title: 'N+1 Query',
   query: 'SELECT * FROM venues WHERE id = ?',
   op: 'db.sql.active_record',
   pattern: ['SELECT * FROM venues WHERE id = ?'],
