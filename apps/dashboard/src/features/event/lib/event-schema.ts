@@ -2,36 +2,74 @@ import { z } from 'zod';
 import { parseEpochSeconds } from '@/shared/lib/protocol-timestamp';
 
 /**
+ * A field the SDK may send as `null`. Relay reads a null field as absent, and
+ * so does this: a `z.string().optional()` refuses `null`, and one refused
+ * field fails the whole `exception` parse, which took the stack trace section
+ * off the page for every event that had one. sentry-ruby sends `"name": null`
+ * on its threads and `"stacktrace": null` on threads that have none.
+ */
+function absent<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => (value === null ? undefined : value),
+    schema.optional(),
+  );
+}
+
+/**
+ * Source lines around a frame. An SDK reading past either end of the file
+ * sends `null` in their place: sentry-ruby does for a line near the end of a
+ * file (`"post_context": [null, null, null]` under `bin/rails`). Nulls at the
+ * far end are lines that do not exist and are dropped; one in between, which
+ * no SDK is known to send, becomes an empty line so the numbering holds.
+ */
+function contextLines(side: 'pre' | 'post') {
+  return absent(
+    z.array(z.string().nullable()).transform((lines) => {
+      const kept = [...lines];
+      if (side === 'pre') {
+        while (kept.length > 0 && kept[0] === null) kept.shift();
+      } else {
+        while (kept.length > 0 && kept[kept.length - 1] === null) kept.pop();
+      }
+      return kept.map((line) => line ?? '');
+    }),
+  );
+}
+
+/**
  * Schema for a stack frame in an exception.
  */
 const stackFrameSchema = z.object({
-  filename: z.string().optional(),
-  function: z.string().optional(),
-  module: z.string().optional(),
-  package: z.string().optional(),
-  raw_function: z.string().optional(),
-  lineno: z.number().optional(),
-  colno: z.number().optional(),
-  in_app: z.boolean().optional(),
-  context_line: z.string().optional(),
-  pre_context: z.array(z.string()).optional(),
-  post_context: z.array(z.string()).optional(),
-  vars: z.record(z.string(), z.unknown()).optional(),
+  filename: absent(z.string()),
+  function: absent(z.string()),
+  module: absent(z.string()),
+  package: absent(z.string()),
+  raw_function: absent(z.string()),
+  lineno: absent(z.number()),
+  colno: absent(z.number()),
+  in_app: absent(z.boolean()),
+  context_line: absent(z.string()),
+  pre_context: contextLines('pre'),
+  post_context: contextLines('post'),
+  vars: absent(z.record(z.string(), z.unknown())),
 });
+
+/** A stack trace: its frames, oldest first as the protocol orders them. */
+const stacktraceSchema = absent(
+  z.object({
+    frames: absent(z.array(stackFrameSchema)),
+  }),
+);
 
 /**
  * Schema for an exception value.
  */
 const exceptionValueSchema = z.object({
-  type: z.string().optional(),
-  value: z.string().optional(),
+  type: absent(z.string()),
+  value: absent(z.string()),
   /** Cross-references a `Thread.id` — links this exception to the thread that raised it. */
-  thread_id: z.union([z.string(), z.number()]).optional(),
-  stacktrace: z
-    .object({
-      frames: z.array(stackFrameSchema).optional(),
-    })
-    .optional(),
+  thread_id: absent(z.union([z.string(), z.number()])),
+  stacktrace: stacktraceSchema,
 });
 
 /**
@@ -39,7 +77,7 @@ const exceptionValueSchema = z.object({
  */
 const exceptionSchema = z
   .object({
-    values: z.array(exceptionValueSchema).optional(),
+    values: absent(z.array(exceptionValueSchema)),
   })
   .optional();
 
@@ -48,17 +86,13 @@ const exceptionSchema = z
  * dumps — stack traces that arrive outside the `exception` object).
  */
 const threadSchema = z.object({
-  id: z.union([z.string(), z.number()]).optional(),
-  name: z.string().optional(),
-  crashed: z.boolean().optional(),
-  current: z.boolean().optional(),
-  main: z.boolean().optional(),
-  state: z.string().optional(),
-  stacktrace: z
-    .object({
-      frames: z.array(stackFrameSchema).optional(),
-    })
-    .optional(),
+  id: absent(z.union([z.string(), z.number()])),
+  name: absent(z.string()),
+  crashed: absent(z.boolean()),
+  current: absent(z.boolean()),
+  main: absent(z.boolean()),
+  state: absent(z.string()),
+  stacktrace: stacktraceSchema,
 });
 
 /**

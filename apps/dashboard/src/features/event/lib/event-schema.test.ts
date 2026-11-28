@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeBreadcrumbs, parseEventData } from './event-schema';
+import {
+  normalizeBreadcrumbs,
+  normalizeThreads,
+  parseEventData,
+} from './event-schema';
 
 /** The two breadcrumbs an event carries after `add_breadcrumb` twice. */
 function crumbs(timestamps: [unknown, unknown]) {
@@ -85,5 +89,102 @@ describe('breadcrumb timestamps', () => {
   it('reads no breadcrumbs as an empty trail', () => {
     expect(normalizeBreadcrumbs(undefined)).toEqual([]);
     expect(normalizeBreadcrumbs({})).toEqual([]);
+  });
+});
+
+describe('sentry-ruby exceptions', () => {
+  // The shape sentry-ruby 6.5 sends for an error raised from `bin/rails`: the
+  // outermost frame sits near the end of its file, so its `post_context` is
+  // read past the last line, and the thread it reports has no stack trace.
+  const rubyEvent = {
+    exception: {
+      values: [
+        {
+          type: 'RuntimeError',
+          value: 'Vérification (RuntimeError)',
+          stacktrace: {
+            frames: [
+              {
+                filename: 'bin/rails',
+                function: '<main>',
+                lineno: 4,
+                in_app: true,
+                pre_context: [
+                  'APP_PATH = File.expand_path("../config/application", __dir__)\n',
+                  'require_relative "../config/boot"\n',
+                  '\n',
+                ],
+                context_line: 'require "rails/commands"\n',
+                post_context: [null, null, null],
+              },
+              {
+                filename: 'app/services/error_reporting.rb',
+                function: 'capture',
+                lineno: 8,
+                in_app: true,
+                module: null,
+                pre_context: ['  def self.capture(e)\n'],
+                context_line: '    Sentry.capture_exception(e)\n',
+                post_context: ['  end\n', null],
+              },
+            ],
+          },
+          thread_id: 11160,
+        },
+      ],
+    },
+    threads: {
+      values: [
+        {
+          id: 11160,
+          name: null,
+          crashed: true,
+          current: true,
+          stacktrace: null,
+        },
+      ],
+    },
+  };
+
+  it('keeps the exception when a frame reads past the end of its file', () => {
+    const parsed = parseEventData(rubyEvent);
+    const frames = parsed.exception?.values?.[0]?.stacktrace?.frames ?? [];
+
+    expect(frames).toHaveLength(2);
+    expect(frames[0]?.post_context).toEqual([]);
+    expect(frames[0]?.context_line).toBe('require "rails/commands"\n');
+    expect(frames[1]?.post_context).toEqual(['  end\n']);
+    expect(frames[1]?.module).toBeUndefined();
+  });
+
+  it('reads a thread with a null name and no stack trace', () => {
+    const threads = normalizeThreads(parseEventData(rubyEvent).threads);
+
+    expect(threads).toEqual([{ id: 11160, crashed: true, current: true }]);
+  });
+
+  it('keeps the line numbering when a null sits between real lines', () => {
+    const parsed = parseEventData({
+      exception: {
+        values: [
+          {
+            type: 'E',
+            stacktrace: {
+              frames: [
+                {
+                  lineno: 10,
+                  context_line: 'x',
+                  pre_context: [null, 'a', null, 'b'],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(
+      parsed.exception?.values?.[0]?.stacktrace?.frames?.[0]?.pre_context,
+    ).toEqual(['a', '', 'b']);
   });
 });
