@@ -121,7 +121,7 @@ export function IssueHeader({
         projectId={projectId}
         me={me}
         extra={github}
-        moreActions={agentAction ? [agentAction] : []}
+        agentAction={agentAction}
         chooseRelease={() => setChoosingRelease(true)}
       />
       <ResolveInReleaseDialog
