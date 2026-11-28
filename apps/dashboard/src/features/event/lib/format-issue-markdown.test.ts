@@ -285,9 +285,27 @@ describe('formatIssueMarkdown', () => {
     expect(out).not.toContain('idle.go');
   });
 
+  it("takes the thread's frames for an exception without any", () => {
+    const out = build({
+      exception: { values: [{ type: 'EXC_BAD_ACCESS', thread_id: 2 }] },
+      threads: [
+        {
+          id: 2,
+          crashed: true,
+          stacktrace: { frames: [{ filename: 'main.swift', lineno: 9 }] },
+        },
+      ],
+    });
+    expect(out).toContain('**Type:** EXC_BAD_ACCESS');
+    expect(out).toContain('main.swift:9');
+  });
+
   it('gives the message, else the issue value, when there is no stack', () => {
     expect(build({ logentry: { message: 'Webhook rejected' } })).toContain(
       '## Message\n\n```\nWebhook rejected\n```',
+    );
+    expect(build({ exception: { values: [{}] } })).not.toContain(
+      '## Exception',
     );
     expect(build({ exception: 'unreadable' })).toContain(
       "## Message\n\n```\nundefined method `name' for nil\n```",

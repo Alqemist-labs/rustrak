@@ -5,6 +5,7 @@ import {
   buildFrameContextLines,
   type ExceptionValue,
   findBestThread,
+  matchExceptionForThread,
   type StackFrame,
 } from '@/features/event/lib/format-stack-trace';
 
@@ -254,8 +255,17 @@ function failureSection(
   data: Record<string, unknown>,
   fallback: string,
 ): string[] {
-  if (exception?.values?.length) return exceptionSection(exception.values);
   const thread = findBestThread(threads);
+  // An exception without frames takes its thread's, as the page shows them.
+  const raised = matchExceptionForThread(exception, thread);
+  const values = (exception?.values ?? [])
+    .map((exc) =>
+      exc === raised && !exc.stacktrace?.frames?.length
+        ? { ...exc, stacktrace: thread?.stacktrace }
+        : exc,
+    )
+    .filter((exc) => exc.type || exc.value || exc.stacktrace?.frames?.length);
+  if (values.length) return exceptionSection(values);
   if (thread?.stacktrace?.frames?.length) {
     return [
       '## Crashed thread',
