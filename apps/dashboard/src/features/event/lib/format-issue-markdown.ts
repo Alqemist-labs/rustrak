@@ -87,10 +87,29 @@ function isSensitive(name: string): boolean {
 
 /** `user:password@` after `//`, in a URL or a protocol-relative one. */
 const USERINFO = /\/\/[^/?#\s"'`]+@/g;
-/** `name=value` anywhere: a query string, a fragment, a form body, a log line. */
-const PARAM = /(?<![\w.%[\]-])([\w.%[\]-]+)=(\\?["']?)[^\s"'`\\&#;?]*/g;
+/** `name=` anywhere: a query string, a fragment, a form body, a log line. */
+const PARAM_NAME = /(?<![\w.%[\]-])([\w.%[\]-]+)=\\?["']?/g;
+const PARAM_VALUE = /[^\s"'`\\&#;?]*/y;
 /** A source line of an in-app frame, as `frameLines` writes it. */
 const SOURCE_LINE = /^[> ] +\d+ \| /;
+
+/**
+ * Only a sensitive name's value is read, so another name before it cannot
+ * swallow it: `user=app,password=pw`, `JAVA_OPTS=-Dpassword=pw`.
+ */
+function filterParams(line: string): string {
+  let out = '';
+  let from = 0;
+  for (const param of line.matchAll(PARAM_NAME)) {
+    if (param.index < from || !isSensitive(decode(param[1]))) continue;
+    const value = param.index + param[0].length;
+    PARAM_VALUE.lastIndex = value;
+    PARAM_VALUE.test(line);
+    out += line.slice(from, value) + FILTERED;
+    from = PARAM_VALUE.lastIndex;
+  }
+  return out + line.slice(from);
+}
 
 function decode(text: string): string {
   try {
@@ -116,11 +135,7 @@ function scrub(markdown: string): string {
         // Chunks are joined by a blank line, so the fence opens two lines down.
         stackFence = line;
       }
-      return line
-        .replace(USERINFO, '//')
-        .replace(PARAM, (pair, name: string, quote: string) =>
-          isSensitive(decode(name)) ? `${name}=${quote}${FILTERED}` : pair,
-        );
+      return filterParams(line.replace(USERINFO, '//'));
     })
     .join('\n');
 }

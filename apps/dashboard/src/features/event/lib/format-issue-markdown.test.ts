@@ -181,6 +181,20 @@ describe('formatIssueMarkdown', () => {
       '"msg":"password=\\"[Filtered]\\""',
     ],
     [
+      'a pair after another one',
+      {
+        exception: {
+          values: [
+            {
+              value:
+                'user=app,password=SEKRET JAVA_OPTS=-Dpassword=SEKRET q=token=SEKRET',
+            },
+          ],
+        },
+      },
+      'user=app,password=[Filtered] JAVA_OPTS=-Dpassword=[Filtered] q=token=[Filtered]',
+    ],
+    [
       'a form body',
       {
         request: {
@@ -262,27 +276,32 @@ describe('formatIssueMarkdown', () => {
       'pass',
       'pwd',
       'passphrase',
+      'secret',
       'secret_key',
       'api_key',
       'apikey',
       'accessKeyId',
       'private_key',
+      'access_key',
       'STRIPE_KEY',
       'sessionKey',
       'refresh_token',
       'csrftoken',
       'X-Amz-Signature',
       'sig',
+      'auth',
       'HTTPAuth',
       'bearer',
       'jwt',
       'userSSN',
       'otp',
+      'cvv',
       'cvc',
       'salt',
       'encrypted_data',
       'certificate',
       'credentials',
+      'cookie',
       'session_id',
       'sid',
       'PHPSESSID',
@@ -317,6 +336,7 @@ describe('formatIssueMarkdown', () => {
       `a${' '.repeat(80_000)}b`,
       'a.'.repeat(40_000),
       'token=x&'.repeat(10_000),
+      'a='.repeat(40_000),
     ]) {
       const start = performance.now();
       // A frame header is not cut, so the whole text reaches the last pass.
