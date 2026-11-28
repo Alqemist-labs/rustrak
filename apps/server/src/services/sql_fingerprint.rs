@@ -297,8 +297,8 @@ mod tests {
     fn a_negative_value_has_the_shape_of_a_positive_one() {
         let shape = r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (?)"#;
         for sql in [
-            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-1719516895474076300)"#,
-            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (2684869885474464873)"#,
+            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-5550123412341234123)"#,
+            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (1234567890123456789)"#,
             r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-1, 2, -3)"#,
         ] {
             assert_eq!(fingerprint(sql), shape);
