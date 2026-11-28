@@ -39,7 +39,7 @@ const KEPT_HEADERS = new Set([
 
 /** Sensitive anywhere in a key, as in `csrftoken` or `user[password]`. */
 const SENSITIVE =
-  /password|passwd|secret|token|api[-_]?key|authorization|cookie|credit|session/;
+  /pass(word|wd|phrase|code|key)|secret|token|api[-_]?key|authorization|cookie|credit|cardnumber|session/;
 /** Sensitive only as a whole word: `card_number`, not `discard`. */
 const SENSITIVE_WORDS = new Set(['pass', 'card', 'ssn']);
 
@@ -184,7 +184,8 @@ function requestSection(request: unknown): string[] {
     item('Method', str(request.method)),
     item(
       'URL',
-      url?.replace(/\?[^#]*/, (q) => `?${redactQuery(q.slice(1))}`),
+      url &&
+        oneLine(url.replace(/\?[^#]*/, (q) => `?${redactQuery(q.slice(1))}`)),
     ),
     item('Headers', kept.join('; ')),
     item(

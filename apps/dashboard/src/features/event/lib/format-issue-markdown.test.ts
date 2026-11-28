@@ -132,6 +132,7 @@ describe('formatIssueMarkdown', () => {
           api_key: 'x',
           creditCard: 'x',
           csrftoken: 'x',
+          passphrase: 'x',
         },
       },
       tags: { session_id: 'x', browser: 'Chrome' },
@@ -141,6 +142,7 @@ describe('formatIssueMarkdown', () => {
     expect(out).toContain('"api_key":"[Filtered]"');
     expect(out).toContain('"creditCard":"[Filtered]"');
     expect(out).toContain('"csrftoken":"[Filtered]"');
+    expect(out).toContain('"passphrase":"[Filtered]"');
     expect(out).toContain('- **session_id:** [Filtered]');
     expect(out).toContain('- **browser:** Chrome');
   });
@@ -226,10 +228,15 @@ describe('formatIssueMarkdown', () => {
     expect(out).not.toContain('step 4\n');
   });
 
-  it('truncates a long request body visibly', () => {
-    const out = build({ request: { data: 'x'.repeat(5000) } });
+  it('truncates a long request URL and body visibly', () => {
+    const out = build({
+      request: {
+        url: `https://a.example/${'u'.repeat(5000)}`,
+        data: 'x'.repeat(5000),
+      },
+    });
     expect(out).toContain('…(truncated)');
-    expect(out.length).toBeLessThan(2500);
+    expect(out.length).toBeLessThan(3000);
   });
 
   it('caps a very deep stack trace and keeps the newest frames', () => {
