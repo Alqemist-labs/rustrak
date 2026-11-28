@@ -13,18 +13,27 @@
 //!   the loop that loads an attachment, its blob and its variant per record.
 //!
 //! Either is reported only when the repeated spans took
-//! [`NPlusOneConfig::min_duration_ms`] or more. Sentry compares query hashes;
-//! here two queries are the same when their [`fingerprint`]s are, so values
-//! written inline (`"id" = 42`) do not make a new query.
+//! [`NPlusOneConfig::min_duration_ms`] or more. Two queries are the same
+//! when their [`fingerprint`]s are, so values written inline (`"id" = 42`)
+//! do not make a new query.
 //!
-//! Where it departs from Sentry: a cycle whose only common parent is the
-//! transaction itself is reported (Sentry looks the parent up among the
-//! child spans and never finds the root, which leaves background jobs out),
-//! cached queries are skipped by both passes, not only the first, and two
-//! `cache.*` spans are the same step of a loop only when their keys have the
-//! same shape (`cache.key`, ids and versions written `?`), where Sentry
-//! compares their op alone: a page reading three different cache entries,
-//! each served by the same query, is not a loop run three times.
+//! Where it departs from Sentry:
+//!
+//! - Sentry compares query hashes, and the repeats pass the descriptions
+//!   too, so there a value written inline makes a new query.
+//! - A cycle whose only common parent is the transaction itself is reported
+//!   (Sentry looks the parent up among the child spans and never finds the
+//!   root, which leaves background jobs out).
+//! - A cycle's count is the number of records it ran for.
+//! - A cycle around a plain N+1 the repeats pass found is not reported
+//!   again: its spans count once. Sentry's two detectors each report it.
+//! - Cached queries are skipped by both passes, not only the first.
+//! - Two `cache.*` spans are the same step of a loop only when their keys
+//!   have the same shape (`cache.key`, ids and versions written `?`), where
+//!   Sentry compares their op alone: a page reading three different cache
+//!   entries, each served by the same query, is not a loop run three times.
+//! - Sentry's rule that a cycle never starts at a Prisma `serialize` span is
+//!   not applied.
 //!
 //! The cost is linear in the number of spans: each is fingerprinted once,
 //! and the cycle search compares integer keys within a window of
@@ -272,10 +281,16 @@ pub struct Problem {
 pub fn detect(trace: &Trace, config: &NPlusOneConfig) -> Vec<Problem> {
     let walk = Walk::new(trace);
     let mut found = repeats(&walk, config);
-    found.extend(cycles(&walk, config));
+    // A loop around a plain N+1 is that N+1 again: its spans count once.
+    let reported: HashSet<&String> = found.iter().flat_map(|p| &p.offender_span_ids).collect();
+    let loops: Vec<Problem> = cycles(&walk, config)
+        .into_iter()
+        .filter(|c| !c.offender_span_ids.iter().any(|id| reported.contains(id)))
+        .collect();
+    found.extend(loops);
 
     // One per shape: the same loop met twice in a transaction is one N+1,
-    // described by its longest run.
+    // described by its slowest run.
     let mut merged: Vec<Problem> = Vec::new();
     for mut problem in found {
         match merged.iter_mut().find(|p| p.query == problem.query) {

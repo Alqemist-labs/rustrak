@@ -475,6 +475,8 @@ fn a_loop_that_skips_a_query_now_and_then_is_counted_in_records() {
     assert_eq!(problem.pattern.len(), 2, "{:?}", problem.pattern);
     assert_eq!(problem.repeats * 2, problem.offender_span_ids.len());
     assert!(problem.repeats >= 30, "{}", problem.repeats);
+    let unique: std::collections::HashSet<&String> = problem.offender_span_ids.iter().collect();
+    assert_eq!(unique.len(), problem.offender_span_ids.len());
 }
 
 #[test]
@@ -496,6 +498,54 @@ fn one_query_repeated_in_two_places_is_one_problem() {
     assert_eq!(problems[0].repeats, 12);
     assert_eq!(problems[0].offender_span_ids.len(), 12);
     assert!((problems[0].duration_ms - 144.0).abs() < 0.01);
+}
+
+/// Three posts, each loading its author then the author's comments one
+/// by one: `[R, Q x 5]` three times, a plain N+1 inside a loop.
+fn loop_around_an_n_plus_one(record: &str, repeated: impl Fn(u32) -> String) -> Spans {
+    let mut spans = Spans::with_view();
+    spans.query(POSTS, 4.0);
+    for post in 0..3 {
+        spans.query(&record.replace("= 1", &format!("= {post}")), 4.0);
+        (1..=5).for_each(|i| {
+            spans.query(&repeated(post * 10 + i), 12.0);
+        });
+    }
+    spans
+}
+
+fn assert_counted_once(problems: &[Problem]) {
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let problem = &problems[0];
+    assert_eq!(problem.repeats, 15);
+    assert!(
+        (problem.duration_ms - 180.0).abs() < 0.01,
+        "{}",
+        problem.duration_ms
+    );
+    let unique: std::collections::HashSet<&String> = problem.offender_span_ids.iter().collect();
+    assert_eq!(problem.offender_span_ids.len(), 15);
+    assert_eq!(unique.len(), 15);
+}
+
+#[test]
+fn an_n_plus_one_inside_a_loop_is_counted_once() {
+    // The repeated query sorts before the record's: the loop the second
+    // pass sees is named after it.
+    let comments = |id: u32| {
+        format!(r#"SELECT "comments".* FROM "comments" WHERE "comments"."id" = {id} LIMIT 1"#)
+    };
+    let posts = r#"SELECT "posts".* FROM "posts" WHERE "posts"."id" = 1 LIMIT 1"#;
+    let problems = loop_around_an_n_plus_one(posts, comments).detect();
+    assert_counted_once(&problems);
+    assert!(problems[0].query.starts_with(r#"SELECT "comments""#));
+
+    // The other way round, the loop would be named after the record.
+    let users =
+        |id: u32| format!(r#"SELECT "users".* FROM "users" WHERE "users"."id" = {id} LIMIT 1"#);
+    let problems = loop_around_an_n_plus_one(posts, users).detect();
+    assert_counted_once(&problems);
+    assert!(problems[0].query.starts_with(r#"SELECT "users""#));
 }
 
 #[test]
