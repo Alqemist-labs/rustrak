@@ -237,6 +237,43 @@ async fn the_environment_narrows_queries_through_their_transaction() {
 }
 
 #[actix_web::test]
+async fn the_kind_narrows_queries_through_their_transaction() {
+    let db = TestDb::new().await;
+    let p = seed(&db.pool).await;
+
+    // The job's two calls, and their share of the job's database time only.
+    let (status, jobs) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/queries?period=24h&kind=background"),
+    )
+    .await;
+    assert_eq!(status, 200, "{jobs}");
+    assert_eq!(jobs["total_count"], 1);
+    assert_eq!(jobs["items"][0]["query"], BY_VENUE_SHAPE);
+    assert_eq!(jobs["items"][0]["calls"], 2);
+    assert!(close(&jobs["items"][0]["impact"], 1.0));
+
+    // The pages: three in production and one on staging, and `SELECT 1`.
+    let (_, web) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/queries?period=24h&kind=web"),
+    )
+    .await;
+    assert_eq!(web["total_count"], 2);
+    assert_eq!(web["items"][0]["calls"], 4);
+    assert!(close(&web["items"][0]["impact"], 65.0 / 71.0));
+
+    let (_, web_production) = get(
+        &db.pool,
+        &format!(
+            "/api/projects/{p}/performance/queries?period=24h&kind=web&environment=production"
+        ),
+    )
+    .await;
+    assert_eq!(web_production["items"][0]["calls"], 3);
+}
+
+#[actix_web::test]
 async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     let db = TestDb::new().await;
     let p = seed(&db.pool).await;

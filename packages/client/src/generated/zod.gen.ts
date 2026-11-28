@@ -4701,6 +4701,10 @@ export const zPerformanceListQueriesQuery = z.object({
     per_page: z.optional(z.int().check(z.gte(1), z.lte(100))),
     environment: z.nullish(z.string()),
     period: z.nullish(z.string()),
+    kind: z.nullish(z.union([
+        z.literal('web'),
+        z.literal('background')
+    ])),
     query: z.nullish(z.string()),
     sort: z.optional(z.enum([
         'impact',

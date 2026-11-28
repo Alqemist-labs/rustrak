@@ -40,7 +40,7 @@ type Reads = ReturnType<typeof performanceReads>;
  * sight, since a job's minutes and a page's milliseconds make one p95 that
  * describes neither.
  */
-function KindToggle({
+export function KindToggle({
   kind,
   onChange,
 }: {

@@ -2943,6 +2943,7 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Time spent",
+      "timeSpentOf": "Time spent ({kind})",
       "calls": "Calls",
       "avg": "Average",
       "failures": "Failures",
@@ -3062,6 +3063,7 @@
       "columns": {
         "query": "Query",
         "impact": "Database time",
+        "impactOf": "Database time ({kind})",
         "calls": "Calls",
         "mean": "Mean",
         "max": "Slowest"

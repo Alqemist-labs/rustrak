@@ -2943,6 +2943,7 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Timp total",
+      "timeSpentOf": "Timp total ({kind})",
       "calls": "Apeluri",
       "avg": "Medie",
       "failures": "Eșecuri",
@@ -3062,6 +3063,7 @@
       "columns": {
         "query": "Interogare",
         "impact": "Timp în baza de date",
+        "impactOf": "Timp în baza de date ({kind})",
         "calls": "Apeluri",
         "mean": "Medie",
         "max": "Cea mai lentă"

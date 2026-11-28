@@ -11469,6 +11469,27 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "description": "Only the statements run by web requests or by background jobs\n(`queue.*`), through their transaction; both when absent.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Web requests or background jobs, by the transaction's op: a job's is\n`queue.*` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`...),\nas Sentry's queue module reads it. Anything else is a request, a page\nload included.",
+                  "enum": [
+                    "web",
+                    "background"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
             "name": "query",
             "in": "query",
             "description": "Only the statements whose shape contains this, ignoring case.",

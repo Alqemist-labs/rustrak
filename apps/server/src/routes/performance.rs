@@ -50,6 +50,10 @@ pub struct SlowQueriesQuery {
     /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
     /// if absent.
     pub period: Option<String>,
+    /// Only the statements run by web requests or by background jobs
+    /// (`queue.*`), through their transaction; both when absent.
+    #[cfg_attr(feature = "openapi", param(inline))]
+    pub kind: Option<TransactionKind>,
     /// Only the statements whose shape contains this, ignoring case.
     pub query: Option<String>,
     /// How to rank them; most database time in all by default.
@@ -70,11 +74,15 @@ pub struct SlowQueryQuery {
 }
 
 /// A window's filter from the parts every read takes.
-fn filter_of(environment: &Option<String>, period: &Option<String>) -> PerformanceFilter {
+fn filter_of(
+    environment: &Option<String>,
+    period: &Option<String>,
+    kind: Option<TransactionKind>,
+) -> PerformanceFilter {
     PerformanceQuery {
         environment: environment.clone(),
         period: period.clone(),
-        kind: None,
+        kind,
     }
     .filter()
 }
@@ -175,7 +183,7 @@ pub async fn list_queries(
     let (queries, total) = PerformanceService::queries(
         pool.get_ref(),
         project_id,
-        &filter_of(&query.environment, &query.period),
+        &filter_of(&query.environment, &query.period, query.kind),
         query.query.as_deref(),
         query.sort,
         page,
@@ -217,7 +225,7 @@ pub async fn get_query(
         pool.get_ref(),
         project_id,
         &query_id,
-        &filter_of(&query.environment, &query.period),
+        &filter_of(&query.environment, &query.period, None),
     )
     .await?
     .ok_or_else(|| AppError::NotFound(format!("No call of query {query_id} in the window")))?;

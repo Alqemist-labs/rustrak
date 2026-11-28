@@ -36,7 +36,11 @@ import { pageBeyondEnd } from '@/shared/lib/table-search';
 import { PageLoading } from '@/shared/ui/components/page-loading';
 import { PeriodFilter } from '@/shared/ui/components/period-filter';
 import { useRouter } from '@/shared/ui/hooks/use-router';
-import { OverviewScopeBar, OverviewTab } from './-components/overview-tab';
+import {
+  KindToggle,
+  OverviewScopeBar,
+  OverviewTab,
+} from './-components/overview-tab';
 import {
   endpointsTable,
   environmentOf,
@@ -169,12 +173,16 @@ function PerformanceLoading() {
                 onOpen={noop}
                 environments={[]}
                 period={
-                  <PeriodFilter
-                    choices={PERFORMANCE_PERIODS}
-                    period={period}
-                    onChange={noop}
-                  />
+                  <>
+                    <KindToggle kind={search.kind} onChange={noop} />
+                    <PeriodFilter
+                      choices={PERFORMANCE_PERIODS}
+                      period={period}
+                      onChange={noop}
+                    />
+                  </>
                 }
+                kind={search.kind}
               />
             ) : (
               <EndpointsTable
@@ -184,12 +192,16 @@ function PerformanceLoading() {
                 onOpen={noop}
                 environments={[]}
                 period={
-                  <PeriodFilter
-                    choices={PERFORMANCE_PERIODS}
-                    period={period}
-                    onChange={noop}
-                  />
+                  <>
+                    <KindToggle kind={search.kind} onChange={noop} />
+                    <PeriodFilter
+                      choices={PERFORMANCE_PERIODS}
+                      period={period}
+                      onChange={noop}
+                    />
+                  </>
                 }
+                kind={search.kind}
               />
             )}
           </Page>
@@ -283,23 +295,35 @@ function PerformanceScreen({
   );
 }
 
-/** The window's control beside a table's query bar. */
-function TablePeriod({ search }: { search: PerformanceSearch }) {
+/**
+ * Requests or jobs, and the window, beside a table's query bar: the same
+ * split as the overview's, so a page's milliseconds and a job's seconds are
+ * not ranked in one list.
+ */
+function TableScope({ search }: { search: PerformanceSearch }) {
   const navigate = Route.useNavigate();
   return (
-    <PeriodFilter
-      choices={PERFORMANCE_PERIODS}
-      period={search.period ?? DEFAULT_PERIOD}
-      onChange={(next) =>
-        navigate({
-          search: (prev) => ({
-            ...prev,
-            period: periodParam(next),
-            page: undefined,
-          }),
-        })
-      }
-    />
+    <>
+      <KindToggle
+        kind={search.kind}
+        onChange={(kind) =>
+          navigate({ search: (prev) => ({ ...prev, kind, page: undefined }) })
+        }
+      />
+      <PeriodFilter
+        choices={PERFORMANCE_PERIODS}
+        period={search.period ?? DEFAULT_PERIOD}
+        onChange={(next) =>
+          navigate({
+            search: (prev) => ({
+              ...prev,
+              period: periodParam(next),
+              page: undefined,
+            }),
+          })
+        }
+      />
+    </>
   );
 }
 
@@ -412,7 +436,8 @@ function EndpointsTab({
             }),
           })
         }
-        period={<TablePeriod search={live} />}
+        period={<TableScope search={live} />}
+        kind={search.kind}
       />
     </Page>
   );
@@ -464,7 +489,8 @@ function QueriesTab({
             }),
           })
         }
-        period={<TablePeriod search={live} />}
+        period={<TableScope search={live} />}
+        kind={search.kind}
       />
     </Page>
   );
@@ -504,7 +530,8 @@ function isNothingYet(
     page.total_count === 0 &&
     query.search === '' &&
     query.filters.length === 0 &&
-    search.period === '90d'
+    search.period === '90d' &&
+    !search.kind
   );
 }
 
