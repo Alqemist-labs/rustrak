@@ -7,7 +7,8 @@ use chrono::Utc;
 use rustrak::services::performance::query_id;
 use serde_json::{json, Value};
 
-const BY_AUTHOR: &str = r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
+const BY_AUTHOR: &str =
+    r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
 const BY_AUTHOR_SHAPE: &str =
     r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = ? AND "posts"."state" = ?"#;
 
@@ -58,18 +59,8 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
 
     let other_value = BY_AUTHOR.replace("42", "-7");
     for (name, op, environment, statement) in [
-        (
-            "GET /search",
-            "http.server",
-            "production",
-            BY_AUTHOR,
-        ),
-        (
-            "GET /search",
-            "http.server",
-            "production",
-            BY_AUTHOR,
-        ),
+        ("GET /search", "http.server", "production", BY_AUTHOR),
+        ("GET /search", "http.server", "production", BY_AUTHOR),
         (
             "ReportJob",
             "queue.active_job",

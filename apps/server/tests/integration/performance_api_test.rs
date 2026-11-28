@@ -4,7 +4,7 @@
 
 use crate::common::{create_test_project, create_test_token, TestDb};
 use actix_web::test;
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use rustrak::db::DbPool;
 use rustrak::digest::processors::{ProcessorCtx, TransactionProcessor};
 use rustrak::models::rbac::{Action, Resource};
@@ -15,7 +15,8 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 /// Long enough to be stored apart from its span once seen twice.
-const BY_AUTHOR: &str = r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
+const BY_AUTHOR: &str =
+    r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
 const BY_AUTHOR_SHAPE: &str =
     r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = ? AND "posts"."state" = ?"#;
 
@@ -377,6 +378,51 @@ async fn the_breakdown_splits_time_by_what_ran() {
         .map(|p| p["count"].as_i64().unwrap())
         .sum();
     assert_eq!(points, 4);
+}
+
+/// A transaction from a clock running ahead counts in the current bucket,
+/// as the overview and the endpoint page count it; one from hours ago stays
+/// in its own.
+#[actix_web::test]
+async fn the_breakdown_counts_a_clock_running_ahead_in_the_current_bucket() {
+    let db = TestDb::new().await;
+    let p = create_test_project(&db.pool, "Ahead").await.id;
+    let now = Utc::now();
+    for (name, at) in [
+        ("GET /ahead", now + Duration::hours(2)),
+        ("GET /before", now - Duration::hours(3)),
+    ] {
+        store(&db.pool, p, name, "http.server", "production", 50.0, &[]).await;
+        sqlx::query("UPDATE transactions SET timestamp = $1 WHERE transaction_name = $2")
+            .bind(at)
+            .bind(name)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+
+    let (_, overview) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance?period=24h"),
+    )
+    .await;
+    assert_eq!(overview["current"]["count"], 2);
+    let (status, breakdown) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/breakdown?period=24h"),
+    )
+    .await;
+    assert_eq!(status, 200, "{breakdown}");
+    assert_eq!(breakdown["count"], 2, "{breakdown}");
+    let counts: Vec<i64> = breakdown["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["count"].as_i64().unwrap())
+        .collect();
+    // Hourly buckets: the current one and the one three hours before it.
+    assert_eq!(counts[counts.len() - 1], 1, "{counts:?}");
+    assert_eq!(counts[counts.len() - 4], 1, "{counts:?}");
 }
 
 /// The same check as every other performance read: no permission on the

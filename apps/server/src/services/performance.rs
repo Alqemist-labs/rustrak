@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 #[cfg(feature = "postgres")]
 use crate::db::dialect::bucket_time;
-use crate::db::dialect::{bucket, push_compare_utc, since_utc};
+use crate::db::dialect::{epoch, push_compare_utc, since_utc};
 use crate::db::{Db, DbPool};
 use crate::error::AppResult;
 use crate::models::performance::{
@@ -196,8 +196,7 @@ impl PerformanceService {
                 .push(" AS cur, CASE WHEN timestamp >= ")
                 .push_bind(start)
                 .push(" THEN ")
-                // A clock running ahead counts in the current bucket.
-                .push(bucket("LEAST(timestamp, NOW())", interval))
+                .push(bucket_until(now, interval))
                 .push(" END AS b FROM transactions WHERE project_id = ")
                 .push_bind(project_id);
             filter.push_transactions(&mut qb);
@@ -274,7 +273,7 @@ impl PerformanceService {
         let starts = bucket_starts(now, hours, interval);
         let per_bucket = (SAMPLED / starts.len().max(1) as i64).max(SAMPLED_PER_BUCKET);
 
-        let b = bucket("timestamp", interval);
+        let b = bucket_until(now, interval);
         let mut qb = QueryBuilder::new(format!(
             "SELECT id, timestamp, duration_ms, b, cnt, total FROM ( \
                  SELECT id, timestamp, duration_ms, {b} AS b, \
@@ -1115,6 +1114,20 @@ fn bucket_starts(now: DateTime<Utc>, hours: i64, interval: i64) -> Vec<i64> {
         at += interval;
     }
     out
+}
+
+/// The start of a transaction's bucket of `interval` seconds, as SQL: a
+/// clock running ahead of `now` counts in the current bucket.
+fn bucket_until(now: DateTime<Utc>, interval: i64) -> String {
+    #[cfg(feature = "postgres")]
+    let least = "LEAST";
+    #[cfg(not(feature = "postgres"))]
+    let least = "MIN";
+    format!(
+        "({least}({}, {}) / {interval} * {interval})",
+        epoch("timestamp"),
+        now.timestamp()
+    )
 }
 
 /// Added up from `0.0`: an empty `Iterator::sum` of floats is `-0.0`.
