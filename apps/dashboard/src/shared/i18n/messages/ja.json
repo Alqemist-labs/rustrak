@@ -1955,6 +1955,8 @@
       "eventsInWindow": "この期間内のイベント {count} 件",
       "thisPeriod": "今期",
       "previousPeriod": "前期",
+      "sinceDeploy": "このデプロイ以降",
+      "beforeDeploy": "このデプロイ前",
       "levelError": "エラー",
       "levelWarning": "警告",
       "levelInfo": "情報",
