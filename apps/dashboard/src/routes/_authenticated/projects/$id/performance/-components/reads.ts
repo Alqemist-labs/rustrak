@@ -202,7 +202,6 @@ export function performanceReads(projectId: number, search: PerformanceSearch) {
   const endpoints = endpointsTable.read(search);
   const queries = queriesTable.read(search);
   return {
-    scope,
     overview: transactionQueries.overview(projectId, {
       ...scope,
       kind: search.kind,
