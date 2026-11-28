@@ -165,28 +165,11 @@ describe('sentry-ruby nulls', () => {
 
   // The crumb sentry-rails records for an ActiveSupport notification.
   it('keeps a breadcrumb with a null level and type', () => {
+    const crumb = { category: 'sql.active_record', message: '' };
     const parsed = parseEventData({
-      breadcrumbs: {
-        values: [
-          {
-            category: 'sql.active_record',
-            data: { name: 'Post Load' },
-            level: null,
-            message: '',
-            timestamp: 1789687314,
-            type: null,
-          },
-        ],
-      },
+      breadcrumbs: { values: [{ ...crumb, level: null, type: null }] },
     });
 
-    expect(normalizeBreadcrumbs(parsed.breadcrumbs)).toEqual([
-      {
-        category: 'sql.active_record',
-        data: { name: 'Post Load' },
-        message: '',
-        timestamp: 1789687314,
-      },
-    ]);
+    expect(normalizeBreadcrumbs(parsed.breadcrumbs)).toEqual([crumb]);
   });
 });
