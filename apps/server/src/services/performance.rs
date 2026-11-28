@@ -97,14 +97,12 @@ impl PerformanceFilter {
             qb.push(" AND (environment = ")
                 .push_bind(environment.clone())
                 .push(
-                    " OR (environment IS NULL AND transaction_id IN \
-                     (SELECT id FROM transactions WHERE project_id = ",
+                    " OR (environment IS NULL AND EXISTS (SELECT 1 FROM transactions t \
+                     WHERE t.id = spans.transaction_id AND t.project_id = ",
                 )
                 .push_bind(project_id)
-                .push(" AND environment = ")
+                .push(" AND t.environment = ")
                 .push_bind(environment.clone())
-                .push(" AND ")
-                .push(since_utc("timestamp", Some(self.period_hours)))
                 .push(")))");
         }
     }
