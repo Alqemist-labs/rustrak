@@ -204,6 +204,34 @@ describe('formatIssueMarkdown', () => {
     expect(out).toContain('- **browser:** Chrome');
   });
 
+  it('filters the short and compound secret names, and only those', () => {
+    const secrets = [
+      'pass',
+      'pwd',
+      'card_number',
+      'userSSN',
+      'auth',
+      'private_key',
+      'credentials',
+      'signature',
+      'X-Amz-Signature',
+      'jwt',
+      'bearer',
+      'cvv',
+      'access_key',
+      'accessKeyId',
+      'refresh_token',
+    ];
+    const kept = ['sessionCount', 'tokenizer', 'author', 'passed', 'cardinal'];
+    const out = build({
+      request: {
+        data: Object.fromEntries([...secrets, ...kept].map((k) => [k, 'v'])),
+      },
+    });
+    for (const key of secrets) expect(out).toContain(`"${key}":"[Filtered]"`);
+    for (const key of kept) expect(out).toContain(`"${key}":"v"`);
+  });
+
   it('gives the user id, tags, runtime and trace id', () => {
     expect(md).toContain('## User\n\n- **ID:** 77');
     expect(md).not.toContain('1.2.3.4');

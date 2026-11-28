@@ -38,17 +38,20 @@ const KEPT_HEADERS = new Set([
   'x-requested-with',
 ]);
 
-/** Sensitive anywhere in a key, as in `csrftoken` or `user[password]`. */
+/**
+ * Read on the key in snake_case. Some stems count anywhere (`csrftoken`,
+ * `user[password]`), short ones only as a word (`card_number`, not
+ * `discard`), and `session` only at the end: `session_id`, not `sessionCount`.
+ */
 const SENSITIVE =
-  /pass(word|wd|phrase|code|key)|secret|token|api[-_]?key|authorization|cookie|credit|cardnumber|session/;
-/** Sensitive only as a whole word: `card_number`, not `discard`. */
-const SENSITIVE_WORDS = new Set(['pass', 'card', 'ssn']);
+  /pass(word|wd|phrase|code|key)|secret|credential|authorization|cookie|credit|card_?number|(api|access|private)_?key|token(_|$)|(^|_)(pass|pwd|auth|card|ssn|cvv|jwt|bearer|signature)(_|$)|(^|_)session(_?id)?$/;
 
 function isSensitive(key: string): boolean {
-  const words = key.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase();
-  return (
-    SENSITIVE.test(words) ||
-    words.split(/[^a-z\d]+/).some((word) => SENSITIVE_WORDS.has(word))
+  return SENSITIVE.test(
+    key
+      .replace(/([a-z\d])([A-Z])/g, '$1_$2')
+      .toLowerCase()
+      .replace(/[^a-z\d]+/g, '_'),
   );
 }
 
