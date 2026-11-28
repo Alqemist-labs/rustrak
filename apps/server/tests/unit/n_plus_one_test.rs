@@ -1,0 +1,474 @@
+//! N+1 query detection over one transaction's spans
+//! (`services::n_plus_one`): what is an N+1, and the near misses that are not.
+
+use rustrak::config::NPlusOneConfig;
+use rustrak::services::n_plus_one::{detect, Problem, Trace};
+use serde_json::{json, Value};
+
+const ROOT: &str = "a000000000000000";
+const VIEW: &str = "b000000000000000";
+
+/// Builds a transaction's spans one after the other, from `t = 0`.
+struct Spans {
+    spans: Vec<Value>,
+    clock: f64,
+    next_id: u32,
+}
+
+impl Spans {
+    fn new() -> Self {
+        Self {
+            spans: Vec::new(),
+            clock: 1_700_000_000.0,
+            next_id: 0,
+        }
+    }
+
+    /// A span of `ms` milliseconds under `parent`, starting where the last
+    /// one ended. Returns its id.
+    fn add(&mut self, parent: &str, op: &str, description: &str, ms: f64) -> String {
+        self.add_with(parent, op, description, ms, json!({}))
+    }
+
+    fn add_with(
+        &mut self,
+        parent: &str,
+        op: &str,
+        description: &str,
+        ms: f64,
+        data: Value,
+    ) -> String {
+        self.next_id += 1;
+        let id = format!("{:016x}", 0xc000_0000_u64 + u64::from(self.next_id));
+        let start = self.clock;
+        self.clock += ms / 1000.0;
+        self.spans.push(json!({
+            "span_id": id,
+            "parent_span_id": parent,
+            "op": op,
+            "description": description,
+            "start_timestamp": start,
+            "timestamp": self.clock,
+            "data": data,
+        }));
+        id
+    }
+
+    /// A query under the view.
+    fn query(&mut self, sql: &str, ms: f64) -> String {
+        self.add(VIEW, "db.sql.active_record", sql, ms)
+    }
+
+    /// The view span, which every query runs under, first.
+    fn with_view() -> Self {
+        let mut spans = Self::new();
+        spans.spans.push(json!({
+            "span_id": VIEW,
+            "parent_span_id": ROOT,
+            "op": "view.process_action.action_controller",
+            "description": "EventsController#index",
+            "start_timestamp": spans.clock,
+            "timestamp": spans.clock + 10.0,
+        }));
+        spans
+    }
+
+    fn trace(&self) -> Option<Trace> {
+        let transaction = json!({
+            "transaction": "EventsController#index",
+            "contexts": { "trace": { "span_id": ROOT, "op": "http.server" } },
+        });
+        Trace::from_transaction(&transaction, &self.spans)
+    }
+
+    fn detect(&self) -> Vec<Problem> {
+        self.detect_with(&NPlusOneConfig::default())
+    }
+
+    fn detect_with(&self, config: &NPlusOneConfig) -> Vec<Problem> {
+        self.trace().map_or_else(Vec::new, |t| detect(&t, config))
+    }
+}
+
+fn venue(id: u32) -> String {
+    format!(r#"SELECT "venues".* FROM "venues" WHERE "venues"."id" = {id} LIMIT 1"#)
+}
+
+const EVENTS: &str = r#"SELECT "events".* FROM "events" WHERE "events"."status" = 'published'"#;
+const VENUE_SHAPE: &str = r#"SELECT "venues".* FROM "venues" WHERE "venues"."id" = ? LIMIT ?"#;
+
+#[test]
+fn the_same_query_run_once_per_record_is_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    let source = spans.query(EVENTS, 4.0);
+    let repeats: Vec<String> = (1..=6).map(|i| spans.query(&venue(i), 12.0)).collect();
+
+    let problems = spans.detect();
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let problem = &problems[0];
+    assert_eq!(problem.query, VENUE_SHAPE);
+    assert_eq!(problem.pattern, vec![VENUE_SHAPE.to_string()]);
+    assert_eq!(problem.op, "db.sql.active_record");
+    assert_eq!(problem.repeats, 6);
+    assert!(
+        (problem.duration_ms - 72.0).abs() < 0.01,
+        "{}",
+        problem.duration_ms
+    );
+    assert_eq!(problem.offender_span_ids, repeats);
+    assert_eq!(problem.cause_span_ids, vec![source]);
+    assert_eq!(problem.parent_span_id, VIEW);
+    assert_eq!(
+        problem.parent,
+        "view.process_action.action_controller - EventsController#index"
+    );
+}
+
+#[test]
+fn too_few_repeats_are_not_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=4).for_each(|i| {
+        spans.query(&venue(i), 30.0);
+    });
+    assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn repeats_that_take_too_little_time_are_not_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=20).for_each(|i| {
+        spans.query(&venue(i), 2.0);
+    });
+    assert_eq!(spans.detect(), vec![], "40 ms is under the 50 ms default");
+
+    let lower = NPlusOneConfig {
+        min_duration_ms: 20.0,
+        ..NPlusOneConfig::default()
+    };
+    assert_eq!(spans.detect_with(&lower).len(), 1);
+}
+
+#[test]
+fn repeats_under_different_parents_are_not_one_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for i in 1..=6 {
+        // Every other one runs straight under the transaction.
+        let parent = if i % 2 == 0 { VIEW } else { ROOT };
+        spans.add(parent, "db.sql.active_record", &venue(i), 20.0);
+    }
+    assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn repeats_broken_up_by_other_queries_are_not_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for i in 1..=6 {
+        spans.query(&venue(i), 20.0);
+        // A different query each time, so no loop repeats either.
+        spans.query(&format!("SELECT * FROM t{i} WHERE id = 1"), 1.0);
+    }
+    assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn different_queries_in_a_row_are_not_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for table in ["a", "b", "c", "d", "e", "f"] {
+        spans.query(&format!("SELECT * FROM {table} WHERE id = 1"), 20.0);
+    }
+    assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn repeats_need_a_different_query_before_them() {
+    // Sentry's N+1 is a source query and the repeats it led to: the same
+    // query over and over with nothing before it is not one.
+    let mut spans = Spans::with_view();
+    (1..=8).for_each(|i| {
+        spans.query(&venue(i), 20.0);
+    });
+    assert_eq!(spans.detect(), vec![]);
+
+    spans.spans.insert(1, spans.spans[1].clone());
+    spans.spans[1]["span_id"] = json!("d000000000000000");
+    spans.spans[1]["description"] = json!(EVENTS);
+    assert_eq!(spans.detect().len(), 1);
+}
+
+#[test]
+fn cached_queries_neither_count_nor_break_a_run() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for i in 1..=5 {
+        spans.query(&venue(i), 15.0);
+        spans.add_with(
+            VIEW,
+            "db.sql.active_record",
+            &venue(i),
+            0.0,
+            json!({ "cached": true }),
+        );
+    }
+    let problems = spans.detect();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].repeats, 5);
+
+    let mut cached = Spans::with_view();
+    cached.query(EVENTS, 4.0);
+    for i in 1..=8 {
+        let data = json!({ "cached": i > 3 });
+        cached.add_with(VIEW, "db.sql.active_record", &venue(i), 20.0, data);
+    }
+    assert_eq!(cached.detect(), vec![], "three real queries, five cached");
+}
+
+#[test]
+fn a_truncated_query_is_not_reported() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=6).for_each(|i| {
+        spans.query(
+            &format!("SELECT * FROM venues WHERE id = {i} AND ..."),
+            20.0,
+        );
+    });
+    assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn redis_commands_are_not_queries() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=6).for_each(|i| {
+        spans.add(VIEW, "db.redis", &format!("GET venue:{i}"), 20.0);
+    });
+    assert_eq!(spans.detect(), vec![]);
+}
+
+const ATTACHMENTS: &str = r#"SELECT "active_storage_attachments".* FROM "active_storage_attachments" WHERE "active_storage_attachments"."record_id" = 1 AND "active_storage_attachments"."name" = 'image' LIMIT 1"#;
+
+fn image_loop(spans: &mut Spans, records: u32, ms: f64) {
+    for i in 0..records {
+        spans.query(&ATTACHMENTS.replace("= 1", &format!("= {i}")), ms);
+        spans.query(
+            &format!(r#"SELECT "active_storage_blobs".* FROM "active_storage_blobs" WHERE "active_storage_blobs"."id" = {} LIMIT 1"#, 100 + i),
+            ms,
+        );
+        spans.query(
+            &format!(r#"SELECT "active_storage_variant_records".* FROM "active_storage_variant_records" WHERE "active_storage_variant_records"."blob_id" = {}"#, 100 + i),
+            ms,
+        );
+    }
+}
+
+#[test]
+fn a_loop_of_several_queries_is_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    image_loop(&mut spans, 4, 6.0);
+
+    let problems = spans.detect();
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let problem = &problems[0];
+    assert_eq!(problem.repeats, 4);
+    assert_eq!(problem.pattern.len(), 3);
+    assert!(
+        problem
+            .query
+            .starts_with(r#"SELECT "active_storage_attachments".*"#),
+        "named after its smallest shape: {}",
+        problem.query
+    );
+    assert_eq!(problem.offender_span_ids.len(), 12);
+    assert_eq!(problem.parent_span_id, VIEW);
+    assert!((problem.duration_ms - 72.0).abs() < 0.01);
+}
+
+#[test]
+fn a_loop_is_named_the_same_whichever_record_it_is_caught_at() {
+    let mut aligned = Spans::with_view();
+    aligned.query(EVENTS, 4.0);
+    image_loop(&mut aligned, 4, 6.0);
+
+    // The same loop, entered at its second query.
+    let mut shifted = Spans::with_view();
+    shifted.query(EVENTS, 4.0);
+    shifted.query(
+        r#"SELECT "active_storage_blobs".* FROM "active_storage_blobs" WHERE "active_storage_blobs"."id" = 7 LIMIT 1"#,
+        6.0,
+    );
+    shifted.query(
+        r#"SELECT "active_storage_variant_records".* FROM "active_storage_variant_records" WHERE "active_storage_variant_records"."blob_id" = 7"#,
+        6.0,
+    );
+    image_loop(&mut shifted, 4, 6.0);
+
+    let (a, b) = (aligned.detect(), shifted.detect());
+    assert_eq!(a.len(), 1);
+    assert_eq!(b.len(), 1);
+    assert_eq!(a[0].query, b[0].query);
+}
+
+#[test]
+fn a_loop_run_too_few_times_is_not_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    image_loop(&mut spans, 2, 20.0);
+    assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn a_loop_straight_under_the_transaction_is_reported() {
+    // A background job has no view span: its queries are the root's
+    // children, which Sentry's cycle pass never reports.
+    let mut spans = Spans::new();
+    for venue in 0..40 {
+        spans.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(
+                r#"SELECT 1 AS one FROM "events" WHERE "events"."venue_id" = {venue} LIMIT 1"#
+            ),
+            2.5,
+        );
+        spans.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(r#"SELECT COUNT(*) FROM "events" WHERE "events"."venue_id" = {venue}"#),
+            2.5,
+        );
+    }
+    let problems = spans.detect();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].parent_span_id, ROOT);
+    assert_eq!(problems[0].parent, "http.server - EventsController#index");
+    assert_eq!(problems[0].repeats, 40);
+}
+
+#[test]
+fn one_query_repeated_in_two_places_is_one_problem() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=6).for_each(|i| {
+        spans.query(&venue(i), 12.0);
+    });
+    spans.add(VIEW, "template.render", "events/index.html.erb", 5.0);
+    spans.query(EVENTS, 4.0);
+    (7..=12).for_each(|i| {
+        spans.query(&venue(i), 12.0);
+    });
+
+    let problems = spans.detect();
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].repeats, 12);
+    assert_eq!(problems[0].offender_span_ids.len(), 12);
+    assert!((problems[0].duration_ms - 144.0).abs() < 0.01);
+}
+
+#[test]
+fn spans_are_walked_by_start_time_whatever_order_they_arrive_in() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=6).for_each(|i| {
+        spans.query(&venue(i), 12.0);
+    });
+    // As an SDK that records spans when they finish might send them.
+    spans.spans[1..].reverse();
+    assert_eq!(spans.detect().len(), 1);
+}
+
+#[test]
+fn a_transaction_with_fewer_than_two_queries_is_not_looked_at() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    assert!(spans.trace().is_none());
+}
+
+#[test]
+fn timestamps_may_be_rfc_3339_strings() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    (1..=6).for_each(|i| {
+        spans.query(&venue(i), 12.0);
+    });
+    for span in &mut spans.spans {
+        for key in ["start_timestamp", "timestamp"] {
+            let epoch = span[key].as_f64().unwrap();
+            let micros = (epoch * 1_000_000.0).round() as i64;
+            span[key] = json!(chrono::DateTime::from_timestamp_micros(micros)
+                .unwrap()
+                .to_rfc3339());
+        }
+    }
+    let problems = spans.detect();
+    assert_eq!(problems.len(), 1);
+    assert!((problems[0].duration_ms - 72.0).abs() < 0.01);
+}
+
+#[test]
+fn a_thousand_span_job_is_detected_in_linear_time() {
+    // A sitemap job: an `exists?` and a `count` per venue, 500 venues.
+    let mut spans = Spans::new();
+    for venue in 0..500 {
+        spans.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(r#"SELECT 1 AS one FROM "events" WHERE "events"."venue_id" = {venue} AND "events"."status" = 'published' LIMIT 1"#),
+            2.5,
+        );
+        spans.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(r#"SELECT COUNT(*) FROM "events" WHERE "events"."venue_id" = {venue} AND "events"."status" = 'published'"#),
+            2.5,
+        );
+    }
+    let trace = spans.trace().unwrap();
+    assert_eq!(trace.spans.len(), 1000);
+
+    let started = std::time::Instant::now();
+    let problems = detect(&trace, &NPlusOneConfig::default());
+    let elapsed = started.elapsed();
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].repeats, 500);
+    assert_eq!(problems[0].offender_span_ids.len(), 1000);
+    // Generous for an unoptimised build on a busy runner; the release build
+    // takes about a millisecond.
+    assert!(elapsed.as_millis() < 500, "took {elapsed:?}");
+
+    // Ten times the spans, about ten times the time: no quadratic step.
+    let mut large = Spans::new();
+    for venue in 0..5000 {
+        large.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(r#"SELECT 1 AS one FROM "events" WHERE "events"."venue_id" = {venue}"#),
+            2.5,
+        );
+        large.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(r#"SELECT COUNT(*) FROM "events" WHERE "events"."venue_id" = {venue}"#),
+            2.5,
+        );
+    }
+    let large = large.trace().unwrap();
+    let time = |trace: &Trace| {
+        let started = std::time::Instant::now();
+        for _ in 0..3 {
+            detect(trace, &NPlusOneConfig::default());
+        }
+        started.elapsed().as_secs_f64()
+    };
+    let ratio = time(&large) / time(&trace);
+    assert!(ratio < 40.0, "10x the spans took {ratio:.1}x the time");
+}
