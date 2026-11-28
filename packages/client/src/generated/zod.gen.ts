@@ -797,7 +797,11 @@ export const zIntervalUnit = z.enum([
  * Which kind of issue a list shows. Feedback is kept out of the default
  * list, as Sentry's `FeedbackGroup` is (`in_default_search=False`).
  */
-export const zIssueCategory = z.enum(['error', 'feedback']);
+export const zIssueCategory = z.enum([
+    'error',
+    'feedback',
+    'performance'
+]);
 
 /**
  * Filter for issues listing
@@ -2416,6 +2420,24 @@ export const zTransactionDetailResponse = z.object({
     start_timestamp: z.nullable(z.iso.datetime({ offset: true })),
     timestamp: z.iso.datetime({ offset: true }),
     transaction_name: z.string()
+});
+
+/**
+ * An N+1 query found in a transaction.
+ */
+export const zTransactionPerformanceIssue = z.object({
+    cause_span_ids: z.array(z.string()),
+    duration_ms: z.number(),
+    issue_id: z.nullable(z.uuid()),
+    issue_type: z.string(),
+    offender_span_ids: z.array(z.string()),
+    op: z.string(),
+    parent_span: z.string(),
+    parent_span_id: z.string(),
+    pattern: z.array(z.string()),
+    query: z.string(),
+    repeats: z.int().check(z.gte(0), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    title: z.string()
 });
 
 /**
@@ -4873,6 +4895,29 @@ export const zTransactionsGetPath = z.object({
  * Full transaction detail
  */
 export const zTransactionsGetResponse = zTransactionDetailResponse;
+
+export const zTransactionsGetPerformanceIssuesPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    transaction_id: z.uuid()
+});
+
+/**
+ * The transaction's N+1 queries, the slowest first
+ */
+export const zTransactionsGetPerformanceIssuesResponse = z.array(z.object({
+    cause_span_ids: z.array(z.string()),
+    duration_ms: z.number(),
+    issue_id: z.nullable(z.uuid()),
+    issue_type: z.string(),
+    offender_span_ids: z.array(z.string()),
+    op: z.string(),
+    parent_span: z.string(),
+    parent_span_id: z.string(),
+    pattern: z.array(z.string()),
+    query: z.string(),
+    repeats: z.int().check(z.gte(0), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    title: z.string()
+}));
 
 export const zTransactionsGetSpansPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),

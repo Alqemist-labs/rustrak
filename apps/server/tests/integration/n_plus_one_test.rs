@@ -486,3 +486,71 @@ async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
     assert_eq!(body[0]["issueCategory"], "performance");
     assert_eq!(body[0]["title"], format!("N+1 Query: {VENUE_SHAPE}"));
 }
+
+/// `GET .../transactions/{id}/performance-issues` for the project's only
+/// transaction.
+async fn waterfall_issues(s: &Setup, project_id: i32) -> (u16, Value) {
+    let transaction: Uuid = sqlx::query_scalar("SELECT id FROM transactions WHERE project_id = $1")
+        .bind(s.project.id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    let app = crate::common::app_with(&s.state).await;
+    let token = crate::common::create_test_token(&s.db.pool).await;
+    let request = test::TestRequest::get()
+        .uri(&format!(
+            "/api/projects/{project_id}/transactions/{transaction}/performance-issues"
+        ))
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let response = test::call_service(&app, request).await;
+    let status = response.status().as_u16();
+    (status, test::read_body_json(response).await)
+}
+
+#[actix_web::test]
+async fn the_waterfall_marks_the_spans_the_issue_was_raised_for() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let rows = wait_for_events(&s, 1).await;
+    let evidence: Value = {
+        let id: Uuid = sqlx::query_scalar("SELECT id FROM events WHERE issue_id = $1")
+            .bind(rows[0].id)
+            .fetch_one(&s.db.pool)
+            .await
+            .unwrap();
+        crate::common::stored_json(&s.db.pool, "events", id).await["occurrence"]["evidence"].clone()
+    };
+
+    let (status, body) = waterfall_issues(&s, s.project.id).await;
+
+    assert_eq!(status, 200, "{body}");
+    let found = body.as_array().unwrap();
+    assert_eq!(found.len(), 1, "{body}");
+    assert_eq!(found[0]["issue_id"], json!(rows[0].id));
+    assert_eq!(found[0]["title"], "N+1 Query");
+    assert_eq!(found[0]["query"], VENUE_SHAPE);
+    assert_eq!(found[0]["repeats"], 6);
+    // Found again from the stored spans, they are the ones ingest found.
+    assert_eq!(found[0]["offender_span_ids"], evidence["offender_span_ids"]);
+    assert_eq!(found[0]["cause_span_ids"], evidence["cause_span_ids"]);
+    assert_eq!(found[0]["parent_span_id"], VIEW);
+}
+
+#[actix_web::test]
+async fn a_waterfall_without_an_n_plus_one_marks_nothing() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 3)).await;
+    let (status, body) = waterfall_issues(&s, s.project.id).await;
+    assert_eq!(status, 200);
+    assert_eq!(body, json!([]));
+}
+
+#[actix_web::test]
+async fn another_projects_transaction_is_not_found() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let other = crate::common::create_test_project(&s.db.pool, "Other").await;
+    let (status, _) = waterfall_issues(&s, other.id).await;
+    assert_eq!(status, 404);
+}
