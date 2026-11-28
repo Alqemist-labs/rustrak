@@ -636,29 +636,22 @@ fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
             continue;
         }
         // The earliest recent span equivalent to this one starts a cycle,
-        // if what lies between holds a query and something else. The last
-        // one is left out: that would be a plain N+1.
-        let mut start = None;
-        for i in 0..recent.len() - 1 {
-            if recent[i].key != step.key {
-                continue;
-            }
-            let pattern = recent.range(i..);
-            let has_query = pattern.clone().any(|s| s.query && s.complete);
-            let has_other = pattern.clone().any(|s| s.key != step.key);
-            if !(has_query && has_other) {
-                // Later candidates are suffixes of this one.
-                break;
-            }
-            start = Some(i);
-            break;
-        }
+        // if what lies between holds a query and something else (later
+        // candidates are suffixes of it). The last one is left out: that
+        // would be a plain N+1.
+        let start = (0..recent.len() - 1)
+            .position(|i| recent[i].key == step.key)
+            .filter(|&i| {
+                let mut pattern = recent.range(i..);
+                pattern.clone().any(|s| s.query && s.complete) && pattern.any(|s| s.key != step.key)
+            });
         match start {
             Some(i) => {
                 let pattern: Vec<&Step> = recent.range(i..).copied().collect();
                 let mut spans = pattern.clone();
                 spans.push(step);
-                following = Some((pattern, spans, 1 % recent.range(i..).len()));
+                // The pattern holds two spans or more.
+                following = Some((pattern, spans, 1));
                 recent.clear();
             }
             None => remember(&mut recent, step),
