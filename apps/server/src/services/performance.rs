@@ -453,8 +453,8 @@ impl PerformanceService {
     ) -> AppResult<Option<SlowQueryDetail>> {
         let buckets = Buckets::new(Utc::now(), filter.period_hours);
 
-        // Which stored descriptions are of this shape, with the text of
-        // those that are: at most `MAX_PER_PROJECT` of them.
+        // The stored descriptions of this shape, out of the project's
+        // `MAX_PER_PROJECT` at most.
         let mut shape: Option<String> = None;
         let mut of_shape = |text: &str| {
             let fingerprint = fingerprint(text);
@@ -464,7 +464,7 @@ impl PerformanceService {
             }
             matches
         };
-        let mut stored: HashMap<i64, Option<String>> = HashMap::new();
+        let mut stored: HashMap<i64, String> = HashMap::new();
         {
             let mut rows =
                 sqlx::query("SELECT id, text FROM span_descriptions WHERE project_id = $1")
@@ -472,7 +472,9 @@ impl PerformanceService {
                     .fetch(pool);
             while let Some(row) = rows.try_next().await? {
                 let text: String = row.get("text");
-                stored.insert(row.get("id"), of_shape(&text).then_some(text));
+                if of_shape(&text) {
+                    stored.insert(row.get("id"), text);
+                }
             }
         }
 
@@ -493,7 +495,7 @@ impl PerformanceService {
             let text: Option<String> = row.get("description");
             let matches = match (&text, row.get::<Option<i64>, _>("description_id")) {
                 (Some(text), _) => of_shape(text),
-                (None, Some(stored_id)) => stored.get(&stored_id).is_some_and(Option::is_some),
+                (None, Some(stored_id)) => stored.contains_key(&stored_id),
                 (None, None) => false,
             };
             if !matches {
@@ -533,7 +535,7 @@ impl PerformanceService {
         // The slowest call's statement, as it ran.
         let sample = match (&calls.slowest_text, calls.slowest_description_id) {
             (Some(text), _) => text.clone(),
-            (None, Some(stored_id)) => stored.remove(&stored_id).flatten().unwrap_or_default(),
+            (None, Some(stored_id)) => stored.remove(&stored_id).unwrap_or_default(),
             (None, None) => String::new(),
         };
 
