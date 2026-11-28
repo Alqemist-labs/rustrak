@@ -5,6 +5,7 @@
     "fr": "Français",
     "es": "Español",
     "ro": "Română",
+    "ja": "日本語",
     "label": "Language",
     "storedOnAccount": "Saved to your account.",
     "saveFailed": "Could not save your language.",
@@ -949,6 +950,7 @@
       "presets": {
         "minimal": "One line of text and a link",
         "slack": "Slack, Mattermost, Rocket.Chat incoming webhooks",
+        "mattermost": "A Mattermost card: title, link and color",
         "discord": "A Discord channel webhook",
         "teams": "An Adaptive Card for a Teams workflow",
         "wecom": "WeCom group bot, plain text",
