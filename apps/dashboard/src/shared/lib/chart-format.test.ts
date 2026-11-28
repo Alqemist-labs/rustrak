@@ -10,10 +10,8 @@ describe('axisDuration', () => {
   });
 
   it('writes the number the reader’s way', () => {
-    const fr = (value: number, places: number) =>
-      new Intl.NumberFormat('fr', { maximumFractionDigits: places }).format(
-        value,
-      );
+    const fr = (value: number, options: Intl.NumberFormatOptions) =>
+      new Intl.NumberFormat('fr', options).format(value);
     expect(axisDuration(1250, fr)).toBe('1,3 s');
     expect(axisDuration(2000, fr)).toBe('2 s');
     expect(axisDuration(420.6, fr)).toBe('421 ms');

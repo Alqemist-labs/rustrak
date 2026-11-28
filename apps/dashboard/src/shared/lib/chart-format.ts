@@ -23,24 +23,19 @@ export function isDaily(buckets: readonly { bucket: string }[]): boolean {
     : false;
 }
 
-/** Writes a number to at most so many places, in the reader's language. */
-export type PlacesFormat = (
-  value: number,
-  maximumFractionDigits: number,
-) => string;
-
-/** English digits, for a caller with no reader: Storybook, a test. */
-const plainPlaces: PlacesFormat = (value, places) =>
-  String(Number(value.toFixed(places)));
-
 /**
- * A duration on a chart axis: whole milliseconds, or seconds to one place,
- * its number written by `number` (`1,3 s` in French).
+ * A duration on a chart axis: whole milliseconds, or seconds to one place.
+ * `number` writes the figure, `format.number` for the reader's language
+ * (`1,3 s` in French).
  */
 export function axisDuration(
   ms: number,
-  number: PlacesFormat = plainPlaces,
+  number: (
+    value: number,
+    options: { maximumFractionDigits: number },
+  ) => string = (value, { maximumFractionDigits }) =>
+    String(Number(value.toFixed(maximumFractionDigits))),
 ): string {
-  if (ms < 1000) return `${number(Math.round(ms), 0)} ms`;
-  return `${number(ms / 1000, 1)} s`;
+  if (ms < 1000) return `${number(ms, { maximumFractionDigits: 0 })} ms`;
+  return `${number(ms / 1000, { maximumFractionDigits: 1 })} s`;
 }

@@ -16,11 +16,5 @@ export function useDuration(): (ms: number) => string {
 /** {@link axisDuration} in the reader's language, for a chart's axis. */
 export function useAxisDuration(): (ms: number) => string {
   const format = useFormatter();
-  return useCallback(
-    (ms: number) =>
-      axisDuration(ms, (value, maximumFractionDigits) =>
-        format.number(value, { maximumFractionDigits }),
-      ),
-    [format],
-  );
+  return (ms) => axisDuration(ms, format.number);
 }
