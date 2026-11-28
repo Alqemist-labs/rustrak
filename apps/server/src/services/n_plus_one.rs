@@ -590,7 +590,7 @@ fn cycle_problem(
     // records, it is the loop once.
     let period = (1..=pattern.len())
         .find(|&p| {
-            pattern.len() % p == 0
+            pattern.len().is_multiple_of(p)
                 && (p..pattern.len()).all(|i| pattern[i].key == pattern[i % p].key)
         })
         .unwrap_or(pattern.len());
