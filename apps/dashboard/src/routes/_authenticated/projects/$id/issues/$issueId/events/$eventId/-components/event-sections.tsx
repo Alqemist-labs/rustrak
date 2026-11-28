@@ -26,31 +26,6 @@ import { Section } from './collapsible-section';
 
 type EventPayload = ReturnType<typeof readEventPayload>;
 
-/** The N+1 a performance issue's event describes, if it is one. */
-function NPlusOneEventSection({
-  projectId,
-  eventData,
-}: {
-  projectId: number;
-  eventData: Record<string, unknown>;
-}) {
-  const t = useTranslations('projectPages');
-  const nPlusOne = readNPlusOne(eventData);
-  if (!nPlusOne) return null;
-  return (
-    <Section id="n-plus-one" title={t('event.sectionNPlusOne')}>
-      <NPlusOneSection
-        nPlusOne={nPlusOne}
-        traceHref={
-          nPlusOne.transactionId
-            ? `/projects/${projectId}/performance/${nPlusOne.transactionId}`
-            : null
-        }
-      />
-    </Section>
-  );
-}
-
 /**
  * The stacked detail sections of an event, in reading order.
  *
@@ -277,6 +252,31 @@ function FailedRead({
         title={title}
         notFoundOnMissing={false}
         onRetry={() => void read.refetch()}
+      />
+    </Section>
+  );
+}
+
+/** The N+1 a performance issue's event describes, if it is one. */
+function NPlusOneEventSection({
+  projectId,
+  eventData,
+}: {
+  projectId: number;
+  eventData: Record<string, unknown>;
+}) {
+  const t = useTranslations('projectPages');
+  const nPlusOne = readNPlusOne(eventData);
+  if (!nPlusOne) return null;
+  return (
+    <Section id="n-plus-one" title={t('event.sectionNPlusOne')}>
+      <NPlusOneSection
+        nPlusOne={nPlusOne}
+        traceHref={
+          nPlusOne.transactionId
+            ? `/projects/${projectId}/performance/${nPlusOne.transactionId}`
+            : null
+        }
       />
     </Section>
   );
