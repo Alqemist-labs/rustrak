@@ -18,8 +18,8 @@ import {
   readEventPayload,
   splitIssueTitle,
 } from '@/features/event/lib/event-payload';
-import { CopyForAgentButton } from '@/features/event/ui/components/copy-for-agent-button';
 import { EventLoading } from '@/features/event/ui/components/event-loading';
+import { useCopyForAgent } from '@/features/event/ui/hooks/use-copy-for-agent';
 import { githubQueries } from '@/features/github/api/queries';
 import { frameSourceUrl } from '@/features/github/lib/source-url';
 import { IssueGitHubButton } from '@/features/github/ui/components/issue-github-button';
@@ -104,6 +104,7 @@ function EventView() {
   const { data: event } = useSuspenseQuery(reads.event);
   const { data: navigation } = useSuspenseQuery(reads.navigation);
   const permissions = usePermissions();
+  const agentAction = useCopyForAgent({ issue, event, projectId });
   // Links to the source and assignees are extras: an issue opens without them.
   const repository =
     useQuery({
@@ -186,13 +187,7 @@ function EventView() {
         me={me}
         titleType={titleType}
         message={message}
-        agent={
-          <CopyForAgentButton
-            issue={issue}
-            event={event}
-            projectId={projectId}
-          />
-        }
+        agentAction={agentAction}
         github={
           githubLinks ? (
             <IssueGitHubButton

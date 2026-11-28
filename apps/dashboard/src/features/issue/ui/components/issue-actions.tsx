@@ -68,6 +68,8 @@ interface IssueActionBarProps {
   me: number;
   /** The GitHub control, when the project has a repository. */
   extra?: ReactNode;
+  /** Rows the page adds to ⋯, after the copy actions. */
+  moreActions?: MenuAction[];
   /** Opens the page's release picker, for "resolve in another release". */
   chooseRelease?: () => void;
 }
@@ -86,6 +88,7 @@ export function IssueActionBar({
   projectId,
   me,
   extra,
+  moreActions = [],
   chooseRelease,
 }: IssueActionBarProps) {
   const t = useTranslations('issues');
@@ -164,6 +167,7 @@ export function IssueActionBar({
       icon: CopyIcon,
       onSelect: () => copy(issue.short_id, t('table.copied')),
     },
+    ...moreActions,
     ...(canUpdate
       ? [
           {
