@@ -193,7 +193,13 @@ pub async fn list_queries(
         query: query.query.clone(),
         kind: query.kind,
         sort: query.sort,
-        ..filter_of(pool.get_ref(), project_id, &query.environment, &query.period).await?
+        ..filter_of(
+            pool.get_ref(),
+            project_id,
+            &query.environment,
+            &query.period,
+        )
+        .await?
     };
     let (queries, total) =
         PerformanceService::queries(pool.get_ref(), project_id, &filter, page, per_page).await?;
@@ -228,7 +234,13 @@ pub async fn get_query(
 ) -> AppResult<HttpResponse> {
     let (project_id, query_id) = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let filter = filter_of(pool.get_ref(), project_id, &query.environment, &query.period).await?;
+    let filter = filter_of(
+        pool.get_ref(),
+        project_id,
+        &query.environment,
+        &query.period,
+    )
+    .await?;
     let detail = PerformanceService::query(pool.get_ref(), project_id, &query_id, &filter)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("No call of query {query_id} in the window")))?;

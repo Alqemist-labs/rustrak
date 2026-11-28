@@ -7,7 +7,7 @@ import type { ChartMarker } from './chart-series';
 /**
  * The marker lines: 1 px, dashed, in the strong border's ink, so they say
  * "something changed here" without competing with the data. No label on
- * the line -- the tooltip names it -- and `discard` keeps a marker outside
+ * the line (the tooltip names it), and `discard` keeps a marker outside
  * the data from stretching the axis. One line per bucket, however many
  * releases it holds.
  */

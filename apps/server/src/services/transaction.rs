@@ -697,8 +697,9 @@ impl TransactionService {
         Ok(rows.into_iter().map(|(d,)| d).collect())
     }
 
-    /// One endpoint over the window, or since its oldest call when `None`, bucket by bucket with no gaps: how often it ran and
-    /// failed, and its p50 and p95.
+    /// One endpoint over the window, or since its oldest call when `None`,
+    /// bucket by bucket with no gaps: how often it ran and failed, and its
+    /// p50 and p95.
     // ponytail: reads every sample of one endpoint in the window and buckets
     // them here, which is portable; move the bucketing into SQL if an
     // endpoint's window ever holds millions of samples.
