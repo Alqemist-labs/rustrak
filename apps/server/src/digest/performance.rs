@@ -29,7 +29,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -74,7 +74,8 @@ pub struct PerformanceIssues {
     receiver: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Detection>>>,
     started: AtomicBool,
     /// Submitted and not finished, so tests can wait for the queue to drain.
-    pending: Arc<AtomicUsize>,
+    #[cfg(feature = "test-seams")]
+    pending: Arc<std::sync::atomic::AtomicUsize>,
     /// (project, grouping key hash) to (hour, occurrences stored in it).
     stored: Mutex<HashMap<(i32, String), (i64, u32)>>,
 }
@@ -87,6 +88,7 @@ impl PerformanceIssues {
             queue,
             receiver: Arc::new(tokio::sync::Mutex::new(receiver)),
             started: AtomicBool::new(false),
+            #[cfg(feature = "test-seams")]
             pending: Arc::default(),
             stored: Mutex::default(),
         }
@@ -101,8 +103,10 @@ impl PerformanceIssues {
     /// first time. Never waits: a full queue drops it.
     pub fn submit(processors: &Arc<Processors>, pool: &DbPool, detection: Detection) {
         let this = &processors.performance;
+        #[cfg(feature = "test-seams")]
         this.pending.fetch_add(1, Ordering::SeqCst);
         if let Err(e) = this.queue.try_send(detection) {
+            #[cfg(feature = "test-seams")]
             this.pending.fetch_sub(1, Ordering::SeqCst);
             log::debug!("N+1 detection skipped a transaction: {e}");
             return;
@@ -130,6 +134,7 @@ impl PerformanceIssues {
         let receiver = Arc::clone(&processors.performance.receiver);
         let mut receiver = receiver.lock().await;
         while let Some(detection) = receiver.recv().await {
+            #[cfg(feature = "test-seams")]
             let _done = Done(Arc::clone(&processors.performance.pending));
             if let Err(e) = Self::handle(&processors, &pool, detection).await {
                 log::warn!("N+1 detection failed for a transaction: {e:?}");
@@ -226,8 +231,10 @@ impl PerformanceIssues {
 }
 
 /// Counts a submitted transaction as finished when dropped, even by a panic.
-struct Done(Arc<AtomicUsize>);
+#[cfg(feature = "test-seams")]
+struct Done(Arc<std::sync::atomic::AtomicUsize>);
 
+#[cfg(feature = "test-seams")]
 impl Drop for Done {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
