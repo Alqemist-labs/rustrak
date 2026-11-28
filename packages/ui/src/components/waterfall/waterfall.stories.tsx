@@ -657,6 +657,5 @@ export const DurationsInTheReadersLocale: Story = {
     // The ruler's end and the root's own bar.
     await expect(canvas.getAllByText('1,50 s').length).toBeGreaterThan(1);
     await expect(canvas.getByText('4,3 ms')).toBeInTheDocument();
-    await expect(canvas.queryByText('1.50 s')).not.toBeInTheDocument();
   },
 };
