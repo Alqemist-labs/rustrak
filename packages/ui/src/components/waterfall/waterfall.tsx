@@ -903,10 +903,7 @@ GapRow.displayName = 'GapRow';
 
 type SpanRowData = Extract<Row, { kind: 'span' } | { kind: 'group' }>;
 
-/**
- * What the row names: the op, what it did it to, what the app found in it
- * and its error if it broke.
- */
+/** What the row names: the op, what it did it to, its mark and its error if it broke. */
 function RowLabel({ row, failed }: { row: SpanRowData; failed: boolean }) {
   const mark =
     row.kind === 'group'
