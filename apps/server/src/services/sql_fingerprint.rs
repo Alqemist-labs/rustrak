@@ -1,7 +1,6 @@
 //! The shape of a SQL statement, without the values that change from one
 //! call to the next, so the same query run with different ids is counted as
-//! one: what groups database spans into slow queries and spots the same
-//! query repeated by an N+1.
+//! one.
 //!
 //! Like Relay's SQL scrubbing, it works on tokens rather than parsing: a
 //! string, a number or a bind parameter (`$1`, `?`, `:name`) becomes `?`,
@@ -61,8 +60,8 @@ fn scrub(sql: &str) -> String {
             push_space(&mut out);
             continue;
         }
-        // A string literal, with `''` as an escaped quote. `E'…'` and
-        // `N'…'` prefixes go with it.
+        // A string literal, with `''` or `\'` as an escaped quote, as Relay
+        // reads it. `E'…'` and `N'…'` prefixes go with it.
         if c == '\'' {
             if matches!(out.chars().last(), Some('E' | 'e' | 'N' | 'n'))
                 && !out.chars().rev().nth(1).is_some_and(is_word_char)
@@ -259,7 +258,7 @@ mod tests {
     #[test]
     fn string_literals_and_escaped_quotes_become_one_placeholder() {
         assert_eq!(
-            fingerprint("SELECT * FROM venues WHERE name = 'L''Aigle' AND status = 'published'"),
+            fingerprint("SELECT * FROM venues WHERE name = 'O''Brien' AND status = 'published'"),
             "SELECT * FROM venues WHERE name = ? AND status = ?"
         );
         assert_eq!(fingerprint("SELECT E'a\\'b'"), "SELECT ?");
@@ -295,11 +294,11 @@ mod tests {
 
     #[test]
     fn a_negative_value_has_the_shape_of_a_positive_one() {
-        let shape = r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (?)"#;
+        let shape = r#"SELECT "key" FROM "cache_entries" WHERE "key_hash" IN (?)"#;
         for sql in [
-            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-5550123412341234123)"#,
-            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (1234567890123456789)"#,
-            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-1, 2, -3)"#,
+            r#"SELECT "key" FROM "cache_entries" WHERE "key_hash" IN (-5550123412341234123)"#,
+            r#"SELECT "key" FROM "cache_entries" WHERE "key_hash" IN (1234567890123456789)"#,
+            r#"SELECT "key" FROM "cache_entries" WHERE "key_hash" IN (-1, 2, -3)"#,
         ] {
             assert_eq!(fingerprint(sql), shape);
         }
@@ -329,7 +328,7 @@ mod tests {
     fn comments_and_whitespace_do_not_count() {
         assert_eq!(
             fingerprint(
-                "SELECT 1 AS one  FROM \"events\"\n  -- trailing\n /*application='Agenda',action='index'*/"
+                "SELECT 1 AS one  FROM \"events\"\n  -- trailing\n /*application='Shop',action='index'*/"
             ),
             "SELECT ? AS one FROM \"events\""
         );
@@ -337,7 +336,7 @@ mod tests {
 
     #[test]
     fn non_ascii_input_and_long_statements_do_not_panic() {
-        assert_eq!(fingerprint("SELECT 'Mortagne-au-Perche, été'"), "SELECT ?");
+        assert_eq!(fingerprint("SELECT 'Zürich, café'"), "SELECT ?");
         let long = format!("SELECT '{}'", "é".repeat(10_000));
         assert!(fingerprint(&long).starts_with("SELECT ?"));
     }
