@@ -10,7 +10,7 @@ const FIXED_PERIODS = ['24h', '7d', '14d', '30d'] as const;
  * release (in the page's environment) and starts the window there.
  */
 export const RELEASE_PERIOD = 'release';
-export type ReleasePeriod = typeof RELEASE_PERIOD;
+type ReleasePeriod = typeof RELEASE_PERIOD;
 
 const OVERVIEW_PERIODS = [...FIXED_PERIODS, RELEASE_PERIOD] as const;
 
@@ -70,7 +70,7 @@ export interface PeriodRelease {
 }
 
 /** The longest window the server reads: older releases cannot start one. */
-export const MAX_WINDOW_MS = 90 * 24 * 3_600_000;
+const MAX_WINDOW_MS = 90 * 24 * 3_600_000;
 
 /**
  * Why the window since the latest release cannot be picked, if it cannot:

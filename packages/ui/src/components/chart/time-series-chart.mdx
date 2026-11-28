@@ -69,6 +69,7 @@ import * as TimeSeriesStories from './time-series-chart.stories';
   <Guarantee>Values live in the crosshair, the tooltip and the axis — never printed on every point.</Guarantee>
   <Guarantee>The axis is formatted by the caller, so a duration, a count and a percentage each read as themselves.</Guarantee>
   <Guarantee>recharts stays inside: no consumer imports it, and replacing it would not change a call site.</Guarantee>
+  <Guarantee>A marker is a dashed line on its bucket and a line in that bucket's tooltip. It never moves an axis.</Guarantee>
 </Guarantees>
 
 </Section>
