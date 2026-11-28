@@ -122,6 +122,16 @@ fn scrub(sql: &str) -> String {
             out.push('?');
             continue;
         }
+        // A negative number is one value: `IN (-42)` is `IN (42)`'s shape.
+        // Only where a value starts, so `a - 1` and `a-1` keep their minus.
+        if c == '-'
+            && (next.is_some_and(|n| n.is_ascii_digit())
+                || (next == Some('.') && chars.get(i + 2).is_some_and(char::is_ascii_digit)))
+            && starts_value(&out)
+        {
+            i += 1;
+            continue;
+        }
         // A number standing on its own, not part of an identifier like `t1`.
         if (c.is_ascii_digit() || (c == '.' && next.is_some_and(|n| n.is_ascii_digit())))
             && !out.chars().last().is_some_and(is_word_char)
@@ -144,6 +154,32 @@ fn scrub(sql: &str) -> String {
     }
     out
 }
+
+/// Whether what was written so far ends where a value can begin: after an
+/// operator, an opening parenthesis, a comma or a keyword, rather than after
+/// an operand, which would make a `-` that follows a subtraction.
+fn starts_value(out: &str) -> bool {
+    let before = out.trim_end();
+    match before.chars().last() {
+        None => true,
+        Some(c) if is_word_char(c) => {
+            let word = before
+                .rsplit(|c: char| !is_word_char(c))
+                .next()
+                .unwrap_or_default();
+            VALUE_KEYWORDS
+                .iter()
+                .any(|keyword| word.eq_ignore_ascii_case(keyword))
+        }
+        Some(c) => !matches!(c, ')' | ']' | '?' | '"' | '`'),
+    }
+}
+
+/// The keywords a value can follow directly.
+const VALUE_KEYWORDS: &[&str] = &[
+    "SELECT", "WHERE", "AND", "OR", "NOT", "IN", "IS", "LIKE", "BETWEEN", "THEN", "ELSE", "WHEN",
+    "VALUES", "SET", "LIMIT", "OFFSET", "RETURN", "ON",
+];
 
 fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -254,6 +290,38 @@ mod tests {
         assert_eq!(
             fingerprint("INSERT INTO t (a, b) VALUES (1, 'x'), (2, 'y'), (3, 'z')"),
             "INSERT INTO t (a, b) VALUES (?)"
+        );
+    }
+
+    #[test]
+    fn a_negative_value_has_the_shape_of_a_positive_one() {
+        let shape = r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (?)"#;
+        for sql in [
+            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-1719516895474076300)"#,
+            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (2684869885474464873)"#,
+            r#"SELECT "key" FROM "solid_cache_entries" WHERE "key_hash" IN (-1, 2, -3)"#,
+        ] {
+            assert_eq!(fingerprint(sql), shape);
+        }
+        assert_eq!(
+            fingerprint("UPDATE t SET a = -0.5 WHERE c BETWEEN -3 AND -.5"),
+            "UPDATE t SET a = ? WHERE c BETWEEN ? AND ?"
+        );
+        assert_eq!(
+            fingerprint("INSERT INTO t (a, b) VALUES (-1, 'x')"),
+            "INSERT INTO t (a, b) VALUES (?)"
+        );
+    }
+
+    #[test]
+    fn a_subtraction_keeps_its_minus() {
+        assert_eq!(
+            fingerprint("SELECT a - 1, a-1, (b) - 2, t1.x -3 FROM t"),
+            "SELECT a - ?, a-?, (b) - ?, t1.x -? FROM t"
+        );
+        assert_eq!(
+            fingerprint("SELECT 1 -- a comment\nFROM t"),
+            "SELECT ? FROM t"
         );
     }
 
