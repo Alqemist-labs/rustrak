@@ -92,16 +92,17 @@ describe('breadcrumb timestamps', () => {
   });
 });
 
-describe('sentry-ruby exceptions', () => {
-  // The shape sentry-ruby 6.5 sends for an error raised from `bin/rails`: the
-  // outermost frame sits near the end of its file, so its `post_context` is
-  // read past the last line, and the thread it reports has no stack trace.
+describe('sentry-ruby nulls', () => {
+  // What sentry-ruby 6.5 sends for an error raised under `bin/rails`. Each
+  // frame carries three lines of context on either side, `null` where the
+  // file has no such line, and the thread has no name and no stack trace.
   const rubyEvent = {
     exception: {
       values: [
         {
           type: 'RuntimeError',
           value: 'something went wrong',
+          thread_id: 4240,
           stacktrace: {
             frames: [
               {
@@ -110,33 +111,31 @@ describe('sentry-ruby exceptions', () => {
                 lineno: 4,
                 in_app: true,
                 pre_context: [
+                  '#!/usr/bin/env ruby\n',
                   'APP_PATH = File.expand_path("../config/application", __dir__)\n',
                   'require_relative "../config/boot"\n',
-                  '\n',
                 ],
                 context_line: 'require "rails/commands"\n',
                 post_context: [null, null, null],
               },
               {
-                filename: 'app/services/error_reporting.rb',
-                function: 'capture',
-                lineno: 8,
+                filename: 'app/models/post.rb',
+                function: 'publish',
+                lineno: 2,
                 in_app: true,
-                module: null,
-                pre_context: ['  def self.capture(e)\n'],
-                context_line: '    Sentry.capture_exception(e)\n',
-                post_context: ['  end\n', null],
+                pre_context: [null, null, 'class Post < ApplicationRecord\n'],
+                context_line: '  def publish = raise("something went wrong")\n',
+                post_context: ['end\n', null, null],
               },
             ],
           },
-          thread_id: 11160,
         },
       ],
     },
     threads: {
       values: [
         {
-          id: 11160,
+          id: 4240,
           name: null,
           crashed: true,
           current: true,
@@ -146,32 +145,48 @@ describe('sentry-ruby exceptions', () => {
     },
   };
 
-  it('keeps the exception when a frame reads past the end of its file', () => {
+  it('keeps the frames whose context runs past either end of the file', () => {
     const parsed = parseEventData(rubyEvent);
     const frames = parsed.exception?.values?.[0]?.stacktrace?.frames ?? [];
 
     expect(frames).toHaveLength(2);
     expect(frames[0]?.post_context).toEqual([]);
-    expect(frames[0]?.context_line).toBe('require "rails/commands"\n');
-    expect(frames[1]?.post_context).toEqual(['  end\n']);
-    expect(frames[1]?.module).toBeUndefined();
+    expect(frames[1]?.pre_context).toEqual([
+      'class Post < ApplicationRecord\n',
+    ]);
+    expect(frames[1]?.post_context).toEqual(['end\n']);
   });
 
-  it('keeps a breadcrumb sent without a message', () => {
+  it('reads a thread with a null name and a null stack trace', () => {
+    const threads = normalizeThreads(parseEventData(rubyEvent).threads);
+
+    expect(threads).toEqual([{ id: 4240, crashed: true, current: true }]);
+  });
+
+  // The crumb sentry-rails records for an ActiveSupport notification.
+  it('keeps a breadcrumb with a null level and type', () => {
     const parsed = parseEventData({
       breadcrumbs: {
         values: [
-          { category: 'net.http', message: null, data: { method: 'GET' } },
+          {
+            category: 'sql.active_record',
+            data: { name: 'Post Load' },
+            level: null,
+            message: '',
+            timestamp: 1789687314,
+            type: null,
+          },
         ],
       },
     });
 
-    expect(normalizeBreadcrumbs(parsed.breadcrumbs)).toHaveLength(1);
-  });
-
-  it('reads a thread with a null name and no stack trace', () => {
-    const threads = normalizeThreads(parseEventData(rubyEvent).threads);
-
-    expect(threads).toEqual([{ id: 11160, crashed: true, current: true }]);
+    expect(normalizeBreadcrumbs(parsed.breadcrumbs)).toEqual([
+      {
+        category: 'sql.active_record',
+        data: { name: 'Post Load' },
+        message: '',
+        timestamp: 1789687314,
+      },
+    ]);
   });
 });
