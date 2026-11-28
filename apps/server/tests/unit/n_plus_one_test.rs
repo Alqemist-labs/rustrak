@@ -59,6 +59,27 @@ impl Spans {
         self.add(VIEW, "db.sql.active_record", sql, ms)
     }
 
+    /// A cache read of `ms` with `keys` as `cache.key`, and the query that
+    /// served it: a sibling under the view starting inside the read, as
+    /// sentry-ruby reports a Solid Cache read.
+    fn cache_read(&mut self, keys: Value, ms: f64, query_ms: f64) {
+        let start = self.clock;
+        self.add_with(
+            VIEW,
+            "cache.get",
+            "SolidCache::Store",
+            ms,
+            json!({ "cache.key": keys, "cache.hit": true }),
+        );
+        let end = self.clock;
+        self.clock = start + (ms - query_ms) / 1000.0;
+        self.query(
+            r#"SELECT "solid_cache_entries"."key", "solid_cache_entries"."value" FROM "solid_cache_entries" WHERE "solid_cache_entries"."key_hash" IN (42)"#,
+            query_ms,
+        );
+        self.clock = end;
+    }
+
     /// The view span, which every query runs under, first.
     fn with_view() -> Self {
         let mut spans = Self::new();
@@ -249,6 +270,76 @@ fn redis_commands_are_not_queries() {
         spans.add(VIEW, "db.redis", &format!("GET venue:{i}"), 20.0);
     });
     assert_eq!(spans.detect(), vec![]);
+}
+
+#[test]
+fn reads_of_different_cache_entries_are_not_a_loop() {
+    // A page reading three cache entries, one slow: the same op and the same
+    // query three times, but three different reads.
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    spans.cache_read(json!(["production:city_directory"]), 106.0, 4.0);
+    spans.cache_read(json!(["production:footer_articles"]), 5.0, 4.0);
+    spans.cache_read(json!(["production:event_city_counts"]), 5.0, 4.0);
+    assert_eq!(spans.detect(), vec![]);
+
+    // Nor many of them, by the plain N+1 pass.
+    let mut many = Spans::with_view();
+    many.query(EVENTS, 4.0);
+    for name in ["a", "b", "c", "d", "e", "f"] {
+        many.cache_read(json!(format!("production:{name}_counts")), 12.0, 10.0);
+    }
+    assert_eq!(many.detect(), vec![]);
+}
+
+#[test]
+fn a_cache_read_per_record_is_an_n_plus_one() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for i in 1..=4 {
+        let key =
+            format!("production:views/events/_event:5f1c0e2a9b/events/{i}-2026112809300{i}000000");
+        spans.cache_read(json!([key]), 20.0, 8.0);
+    }
+    let problems = spans.detect();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].repeats, 4);
+
+    // Records keyed by UUID, the key given as a string.
+    let mut uuids = Spans::with_view();
+    uuids.query(EVENTS, 4.0);
+    for uuid in [
+        "3f2a9c1e-ab12-4c3d-9e8f-0123456789ab",
+        "deadbeef-cafe-face-bead-fedcbafedcba",
+        "00000000-0000-4000-8000-000000000000",
+    ] {
+        uuids.cache_read(json!(format!("production:reports/{uuid}")), 20.0, 8.0);
+    }
+    assert_eq!(uuids.detect().len(), 1);
+}
+
+#[test]
+fn a_multi_key_read_is_one_shape_whatever_the_record_count() {
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for n in [2, 5, 3] {
+        let keys: Vec<String> = (0..n)
+            .map(|i| format!("production:venue/{}", n * 10 + i))
+            .collect();
+        spans.cache_read(json!(keys), 20.0, 8.0);
+    }
+    assert_eq!(spans.detect().len(), 1);
+}
+
+#[test]
+fn cache_reads_without_a_key_are_told_apart_by_their_op_alone() {
+    // What Sentry does for every span that is not a query.
+    let mut spans = Spans::with_view();
+    spans.query(EVENTS, 4.0);
+    for _ in 0..3 {
+        spans.cache_read(Value::Null, 20.0, 8.0);
+    }
+    assert_eq!(spans.detect().len(), 1);
 }
 
 const ATTACHMENTS: &str = r#"SELECT "active_storage_attachments".* FROM "active_storage_attachments" WHERE "active_storage_attachments"."record_id" = 1 AND "active_storage_attachments"."name" = 'image' LIMIT 1"#;

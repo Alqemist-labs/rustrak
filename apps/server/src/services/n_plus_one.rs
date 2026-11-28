@@ -20,7 +20,11 @@
 //! Where it departs from Sentry: a cycle whose only common parent is the
 //! transaction itself is reported (Sentry looks the parent up among the
 //! child spans and never finds the root, which leaves background jobs out),
-//! and cached queries are skipped by both passes, not only the first.
+//! cached queries are skipped by both passes, not only the first, and two
+//! `cache.*` spans are the same step of a loop only when their keys have the
+//! same shape (`cache.key`, ids and versions written `?`), where Sentry
+//! compares their op alone: a page reading three different cache entries,
+//! each served by the same query, is not a loop run three times.
 //!
 //! The cost is linear in the number of spans: each is fingerprinted once,
 //! and the cycle search compares integer keys within a window of
@@ -59,8 +63,12 @@ pub struct Span {
     pub parent_span_id: Option<String>,
     pub op: String,
     /// What makes two queries or two `default` spans the same, and names a
-    /// parent. Every other span is told apart by its op.
+    /// parent. A cache span is told apart by its op and [`Span::cache_key`],
+    /// every other span by its op.
     pub description: Option<String>,
+    /// The shape of the keys a `cache.*` span read or wrote (`cache.key` in
+    /// its data): ids, UUIDs and versions written `?`.
+    pub cache_key: Option<String>,
     /// Seconds since the epoch.
     pub start: f64,
     pub end: f64,
@@ -129,6 +137,10 @@ impl Span {
         });
         let redis = op.starts_with("db.redis")
             || attribute("db.system").and_then(Value::as_str) == Some("redis");
+        let cache_key = op
+            .starts_with("cache")
+            .then(|| attribute("cache.key").and_then(cache_key_shape))
+            .flatten();
         Some(Self {
             span_id,
             parent_span_id: span
@@ -144,8 +156,76 @@ impl Span {
             op,
             cached,
             redis,
+            cache_key,
         })
     }
+}
+
+/// The keys of a cache span, a string or a list of them, each with the
+/// values that change from one record to the next written `?`: a UUID, and
+/// any word holding a digit (an id, a version, a digest). The same shape
+/// repeated, as a multi-key read of several records gives, counts once.
+fn cache_key_shape(keys: &Value) -> Option<String> {
+    let keys: Vec<&str> = match keys {
+        Value::String(key) => vec![key.as_str()],
+        Value::Array(keys) => keys.iter().filter_map(Value::as_str).collect(),
+        _ => return None,
+    };
+    let mut shapes: Vec<String> = keys.into_iter().map(key_shape).collect();
+    shapes.dedup();
+    let shape = shapes.join(", ");
+    (!shape.is_empty()).then_some(shape)
+}
+
+fn key_shape(key: &str) -> String {
+    let mut shape = String::with_capacity(key.len());
+    let mut word = String::new();
+    let end_word = |word: &mut String, shape: &mut String| {
+        if word.chars().any(|c| c.is_ascii_digit()) {
+            shape.push('?');
+        } else {
+            shape.push_str(word);
+        }
+        word.clear();
+    };
+    let mut rest = key;
+    while let Some(c) = rest.chars().next() {
+        if word.is_empty() && is_uuid_at(rest) {
+            shape.push('?');
+            rest = &rest[UUID_LENGTH..];
+            continue;
+        }
+        if c.is_alphanumeric() {
+            word.push(c);
+        } else {
+            end_word(&mut word, &mut shape);
+            shape.push(c);
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    end_word(&mut word, &mut shape);
+    shape
+}
+
+const UUID_LENGTH: usize = 36;
+
+/// Whether `text` starts with a whole UUID, hex in 8-4-4-4-12 groups.
+fn is_uuid_at(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() < UUID_LENGTH
+        || bytes
+            .get(UUID_LENGTH)
+            .is_some_and(u8::is_ascii_alphanumeric)
+    {
+        return false;
+    }
+    bytes[..UUID_LENGTH]
+        .iter()
+        .enumerate()
+        .all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => *b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
 }
 
 fn op_of(span: &Value) -> &str {
@@ -267,6 +347,8 @@ impl<'a> Walk<'a> {
                 Some(shape.unwrap_or_else(|| intern(format!("{}\u{0}{description}", span.op))))
             } else if span.op == "default" {
                 Some(intern(format!("default\u{0}{description}")))
+            } else if let Some(keys) = &span.cache_key {
+                Some(intern(format!("{}\u{0}{keys}", span.op)))
             } else {
                 Some(intern(span.op.clone()))
             };
