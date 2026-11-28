@@ -5,9 +5,8 @@
  * consumers format durations outside the trace too -- a detail panel, a
  * summary line -- and a component file may only export components.
  *
- * The number is written the reader's way when `locale` is given (a BCP 47
- * tag): `1,27 s` in French, as the app's other figures are. Without one it
- * is English, which is what Storybook reads.
+ * `locale` is the BCP 47 tag the number is written in: `1,27 s` in French.
+ * English without one.
  */
 export function formatSpanDuration(ms: number, locale?: string): string {
   if (ms < 1) return `${digits(locale, 0).format(ms * 1000)} µs`;
