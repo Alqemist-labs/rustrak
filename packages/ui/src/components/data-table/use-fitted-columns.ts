@@ -73,8 +73,8 @@ export function useFittedColumns<TData extends RowData>(
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!node) return;
-    // Measured here too, before the first paint: the observer's first
-    // callback comes after it, and until then nothing is dropped.
+    // Measured here too, so the table is fitted before it paints: the first
+    // render has no width and drops nothing.
     const measure = () => setAvailable(node.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
