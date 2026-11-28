@@ -838,8 +838,9 @@ const expectHeaderRowsAligned = async (canvasElement: HTMLElement) => {
 export const GroupNarrowsWithDroppedLeaf: Story = {
   render: () => <FitTable width={562} />,
   play: async ({ canvasElement }) => {
-    // Fitted from the first paint: no waiting for the card to be measured.
-    await expect(headerOf(canvasElement, 'Events')).toBeUndefined();
+    await waitFor(() =>
+      expect(headerOf(canvasElement, 'Events')).toBeUndefined(),
+    );
     await expect(headerOf(canvasElement, 'Users')).toBeDefined();
     await expect(headerOf(canvasElement, 'Volume')?.colSpan).toBe(1);
     await expectHeaderRowsAligned(canvasElement);
@@ -850,10 +851,32 @@ export const GroupNarrowsWithDroppedLeaf: Story = {
 export const GroupLeavesWithItsLastLeaf: Story = {
   render: () => <FitTable width={452} />,
   play: async ({ canvasElement }) => {
-    await expect(headerOf(canvasElement, 'Users')).toBeUndefined();
+    await waitFor(() =>
+      expect(headerOf(canvasElement, 'Users')).toBeUndefined(),
+    );
     await expect(headerOf(canvasElement, 'Events')).toBeUndefined();
     await expect(headerOf(canvasElement, 'Volume')).toBeUndefined();
     await expectHeaderRowsAligned(canvasElement);
+  },
+};
+
+/** The columns fit before the first paint, without the observer's callback. */
+export const FitsBeforeTheFirstPaint: Story = {
+  beforeEach: () => {
+    const observer = window.ResizeObserver;
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    return () => {
+      window.ResizeObserver = observer;
+    };
+  },
+  render: () => <FitTable width={562} />,
+  play: async ({ canvasElement }) => {
+    await expect(headerOf(canvasElement, 'Events')).toBeUndefined();
+    await expect(headerOf(canvasElement, 'Users')).toBeDefined();
   },
 };
 
