@@ -136,7 +136,9 @@ export function SlowQueriesTable({
         cell: ({ getValue }) => duration(getValue()),
         meta: {
           label: t('queries.columns.max'),
-          width: 92,
+          // Room for its heading in French, "La plus lente", and the sort
+          // arrow beside it.
+          width: 136,
           sortLabels: desc,
           ...figure,
         },
