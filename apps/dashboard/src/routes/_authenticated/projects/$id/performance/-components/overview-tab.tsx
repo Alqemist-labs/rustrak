@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { projectQueries } from '@/features/project/api/queries';
 import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
+import { useReleaseStarts } from '@/features/release/ui/hooks/use-release-starts';
 import {
   TRANSACTION_KINDS,
   type TransactionKind,
@@ -176,6 +177,8 @@ export function OverviewTab({
     period: reads.scope.period,
     environment: reads.scope.environment,
   };
+  // The releases of the window, a thin line each on the charts.
+  const releases = useReleaseStarts(projectId, scope, { enabled: !held });
 
   return (
     <div
@@ -193,14 +196,14 @@ export function OverviewTab({
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title={t('responseTime')} hint={tDetail('latencyHint')}>
           {overview ? (
-            <LatencyChart points={overview.points} />
+            <LatencyChart points={overview.points} releases={releases} />
           ) : (
             <PanelPlaceholder height={220} />
           )}
         </Panel>
         <Panel title={t('throughputChart')} hint={tDetail('callsHint')}>
           {overview ? (
-            <CallsChart points={overview.points} />
+            <CallsChart points={overview.points} releases={releases} />
           ) : (
             <PanelPlaceholder height={220} />
           )}
@@ -222,7 +225,9 @@ export function OverviewTab({
           placeholder={<PanelPlaceholder height={272} />}
           title={t('breakdown')}
         >
-          {(data) => <TimeBreakdownChart breakdown={data} />}
+          {(data) => (
+            <TimeBreakdownChart breakdown={data} releases={releases} />
+          )}
         </QueryState>
       </Panel>
       <div className="grid gap-4 xl:grid-cols-2">

@@ -2145,7 +2145,8 @@
       "meta": {
         "title": "Interogare | Performanță | Rustrak"
       }
-    }
+    },
+    "releaseMarker": "{version} · lansată pe {day} la {time}"
   },
   "settings": {
     "nav": {

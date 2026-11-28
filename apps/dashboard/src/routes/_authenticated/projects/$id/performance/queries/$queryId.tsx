@@ -3,6 +3,7 @@ import { noop, useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useTranslations } from 'use-intl';
 import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
+import { useReleaseStarts } from '@/features/release/ui/hooks/use-release-starts';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
   QueryCallsChart,
@@ -77,6 +78,10 @@ function QueryPage() {
   const detail = useQuery(queryRead(projectId, queryId, search));
   const shape = detail.data?.summary.query;
   const latest = useLatestRelease(projectId, search.environment);
+  const releases = useReleaseStarts(projectId, {
+    period,
+    environment: search.environment,
+  });
   usePageTrail([{ label: t('crumb') }]);
 
   return (
@@ -125,7 +130,14 @@ function QueryPage() {
                 placeholder={<PanelPlaceholder height={220} />}
                 title={t('duration')}
               >
-                {(data) => data && <QueryDurationChart points={data.points} />}
+                {(data) =>
+                  data && (
+                    <QueryDurationChart
+                      points={data.points}
+                      releases={releases}
+                    />
+                  )
+                }
               </QueryState>
             </Panel>
             <Panel title={t('throughput')} hint={t('throughputHint')}>
@@ -134,7 +146,11 @@ function QueryPage() {
                 placeholder={<PanelPlaceholder height={220} />}
                 title={t('throughput')}
               >
-                {(data) => data && <QueryCallsChart points={data.points} />}
+                {(data) =>
+                  data && (
+                    <QueryCallsChart points={data.points} releases={releases} />
+                  )
+                }
               </QueryState>
             </Panel>
             <Panel flush title={t('endpoints')} hint={t('endpointsHint')}>

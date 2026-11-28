@@ -28,3 +28,8 @@ export function axisDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${Number((ms / 1000).toFixed(1))} s`;
 }
+
+/** Where a series' buckets start, in epoch milliseconds: its x values. */
+export function bucketStarts(buckets: readonly { bucket: string }[]): number[] {
+  return buckets.map((point) => Date.parse(point.bucket));
+}
