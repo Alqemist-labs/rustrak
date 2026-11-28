@@ -73,7 +73,7 @@ pub struct PerformanceIssues {
     /// Shared by every run of the supervised worker.
     receiver: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Detection>>>,
     started: AtomicBool,
-    /// Submitted and not finished, for [`Self::idle_for_test`].
+    /// Submitted and not finished, so tests can wait for the queue to drain.
     pending: Arc<AtomicUsize>,
     /// (project, grouping key hash) to (hour, occurrences stored in it).
     stored: Mutex<HashMap<(i32, String), (i64, u32)>>,
@@ -118,6 +118,8 @@ impl PerformanceIssues {
 
     /// Waits until every transaction submitted so far is looked at and its
     /// occurrences are in the spool.
+    #[cfg(feature = "test-seams")]
+    #[doc(hidden)]
     pub async fn idle_for_test(&self) {
         while self.pending.load(Ordering::SeqCst) > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
