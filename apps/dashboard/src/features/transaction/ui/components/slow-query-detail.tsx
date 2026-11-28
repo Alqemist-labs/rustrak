@@ -270,8 +270,6 @@ export function QuerySamples({
 export function QueryStatement({ detail }: { detail: SlowQueryDetail }) {
   const t = useTranslations('performance.queries.detail');
   const tDetail = useTranslations('performance.detail');
-  const block =
-    'max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface px-3 py-2 font-mono text-fg-secondary text-mono-sm';
   return (
     <div className="flex flex-col gap-4">
       <FactList
@@ -281,7 +279,9 @@ export function QueryStatement({ detail }: { detail: SlowQueryDetail }) {
       />
       <div className="flex flex-col gap-1.5">
         <span className="text-fg-meta text-meta">{t('slowestStatement')}</span>
-        <pre className={block}>{detail.sample}</pre>
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface px-3 py-2 font-mono text-fg-secondary text-mono-sm">
+          {detail.sample}
+        </pre>
       </div>
     </div>
   );

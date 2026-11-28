@@ -31,9 +31,12 @@ import {
 } from '@/shared/ui/components/period-filter';
 import { QueryState } from '@/shared/ui/components/query-state';
 import { ScopeBar } from '@/shared/ui/components/scope-bar';
-import type { PerformanceSearch, performanceReads } from './reads';
-
-type Reads = ReturnType<typeof performanceReads>;
+import {
+  environmentOf,
+  type PerformanceSearch,
+  performanceReads,
+  type ScopeChange,
+} from './reads';
 
 /**
  * Requests, jobs or both, as AppSignal splits its namespaces: a toggle in
@@ -82,12 +85,7 @@ export function OverviewScopeBar({
   environment?: string;
   /** In the skeleton: its choices are not asked for. */
   held?: boolean;
-  onChange: (change: {
-    kind?: TransactionKind;
-    environment?: string;
-    period?: PerformanceSearch['period'];
-    which: 'kind' | 'environment' | 'period';
-  }) => void;
+  onChange: (change: ScopeChange) => void;
 }) {
   const environments =
     useQuery({
@@ -97,22 +95,17 @@ export function OverviewScopeBar({
     }).data ?? [];
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <KindToggle
-        kind={search.kind}
-        onChange={(kind) => onChange({ kind, which: 'kind' })}
-      />
+      <KindToggle kind={search.kind} onChange={(kind) => onChange({ kind })} />
       <ScopeBar>
         <EnvironmentSegment
           environments={environments}
           environment={environment}
-          onChange={(value) =>
-            onChange({ environment: value, which: 'environment' })
-          }
+          onChange={(value) => onChange({ environment: value })}
         />
         <PeriodSegment
           choices={PERFORMANCE_PERIODS}
           period={search.period ?? DEFAULT_PERIOD}
-          onChange={(value) => onChange({ period: value, which: 'period' })}
+          onChange={(value) => onChange({ period: value })}
         />
       </ScopeBar>
     </div>
@@ -126,14 +119,14 @@ export function OverviewScopeBar({
  */
 export function OverviewTab({
   projectId,
-  reads,
+  search,
   overview,
   scopeBar,
   onAllQueries,
   loading = false,
 }: {
   projectId: number;
-  reads: Reads;
+  search: PerformanceSearch;
   /** Absent while it loads: the figures and the trend are placeholders. */
   overview?: PerformanceOverview;
   scopeBar: ReactNode;
@@ -144,31 +137,15 @@ export function OverviewTab({
 }) {
   const t = useTranslations('performance.overview');
   const tDetail = useTranslations('performance.detail');
-  const held = !overview;
-  const breakdown = useQuery({
-    ...reads.breakdown,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const topWeb = useQuery({
-    ...reads.topWeb,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const topJobs = useQuery({
-    ...reads.topJobs,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const topQueries = useQuery({
-    ...reads.topQueries,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const scope = {
-    period: reads.scope.period,
-    environment: reads.scope.environment,
-  };
+  const reads = performanceReads(projectId, search);
+  const idle = { enabled: !!overview, subscribed: !!overview };
+  const breakdown = useQuery({ ...reads.breakdown, ...idle });
+  const topWeb = useQuery({ ...reads.topWeb, ...idle });
+  const topJobs = useQuery({ ...reads.topJobs, ...idle });
+  const topQueries = useQuery({ ...reads.topQueries, ...idle });
+  // The page's own period: the pages a row opens read a missing one as the
+  // default.
+  const scope = { period: search.period, environment: environmentOf(search) };
 
   return (
     <div

@@ -9,7 +9,6 @@ import type {
 import type { FilterVariants } from '@rustrak/ui';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
-  type PerformanceView,
   TRANSACTION_KINDS,
   type TransactionKind,
 } from '@/features/transaction/model/performance';
@@ -17,6 +16,7 @@ import {
   DEFAULT_PERIOD,
   type PerformancePeriod,
   performancePeriod,
+  periodParam,
 } from '@/shared/lib/period';
 import { searchOneOf } from '@/shared/lib/search-params';
 import {
@@ -45,6 +45,7 @@ const QUERIES_SORTS: QueriesSort[] = ['impact', 'throughput', 'mean', 'max'];
 
 /** The tabs the address names; the overview is the one it does not. */
 const NAMED_VIEWS = ['endpoints', 'queries'] as const;
+export type PerformanceView = 'overview' | (typeof NAMED_VIEWS)[number];
 
 export interface PerformanceSearch extends TableSearch {
   view?: (typeof NAMED_VIEWS)[number];
@@ -167,6 +168,27 @@ export function withEnvironment(
       : filters,
   });
   return { ...search, q, page: undefined };
+}
+
+/** A change of the overview's scope, one of its controls at a time. */
+export interface ScopeChange {
+  kind?: TransactionKind;
+  environment?: string;
+  period?: PerformancePeriod;
+}
+
+/** The address after a change of scope: the defaults left out. */
+export function scopeChange(
+  search: PerformanceSearch,
+  change: ScopeChange,
+): PerformanceSearch {
+  if ('environment' in change) {
+    return withEnvironment(search, change.environment);
+  }
+  if ('period' in change) {
+    return { ...search, period: periodParam(change.period ?? DEFAULT_PERIOD) };
+  }
+  return { ...search, kind: change.kind };
 }
 
 /**

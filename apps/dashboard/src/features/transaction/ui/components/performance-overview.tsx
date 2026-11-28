@@ -156,18 +156,20 @@ export function TimeBreakdownChart({
       {/* The chart's legend names the layers; this says how the window split. */}
       <p className="text-fg-subtle text-meta">
         {t('windowSplit')}{' '}
-        {TIME_CATEGORIES.map((key, index) => (
-          <span key={key}>
-            {index > 0 ? ', ' : null}
-            {t(`categories.${key}`)}{' '}
-            <span className="text-fg-secondary tabular-nums">
-              {format.number(shares[key], {
-                style: 'percent',
-                maximumFractionDigits: 0,
-              })}
+        {format.list(
+          TIME_CATEGORIES.map((key) => (
+            <span key={key}>
+              {t(`categories.${key}`)}{' '}
+              <span className="text-fg-secondary tabular-nums">
+                {format.number(shares[key], {
+                  style: 'percent',
+                  maximumFractionDigits: 0,
+                })}
+              </span>
             </span>
-          </span>
-        ))}
+          )),
+          { type: 'conjunction' },
+        )}
       </p>
     </div>
   );

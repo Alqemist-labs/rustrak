@@ -1,8 +1,4 @@
-import type {
-  PerformanceListQueriesResponse,
-  ProjectResponse,
-  TransactionsGetStatsResponse,
-} from '@rustrak/client';
+import type { ProjectResponse } from '@rustrak/client';
 import {
   EmptyState,
   Page,
@@ -21,10 +17,7 @@ import { savedViewQueries } from '@/features/saved-view/api/queries';
 import { SavedViews } from '@/features/saved-view/ui/components/saved-views';
 import { useEntryView } from '@/features/saved-view/ui/hooks/use-entry-view';
 import { endpointHref } from '@/features/transaction/model/endpoints';
-import {
-  type PerformanceView,
-  queryHref,
-} from '@/features/transaction/model/performance';
+import { queryHref } from '@/features/transaction/model/performance';
 import { EndpointsTable } from '@/features/transaction/ui/components/endpoints-table';
 import { SlowQueriesTable } from '@/features/transaction/ui/components/slow-queries-table';
 import {
@@ -42,13 +35,13 @@ import {
   environmentOf,
   isEndpointListAddress,
   type PerformanceSearch,
+  type PerformanceView,
   performanceReads,
   queriesTable,
+  scopeChange,
   switchView,
-  tableOf,
   validatePerformanceSearch,
   viewOf,
-  withEnvironment,
 } from './-components/reads';
 
 /**
@@ -146,7 +139,13 @@ function PerformanceLoading() {
   const { id: projectId } = Route.useParams();
   const search = Route.useSearch();
   const view = viewOf(search);
-  const period = search.period ?? DEFAULT_PERIOD;
+  const period = (
+    <PeriodFilter
+      choices={PERFORMANCE_PERIODS}
+      period={search.period ?? DEFAULT_PERIOD}
+      onChange={noop}
+    />
+  );
   return (
     <PageLoading>
       <PerformanceScreen>
@@ -154,8 +153,16 @@ function PerformanceLoading() {
           <Page>
             <OverviewTab
               projectId={projectId}
-              reads={performanceReads(projectId, search)}
-              scopeBar={<Skeleton className="h-8 w-full sm:w-96" />}
+              search={search}
+              scopeBar={
+                <OverviewScopeBar
+                  projectId={projectId}
+                  search={search}
+                  environment={environmentOf(search)}
+                  held
+                  onChange={noop}
+                />
+              }
               onAllQueries={noop}
             />
           </Page>
@@ -168,13 +175,7 @@ function PerformanceLoading() {
                 loading={false}
                 onOpen={noop}
                 environments={[]}
-                period={
-                  <PeriodFilter
-                    choices={PERFORMANCE_PERIODS}
-                    period={period}
-                    onChange={noop}
-                  />
-                }
+                period={period}
               />
             ) : (
               <EndpointsTable
@@ -183,13 +184,7 @@ function PerformanceLoading() {
                 loading={false}
                 onOpen={noop}
                 environments={[]}
-                period={
-                  <PeriodFilter
-                    choices={PERFORMANCE_PERIODS}
-                    period={period}
-                    onChange={noop}
-                  />
-                }
+                period={period}
               />
             )}
           </Page>
@@ -314,23 +309,16 @@ function Overview({
   const { id: projectId } = Route.useParams();
   const live = Route.useSearch();
   const navigate = Route.useNavigate();
-  const reads = performanceReads(projectId, search);
-  const { data: overview } = useSuspenseQuery(reads.overview);
+  const { data: overview } = useSuspenseQuery(
+    performanceReads(projectId, search).overview,
+  );
 
-  // As the endpoint list: nothing over the widest window, nothing narrowing.
-  if (
-    overview.current.count === 0 &&
-    search.period === '90d' &&
-    !search.kind &&
-    !environmentOf(search)
-  ) {
-    return <NoTransactions />;
-  }
+  if (isNothingYet(overview.current.count, search)) return <NoTransactions />;
   return (
     <Page>
       <OverviewTab
         projectId={projectId}
-        reads={reads}
+        search={search}
         overview={overview}
         loading={loading}
         onAllQueries={() =>
@@ -342,17 +330,7 @@ function Overview({
             search={live}
             environment={environmentOf(live)}
             onChange={(change) =>
-              navigate({
-                search: (prev) =>
-                  change.which === 'environment'
-                    ? withEnvironment(prev, change.environment)
-                    : change.which === 'kind'
-                      ? { ...prev, kind: change.kind }
-                      : {
-                          ...prev,
-                          period: periodParam(change.period ?? DEFAULT_PERIOD),
-                        },
-              })
+              navigate({ search: (prev) => scopeChange(prev, change) })
             }
           />
         }
@@ -385,7 +363,7 @@ function EndpointsTab({
   if (search === live && last !== false) {
     return <PageAt search={search} page={last} />;
   }
-  if (isNothingYet(page, search)) return <NoTransactions />;
+  if (isNothingYet(page.total_count, search)) return <NoTransactions />;
   return (
     <Page scroll={false}>
       <EndpointsTable
@@ -494,17 +472,15 @@ function PageAt({
   );
 }
 
-/** No transaction over the widest window and nothing narrowing it. */
-function isNothingYet(
-  page: TransactionsGetStatsResponse | PerformanceListQueriesResponse,
-  search: PerformanceSearch,
-): boolean {
-  const query = tableOf(search).read(search);
+/** No transaction over the widest window, and nothing narrowing it. */
+function isNothingYet(count: number, search: PerformanceSearch): boolean {
+  const query = endpointsTable.read(search);
   return (
-    page.total_count === 0 &&
+    count === 0 &&
+    search.period === '90d' &&
+    !search.kind &&
     query.search === '' &&
-    query.filters.length === 0 &&
-    search.period === '90d'
+    query.filters.length === 0
   );
 }
 

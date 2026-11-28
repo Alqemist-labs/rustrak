@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   environmentOf,
   isEndpointListAddress,
+  scopeChange,
   switchView,
   validatePerformanceSearch,
   viewOf,
@@ -61,6 +62,17 @@ describe('switchView', () => {
     expect(switchView(overview, 'endpoints').kind).toBeUndefined();
     const back = validatePerformanceSearch({ kind: 'web', view: 'queries' });
     expect(switchView(back, 'overview').kind).toBe('web');
+  });
+});
+
+describe('scopeChange', () => {
+  it('changes one control and writes no default', () => {
+    const search = validatePerformanceSearch({ period: '7d', kind: 'web' });
+    expect(scopeChange(search, { kind: undefined }).kind).toBeUndefined();
+    expect(scopeChange(search, { period: '14d' }).period).toBeUndefined();
+    const staging = scopeChange(search, { environment: 'staging' });
+    expect(environmentOf(staging)).toBe('staging');
+    expect(staging.kind).toBe('web');
   });
 });
 

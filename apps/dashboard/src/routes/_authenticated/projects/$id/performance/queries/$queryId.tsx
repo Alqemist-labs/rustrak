@@ -86,7 +86,7 @@ function QueryPage() {
           <span className="text-fg-meta text-meta">
             {detail.data?.summary.op ?? t('crumb')}
           </span>
-          <h1 className="line-clamp-3 break-all font-mono text-fg text-mono">
+          <h1 className="line-clamp-3 break-all font-mono text-fg text-page-title">
             {shape ?? queryId}
           </h1>
         </div>

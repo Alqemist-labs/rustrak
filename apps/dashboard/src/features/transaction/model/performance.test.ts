@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   breakdownSeries,
   categoryShares,
-  failureRate,
   headline,
   queryHref,
 } from './performance';
@@ -54,13 +53,8 @@ describe('headline', () => {
       points: [],
     });
     expect(none.throughput.previous).toBeNull();
-  });
-});
-
-describe('failureRate', () => {
-  it('is 0 for a window with no transaction', () => {
-    expect(failureRate(figures({}))).toBe(0);
-    expect(failureRate(figures({ count: 4, failures: 1 }))).toBe(0.25);
+    // A window with no transaction failed none of them.
+    expect(none.failureRate.current).toBe(0);
   });
 });
 
