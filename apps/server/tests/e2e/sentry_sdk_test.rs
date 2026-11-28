@@ -30,15 +30,15 @@ fn get_available_port() -> u16 {
 }
 
 /// Helper struct to manage test server lifecycle
-struct TestServer {
-    port: u16,
+pub(super) struct TestServer {
+    pub(super) port: u16,
     pool: DbPool,
-    ingest_dir: TempDir,
+    pub(super) ingest_dir: TempDir,
     shutdown: Arc<Notify>,
 }
 
 impl TestServer {
-    async fn new(db: &TestDb) -> Self {
+    pub(super) async fn new(db: &TestDb) -> Self {
         let port = get_available_port();
         let ingest_dir = TempDir::new().expect("Failed to create temp dir");
         let config = create_test_config(ingest_dir.path().to_str().unwrap());
@@ -95,7 +95,7 @@ impl TestServer {
         .await;
     }
 
-    fn shutdown(&self) {
+    pub(super) fn shutdown(&self) {
         self.shutdown.notify_one();
     }
 }
@@ -1156,7 +1156,7 @@ async fn test_sdk_an_issue_from_before_the_upgrade_keeps_its_events() {
 // than rejects (`max_chars` in relay-event-schema), so these must be stored.
 
 /// Posts one envelope carrying `items` (header, payload) and returns the status.
-async fn post_items(
+pub(super) async fn post_items(
     server: &TestServer,
     project: &rustrak::models::Project,
     items: &[(serde_json::Value, serde_json::Value)],
@@ -1183,7 +1183,7 @@ async fn post_items(
         .status()
 }
 
-async fn count_rows(pool: &DbPool, table: &str, project_id: i32) -> i64 {
+pub(super) async fn count_rows(pool: &DbPool, table: &str, project_id: i32) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM {table} WHERE project_id = $1"
     )))

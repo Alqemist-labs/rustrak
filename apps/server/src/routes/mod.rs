@@ -14,6 +14,7 @@ pub mod members;
 pub mod metrics;
 pub mod monitors;
 pub mod oauth;
+pub mod performance;
 pub mod period;
 pub mod plugins;
 pub mod projects;
@@ -65,6 +66,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .configure(plugins::configure)
         .service(
             web::scope("/api/projects/{project_id}")
+                .configure(performance::configure_project)
                 .configure(projects::configure_project)
                 .configure(agents::configure_project)
                 .configure(alerts::configure_project)
