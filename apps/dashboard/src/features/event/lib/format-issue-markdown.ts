@@ -34,7 +34,6 @@ const KEPT_HEADERS = new Set([
   'origin',
   'referer',
   'user-agent',
-  'x-forwarded-for',
   'x-request-id',
   'x-requested-with',
 ]);
@@ -293,10 +292,9 @@ function breadcrumbSection(breadcrumbs: Breadcrumb[]): string[] {
       [crumb.category ?? crumb.type, crumb.level].filter(Boolean).join('/'),
       100,
     );
+    const time = new Date((crumb.timestamp ?? Number.NaN) * 1000);
     const parts = [
-      crumb.timestamp === undefined
-        ? ''
-        : new Date(crumb.timestamp * 1000).toISOString(),
+      Number.isNaN(time.getTime()) ? '' : time.toISOString(),
       label && `[${label}]`,
       crumb.message && oneLine(crumb.message, 300),
       crumb.data && Object.keys(crumb.data).length > 0

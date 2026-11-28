@@ -71,6 +71,7 @@ const RAILS_EVENT = {
     query_string: 'token=abc&page=2',
     headers: {
       Host: 'shop.example.com',
+      'X-Forwarded-For': '1.2.3.4',
       Cookie: '_session=SECRET',
       Authorization: 'Bearer SECRET',
       'X-Internal': 'drop-me',
@@ -353,6 +354,11 @@ describe('formatIssueMarkdown', () => {
     expect(out).toContain('(5 earlier breadcrumbs omitted)');
     expect(out).toMatch(/- 2026-\d\d-\d\dT[\d:.]+Z step 5\n/);
     expect(out).not.toContain('step 4\n');
+    expect(
+      build({
+        breadcrumbs: { values: [{ message: 'µs', timestamp: 1.7e15 }] },
+      }),
+    ).toContain('- µs');
   });
 
   it('truncates a long request URL and body visibly', () => {
