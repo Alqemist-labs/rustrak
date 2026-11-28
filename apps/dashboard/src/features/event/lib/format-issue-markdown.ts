@@ -135,9 +135,13 @@ function scrub(markdown: string): string {
         // Chunks are joined by a blank line, so the fence opens two lines down.
         stackFence = line;
       }
-      return filterParams(line.replace(USERINFO, '//'));
+      return scrubLine(line);
     })
     .join('\n');
+}
+
+function scrubLine(text: string): string {
+  return filterParams(text.replace(USERINFO, '//'));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -148,8 +152,13 @@ function str(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-function truncate(text: string, max: number): string {
+function cut(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}${TRUNCATED}` : text;
+}
+
+/** Filtered before it is cut, so a cut cannot leave half a secret behind. */
+function truncate(text: string, max: number): string {
+  return cut(scrubLine(text), max);
 }
 
 /** A line break would end the list item the value sits in. */
@@ -242,7 +251,7 @@ function frameLines(frame: StackFrame): string[] {
     `${header}  [in app]`,
     ...source.map(
       (l) =>
-        `${l.isHighlighted ? '>' : ' '} ${String(l.lineNumber).padStart(width)} | ${truncate(l.code.trimEnd(), 300)}`,
+        `${l.isHighlighted ? '>' : ' '} ${String(l.lineNumber).padStart(width)} | ${cut(l.code.trimEnd(), 300)}`,
     ),
     ...(vars ? [`  vars: ${vars}`] : []),
   ];

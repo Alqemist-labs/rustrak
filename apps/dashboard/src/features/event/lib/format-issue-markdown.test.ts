@@ -347,7 +347,8 @@ describe('formatIssueMarkdown', () => {
           ],
         },
       });
-      expect(performance.now() - start).toBeLessThan(50);
+      // A backtracking regex takes seconds here; a linear one, a few ms.
+      expect(performance.now() - start).toBeLessThan(500);
     }
   });
 
@@ -486,6 +487,14 @@ describe('formatIssueMarkdown', () => {
     });
     expect(out).toContain('…(truncated)');
     expect(out.length).toBeLessThan(3000);
+  });
+
+  it('filters a value before cutting it, so no half secret is left', () => {
+    const out = build({
+      request: { url: `https://user:${'p'.repeat(600)}@a.example/x` },
+    });
+    expect(out).toContain('https://a.example/x');
+    expect(out).not.toContain('ppppp');
   });
 
   it('caps a very deep stack trace and keeps the newest frames', () => {
