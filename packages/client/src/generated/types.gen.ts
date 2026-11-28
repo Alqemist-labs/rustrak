@@ -7651,6 +7651,10 @@ export type StatsGetEventTimeseriesData = {
          * Only events from this release. Omit for every release.
          */
         release?: string;
+        /**
+         * Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time.
+         */
+        previous?: boolean;
     };
     url: '/api/projects/{project_id}/events/stats';
 };

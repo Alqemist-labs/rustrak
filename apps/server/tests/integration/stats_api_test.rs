@@ -154,6 +154,34 @@ async fn timeseries_on_empty_project_is_all_zeros() {
 }
 
 #[actix_web::test]
+async fn previous_timeseries_reads_the_window_before() {
+    let db = TestDb::new().await;
+    let project_id = create_test_project(&db.pool, "Stats Previous").await.id;
+
+    seed_event(&db.pool, project_id, None, "error", "error", 2).await;
+    seed_event(&db.pool, project_id, None, "error", "error", 30).await;
+    seed_event(&db.pool, project_id, None, "error", "error", 31).await;
+    // Older than both windows.
+    seed_event(&db.pool, project_id, None, "error", "error", 60).await;
+
+    let window = crate::common::last_hours(24).unwrap();
+    let points = StatsService::previous_event_timeseries(
+        &db.pool,
+        project_id,
+        window,
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
+
+    // The 24 hours before the window, in the same hourly buckets.
+    assert_eq!(points.len(), 25);
+    assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 2);
+    assert!(points.last().unwrap().bucket <= window.start);
+}
+
+#[actix_web::test]
 async fn timeseries_splits_volume_by_severity() {
     let db = TestDb::new().await;
     let project_id = create_test_project(&db.pool, "Stats Severity").await.id;

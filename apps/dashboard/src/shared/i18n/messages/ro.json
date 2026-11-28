@@ -1958,6 +1958,8 @@
       "eventsInWindow": "{count} evenimente în această perioadă",
       "thisPeriod": "Perioada aceasta",
       "previousPeriod": "Perioada anterioară",
+      "sinceDeploy": "De la această lansare",
+      "beforeDeploy": "Înainte de această lansare",
       "levelError": "Eroare",
       "levelWarning": "Avertisment",
       "levelInfo": "Info",

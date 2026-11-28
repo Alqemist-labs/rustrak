@@ -341,4 +341,27 @@ async fn the_overview_numbers_compare_with_before_the_deploy() {
             .sum::<i64>(),
         2
     );
+
+    // The chart's comparison: as long before the deploy, in the same
+    // buckets, ending at the deploy.
+    let before = get(
+        &db.pool,
+        &format!("/api/projects/{p}/events/stats?period=release&previous=true"),
+    )
+    .await;
+    let before = before.as_array().unwrap();
+    assert!((10..=12).contains(&before.len()), "{}", before.len());
+    assert_eq!(
+        before
+            .iter()
+            .map(|p| p["total"].as_i64().unwrap())
+            .sum::<i64>(),
+        1
+    );
+    let last: DateTime<Utc> = before.last().unwrap()["bucket"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(last <= at, "{last} is after the deploy at {at}");
 }

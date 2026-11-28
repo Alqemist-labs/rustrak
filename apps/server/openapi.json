@@ -7018,6 +7018,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "previous",
+            "in": "query",
+            "description": "Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

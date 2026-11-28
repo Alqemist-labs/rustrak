@@ -9,7 +9,9 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 
-use crate::db::dialect::{bucket, bucket_time, compare_time, compare_utc, epoch, since_utc};
+use crate::db::dialect::{
+    before_utc, bucket, bucket_time, compare_time, compare_utc, epoch, since_utc,
+};
 use crate::db::DbPool;
 use crate::error::AppResult;
 use crate::models::stats::{
@@ -53,6 +55,7 @@ impl StatsService {
             pool,
             project_id,
             window.map(|w| w.start),
+            None,
             interval_secs,
             scope,
         )
@@ -65,6 +68,37 @@ impl StatsService {
         };
 
         Ok(zero_fill(points, start, interval_secs, now))
+    }
+
+    /// [`Self::event_timeseries`] over the window of the same length just
+    /// before `window` (before the deploy, for a window since a release), in
+    /// buckets of the same width, for a chart to draw beside the current one.
+    /// Bounded at `window.start`: nothing from the current window counts in
+    /// it.
+    pub async fn previous_event_timeseries(
+        pool: &DbPool,
+        project_id: i32,
+        window: Window,
+        interval_secs: i64,
+        scope: Scope<'_>,
+    ) -> AppResult<Vec<EventTimeseriesPoint>> {
+        let interval_secs = interval_secs.max(60);
+        let previous = window.previous();
+        let points = query_event_timeseries(
+            pool,
+            project_id,
+            Some(previous.start),
+            Some(previous.end),
+            interval_secs,
+            scope,
+        )
+        .await?;
+        Ok(zero_fill(
+            points,
+            previous.start,
+            interval_secs,
+            previous.end,
+        ))
     }
 
     /// Project-wide counters for the window, each paired with the same counter
@@ -345,6 +379,7 @@ async fn query_event_timeseries(
     pool: &DbPool,
     project_id: i32,
     start: Option<DateTime<Utc>>,
+    end: Option<DateTime<Utc>>,
     interval_secs: i64,
     scope: Scope<'_>,
 ) -> AppResult<Vec<EventTimeseriesPoint>> {
@@ -367,12 +402,14 @@ async fn query_event_timeseries(
           AND event_type = 'error'
           AND ($2 IS NULL OR environment = $2)
           AND ($3 IS NULL OR release = $3)
-          AND {window}
+          AND {since}
+          AND {before}
         GROUP BY 1
         ORDER BY 1 ASC
         "#,
         bucket = bucket("ingested_at", interval_secs),
-        window = since_utc("ingested_at", start),
+        since = since_utc("ingested_at", start),
+        before = before_utc("ingested_at", end),
     );
     let rows: Vec<(i64, i64, i64, i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
