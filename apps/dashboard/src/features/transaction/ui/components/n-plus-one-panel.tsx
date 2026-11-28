@@ -1,7 +1,8 @@
 import type { TransactionPerformanceIssue } from '@rustrak/client';
-import { formatSpanDuration, Tag } from '@rustrak/ui';
+import { Tag } from '@rustrak/ui';
 import { useTranslations } from 'use-intl';
 import { Link } from '@/shared/ui/components/link';
+import { useDuration } from '@/shared/ui/hooks/use-duration';
 
 /**
  * The N+1 queries found in a transaction, above its trace: what repeats,
@@ -16,6 +17,7 @@ export function NPlusOnePanel({
   issues: TransactionPerformanceIssue[];
 }) {
   const t = useTranslations('performance.transaction.nPlusOne');
+  const duration = useDuration();
   return (
     <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border-subtle bg-surface px-5 pt-4 pb-5">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -35,7 +37,7 @@ export function NPlusOnePanel({
                 {t('repeats', { count: issue.repeats })}
               </span>
               <span className="font-mono text-fg-secondary">
-                {formatSpanDuration(issue.duration_ms)}
+                {duration(issue.duration_ms)}
               </span>
               <span className="break-all text-fg-subtle">
                 {t('under', { parent: issue.parent_span })}

@@ -1,4 +1,4 @@
-import { FactList, formatSpanDuration } from '@rustrak/ui';
+import { FactList } from '@rustrak/ui';
 import type { ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import {
@@ -6,6 +6,7 @@ import {
   shareOfTransaction,
 } from '@/features/event/lib/n-plus-one';
 import { Link } from '@/shared/ui/components/link';
+import { useDuration } from '@/shared/ui/hooks/use-duration';
 
 /**
  * The query an N+1 repeats, how often and for how long, and the trace it
@@ -21,6 +22,7 @@ export function NPlusOneSection({
 }) {
   const t = useTranslations('projectPages.event.nPlusOne');
   const format = useFormatter();
+  const duration = useDuration();
   const share = shareOfTransaction(nPlusOne);
   const loop = nPlusOne.pattern.length > 1;
 
@@ -29,9 +31,9 @@ export function NPlusOneSection({
     [
       t('time'),
       share == null
-        ? formatSpanDuration(nPlusOne.durationMs)
+        ? duration(nPlusOne.durationMs)
         : t('timeShare', {
-            duration: formatSpanDuration(nPlusOne.durationMs),
+            duration: duration(nPlusOne.durationMs),
             share: format.number(share, { style: 'percent' }),
           }),
     ],
