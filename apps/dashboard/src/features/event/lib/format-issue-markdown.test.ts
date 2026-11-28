@@ -194,14 +194,14 @@ describe('formatIssueMarkdown', () => {
     expect(out).not.toContain('SEKRET');
   });
 
-  it('copies free text as the page shows it', () => {
+  it('filters a relative URL and copies free text as the page shows it', () => {
     const out = build({
       logentry: { message: "login failed: password='hunter2'" },
-      request: { url: '/reset?token=abc' },
+      request: { url: '/reset?token=abc&page=2' },
       ...crumb({ message: 'GET /reset?token=abc' }),
     });
     expect(out).toContain("```\nlogin failed: password='hunter2'\n```");
-    expect(out).toContain('**URL:** /reset?token=abc');
+    expect(out).toContain('**URL:** /reset?token=[Filtered]&page=2');
     expect(out).toContain('[default] GET /reset?token=abc');
   });
 

@@ -75,7 +75,7 @@ Click an issue to open it. The page shows one event at a time, the latest first,
 The text is built in the browser from what the page already loaded. Rustrak does not scrub events when it receives them, and the copy treats each field one way:
 
 - **Left out:** cookies, the `Authorization` header and every header outside a short list (`Host`, `User-Agent`, `Content-Type` and the like, without `Referer`), the client IP, and a request body that is neither JSON nor a form.
-- **Filtered by key name:** a value under a name such as `password`, `token`, `secret`, `api_key`, `auth` or `session` becomes `[Filtered]` in the query string, the URL's query and fragment, a JSON or form body, frame variables, breadcrumb data and tags. An absolute URL also loses its `user:password@`. A relative URL is copied as it came.
+- **Filtered by key name:** a value under a name such as `password`, `token`, `secret`, `api_key`, `auth` or `session` becomes `[Filtered]` in the query string, the URL's query and fragment, a JSON or form body, frame variables, breadcrumb data and tags. A URL also loses its `user:password@`.
 - **Copied as the page shows it:** the rest of the document, including the message, exception values, breadcrumb messages and the source code around each frame. A secret written there stays in the copy, so read it before you paste it anywhere.
 
 Long values are cut. The document is in English whatever the dashboard's language.

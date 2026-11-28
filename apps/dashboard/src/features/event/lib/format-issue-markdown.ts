@@ -147,15 +147,16 @@ function filterQuery(query: string): string {
     .join('&');
 }
 
-/** An absolute URL loses its `user:password@`; its query and fragment are filtered. */
+/** A URL loses its `user:password@`; its query and fragment are filtered. */
 function filterUrl(text: string): string {
+  const base = 'http://relative.invalid';
   try {
-    const url = new URL(text);
+    const url = new URL(text, base);
     url.username = '';
     url.password = '';
     url.search = filterQuery(url.search.slice(1));
     url.hash = filterQuery(url.hash.slice(1));
-    return url.href;
+    return url.origin === base ? url.href.slice(base.length) : url.href;
   } catch {
     return text;
   }
