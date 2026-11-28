@@ -6,7 +6,7 @@
 //! `feedback`), kept out of the default issue list, and a legacy user report
 //! is shimmed into one (`shim_to_feedback.py`).
 
-use crate::common::{process_error_event, TestDb};
+use crate::common::{last, process_error_event, TestDb};
 use actix_web::dev::{Service, ServiceResponse};
 use actix_web::test;
 use chrono::Utc;
@@ -480,14 +480,10 @@ async fn feedback_is_not_counted_as_an_issue() {
         .await
         .unwrap();
 
-    let summary = StatsService::project_summary(
-        &s.db.pool,
-        s.project.id,
-        crate::common::last_hours(24),
-        Scope::default(),
-    )
-    .await
-    .unwrap();
+    let summary =
+        StatsService::project_summary(&s.db.pool, s.project.id, last(24), Scope::default())
+            .await
+            .unwrap();
     assert_eq!(summary.open_issues, 1);
     assert_eq!(summary.new_issues.current, 1);
     let all_time = StatsService::project_summary(&s.db.pool, s.project.id, None, Scope::default())
@@ -511,14 +507,10 @@ async fn feedback_is_not_counted_as_an_error_event() {
         .await
         .unwrap();
 
-    let summary = StatsService::project_summary(
-        &s.db.pool,
-        s.project.id,
-        crate::common::last_hours(24),
-        Scope::default(),
-    )
-    .await
-    .unwrap();
+    let summary =
+        StatsService::project_summary(&s.db.pool, s.project.id, last(24), Scope::default())
+            .await
+            .unwrap();
     assert_eq!(summary.events.current, 1);
     let list = StatsService::list_stats(&s.db.pool, &[s.project.id], 24)
         .await
