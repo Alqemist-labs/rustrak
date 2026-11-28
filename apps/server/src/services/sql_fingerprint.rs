@@ -2,12 +2,13 @@
 //! call to the next, so the same query run with different ids is counted as
 //! one.
 //!
-//! Like Relay's SQL scrubbing, it works on tokens rather than parsing: a
-//! string, a number or a bind parameter (`$1`, `?`, `:name`) becomes `?`,
-//! a list of them (`IN (?, ?, ?)`, multi-row `VALUES`) collapses to one,
-//! comments (Rails query log tags among them) are dropped and whitespace is
-//! squeezed. Quoted identifiers and keywords are kept as written, so
-//! `"events"."status"` stays readable.
+//! Like the regex fallback of Relay's SQL scrubbing
+//! (`relay-event-normalization`, `span/description/sql`), it works on tokens
+//! rather than parsing: a string, a number or a bind parameter (`$1`, `?`,
+//! `:name`) becomes `?`, a list of them (`IN (?, ?, ?)`, multi-row `VALUES`)
+//! collapses to one, comments (Rails query log tags among them) are dropped
+//! and whitespace is squeezed. Quoted identifiers and keywords are kept as
+//! written, so `"posts"."status"` stays readable.
 
 /// Statements longer than this are cut before scrubbing: a description
 /// that long is an inlined bulk insert, and its head names it well enough.
@@ -246,12 +247,12 @@ mod tests {
 
     #[test]
     fn values_of_the_same_query_share_a_fingerprint() {
-        let a = fingerprint(r#"SELECT "events".* FROM "events" WHERE "events"."id" = 42 LIMIT 1"#);
-        let b = fingerprint(r#"SELECT "events".* FROM "events" WHERE "events"."id" = 7 LIMIT 1"#);
+        let a = fingerprint(r#"SELECT "posts".* FROM "posts" WHERE "posts"."id" = 42 LIMIT 1"#);
+        let b = fingerprint(r#"SELECT "posts".* FROM "posts" WHERE "posts"."id" = 7 LIMIT 1"#);
         assert_eq!(a, b);
         assert_eq!(
             a,
-            r#"SELECT "events".* FROM "events" WHERE "events"."id" = ? LIMIT ?"#
+            r#"SELECT "posts".* FROM "posts" WHERE "posts"."id" = ? LIMIT ?"#
         );
     }
 
