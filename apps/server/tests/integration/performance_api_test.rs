@@ -285,6 +285,27 @@ async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     )
     .await;
     assert_eq!(status, 404);
+
+    // A statement that is only a comment has no shape: the list leaves it
+    // out, and it has no page.
+    let comment = [("db.sql.active_record", "/* ping */", 0.0, 10.0)];
+    store(
+        &db.pool,
+        p,
+        "GET /up",
+        "http.server",
+        "staging",
+        20.0,
+        &comment,
+    )
+    .await;
+    let id = query_id("");
+    let (status, _) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/queries/{id}?period=24h"),
+    )
+    .await;
+    assert_eq!(status, 404);
 }
 
 #[actix_web::test]

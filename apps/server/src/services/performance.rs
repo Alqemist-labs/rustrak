@@ -458,7 +458,7 @@ impl PerformanceService {
         let mut shape: Option<String> = None;
         let mut of_shape = |text: &str| {
             let fingerprint = fingerprint(text);
-            let matches = query_id(&fingerprint) == id;
+            let matches = !fingerprint.is_empty() && query_id(&fingerprint) == id;
             if matches && shape.is_none() {
                 shape = Some(fingerprint);
             }
