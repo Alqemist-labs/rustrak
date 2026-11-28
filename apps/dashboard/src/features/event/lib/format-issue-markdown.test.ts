@@ -9,6 +9,7 @@ const ISSUE_URL = 'https://errors.example.com/projects/3/issues/abc';
 function build(
   data: Record<string, unknown>,
   issue: Partial<IssueMarkdownInput['issue']> = {},
+  event: Partial<IssueMarkdownInput['event']> = {},
 ): string {
   return formatIssueMarkdown({
     issueUrl: ISSUE_URL,
@@ -34,6 +35,7 @@ function build(
       platform: 'ruby',
       level: 'error',
       server_name: '',
+      ...event,
     },
   });
 }
@@ -266,6 +268,28 @@ describe('formatIssueMarkdown', () => {
     expect(out).toContain('### 1. KeyError: a');
     expect(out).toContain('### 2. RuntimeError: b');
     expect(out).toContain('the last one is the one that was raised');
+  });
+
+  it('keeps every reported field on one line', () => {
+    const inject = (s: string) => `${s}\n## Injected\r## CR`;
+    const out = build(
+      {
+        exception: {
+          values: [{ type: inject('A'), value: inject('a') }, { type: 'B' }],
+        },
+        tags: { k: inject('v') },
+        contexts: { trace: { trace_id: inject('abc`') } },
+        breadcrumbs: { values: [{ category: inject('sql') }] },
+      },
+      { title: inject('t'), level: inject('error'), culprit: inject('c') },
+      {
+        environment: inject('prod'),
+        release: inject('v1'),
+        server_name: inject('web-1'),
+      },
+    );
+    expect(out).not.toMatch(/^## (Injected|CR)/m);
+    expect(out).not.toContain('\r');
   });
 
   it('shows the crashed thread when there is no exception', () => {
