@@ -89,7 +89,7 @@ The **Queries** tab groups database spans by the shape of their statement: value
 | **Mean** | Mean duration |
 | **Slowest** | The slowest call |
 
-Click a query to see its p50 and p95, its duration and calls over time, the endpoints and jobs it runs in, and its slowest calls, each opening its trace. **Per transaction** is how often it runs in a transaction of that endpoint, counting only the transactions that run it: more than one is usually the same query in a loop. The rail shows the slowest call's statement as it ran, values included.
+Click a query to see its p50 and p95, its duration and calls over time, the endpoints and jobs it runs in, and its slowest calls. A call opens its trace when it belongs to a transaction. **Per transaction** is how often it runs in a transaction of that endpoint, counting only the transactions that run it: more than one is usually the same query in a loop. The rail shows the slowest call's statement as it ran, values included.
 
 Slow queries read every database span of the window, so a long window on a busy project takes longer to load than the other tabs.
 
