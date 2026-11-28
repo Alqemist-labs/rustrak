@@ -57,10 +57,10 @@ async fn setup_with(n_plus_one: NPlusOneConfig) -> Setup {
 
 const ROOT: &str = "a000000000000000";
 const VIEW: &str = "b000000000000000";
-const VENUE_SHAPE: &str = r#"SELECT "venues".* FROM "venues" WHERE "venues"."id" = ? LIMIT ?"#;
+const AUTHOR_SHAPE: &str = r#"SELECT "authors".* FROM "authors" WHERE "authors"."id" = ? LIMIT ?"#;
 
-/// A transaction of `name` whose view loads the events, then each one's
-/// venue: `repeats` queries of 12 ms. With five or more, an N+1.
+/// A transaction of `name` whose view loads the posts, then each one's
+/// author: `repeats` queries of 12 ms. With five or more, an N+1.
 fn transaction(name: &str, repeats: u32) -> Value {
     let start = Utc::now().timestamp() as f64 - 10.0;
     let mut clock = start + 0.001;
@@ -86,13 +86,13 @@ fn transaction(name: &str, repeats: u32) -> Value {
     };
     query(
         0,
-        r#"SELECT "events".* FROM "events" WHERE "events"."status" = 'published'"#.to_string(),
+        r#"SELECT "posts".* FROM "posts" WHERE "posts"."status" = 'published'"#.to_string(),
         4.0,
     );
     for i in 1..=repeats {
         query(
             i,
-            format!(r#"SELECT "venues".* FROM "venues" WHERE "venues"."id" = {i} LIMIT 1"#),
+            format!(r#"SELECT "authors".* FROM "authors" WHERE "authors"."id" = {i} LIMIT 1"#),
             12.0,
         );
     }
@@ -187,7 +187,7 @@ async fn wait_for_digest(s: &Setup) {
 #[actix_web::test]
 async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
 
     let rows = wait_for_events(&s, 1).await;
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -195,8 +195,8 @@ async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
     assert_eq!(issue.issue_type, "n_plus_one_db");
     assert_eq!(issue.issue_category, "performance");
     assert_eq!(issue.calculated_type, "N+1 Query");
-    assert_eq!(issue.calculated_value, VENUE_SHAPE);
-    assert_eq!(issue.culprit, "EventsController#index");
+    assert_eq!(issue.calculated_value, AUTHOR_SHAPE);
+    assert_eq!(issue.culprit, "PostsController#index");
     // Sentry's N+1 Query is of low priority; its occurrences are `info`.
     assert_eq!(issue.level.as_deref(), Some("info"));
     assert_eq!(issue.priority.as_deref(), Some("low"));
@@ -217,7 +217,7 @@ async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
                 .unwrap();
         (data, transaction)
     };
-    assert_eq!(transaction, "EventsController#index");
+    assert_eq!(transaction, "PostsController#index");
     let event_type: String =
         sqlx::query_scalar("SELECT event_type FROM events WHERE issue_id = $1")
             .bind(issue.id)
@@ -247,9 +247,9 @@ async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
 #[actix_web::test]
 async fn occurrences_group_by_transaction_and_query() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
-    send(&s, &new_id(), &transaction("EventsController#index", 9)).await;
-    send(&s, &new_id(), &transaction("VenuesController#show", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 9)).await;
+    send(&s, &new_id(), &transaction("AuthorsController#show", 6)).await;
 
     let rows = wait_for_events(&s, 3).await;
     let counts: Vec<(String, i32)> = rows
@@ -259,8 +259,8 @@ async fn occurrences_group_by_transaction_and_query() {
     assert_eq!(
         counts,
         [
-            ("EventsController#index".to_string(), 2),
-            ("VenuesController#show".to_string(), 1)
+            ("PostsController#index".to_string(), 2),
+            ("AuthorsController#show".to_string(), 1)
         ]
     );
 }
@@ -268,7 +268,7 @@ async fn occurrences_group_by_transaction_and_query() {
 #[actix_web::test]
 async fn a_transaction_without_an_n_plus_one_makes_no_issue() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 4)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 4)).await;
     wait_for_digest(&s).await;
     assert!(issues(&s.db.pool, s.project.id).await.is_empty());
 }
@@ -277,7 +277,7 @@ async fn a_transaction_without_an_n_plus_one_makes_no_issue() {
 async fn a_retried_transaction_is_one_occurrence() {
     let s = setup().await;
     let id = new_id();
-    let payload = transaction("EventsController#index", 6);
+    let payload = transaction("PostsController#index", 6);
     send(&s, &id, &payload).await;
     wait_for_events(&s, 1).await;
     send(&s, &id, &payload).await;
@@ -295,7 +295,7 @@ async fn detection_can_be_turned_off() {
         ..NPlusOneConfig::default()
     })
     .await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     wait_for_digest(&s).await;
     assert!(issues(&s.db.pool, s.project.id).await.is_empty());
     let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transactions WHERE project_id = $1")
@@ -314,7 +314,7 @@ async fn an_issue_stores_at_most_its_hourly_share_of_occurrences() {
     })
     .await;
     for _ in 0..4 {
-        send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+        send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     }
     wait_for_digest(&s).await;
     let rows = wait_for_events(&s, 2).await;
@@ -382,7 +382,7 @@ async fn a_new_n_plus_one_fires_new_issue_rules_once() {
     let s = setup().await;
     rule(&s, AlertType::NewIssue, json!({})).await;
 
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     let rows = wait_for_events(&s, 1).await;
     let alerts = crate::common::eventually(|| async {
         let alerts = fired(&s.db.pool, s.project.id).await;
@@ -391,7 +391,7 @@ async fn a_new_n_plus_one_fires_new_issue_rules_once() {
     .await;
     assert_eq!(alerts, [("new_issue".to_string(), Some(rows[0].id))]);
 
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     wait_for_events(&s, 2).await;
     wait_for_digest(&s).await;
     assert_eq!(fired(&s.db.pool, s.project.id).await.len(), 1);
@@ -401,7 +401,7 @@ async fn a_new_n_plus_one_fires_new_issue_rules_once() {
 async fn a_rule_for_errors_only_lets_an_n_plus_one_through_silently() {
     let s = setup().await;
     rule(&s, AlertType::NewIssue, json!({ "min_level": "warning" })).await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     wait_for_events(&s, 1).await;
     wait_for_digest(&s).await;
     assert!(fired(&s.db.pool, s.project.id).await.is_empty());
@@ -411,11 +411,11 @@ async fn a_rule_for_errors_only_lets_an_n_plus_one_through_silently() {
 async fn an_n_plus_one_back_after_its_fix_is_a_regression() {
     let s = setup().await;
     rule(&s, AlertType::Regression, json!({})).await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     let rows = wait_for_events(&s, 1).await;
     IssueService::resolve(&s.db.pool, rows[0].id).await.unwrap();
 
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     let rows = wait_for_events(&s, 2).await;
     assert_eq!(rows[0].status, "unresolved");
     let alerts = crate::common::eventually(|| async {
@@ -429,7 +429,7 @@ async fn an_n_plus_one_back_after_its_fix_is_a_regression() {
 #[actix_web::test]
 async fn performance_issues_have_their_own_list_and_stay_out_of_error_counts() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     wait_for_events(&s, 1).await;
 
     let no_filters = rustrak::services::issue::IssueFilters::default();
@@ -466,7 +466,7 @@ async fn performance_issues_have_their_own_list_and_stay_out_of_error_counts() {
 #[actix_web::test]
 async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     wait_for_events(&s, 1).await;
 
     let app = crate::common::app_with(&s.state).await;
@@ -484,7 +484,7 @@ async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
     assert_eq!(body.as_array().unwrap().len(), 1, "{body}");
     assert_eq!(body[0]["issueType"], "performance_n_plus_one_db_queries");
     assert_eq!(body[0]["issueCategory"], "performance");
-    assert_eq!(body[0]["title"], format!("N+1 Query: {VENUE_SHAPE}"));
+    assert_eq!(body[0]["title"], format!("N+1 Query: {AUTHOR_SHAPE}"));
 }
 
 /// `GET .../transactions/{id}/performance-issues` for the project's only
@@ -511,7 +511,7 @@ async fn waterfall_issues(s: &Setup, project_id: i32) -> (u16, Value) {
 #[actix_web::test]
 async fn the_waterfall_marks_the_spans_the_issue_was_raised_for() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     let rows = wait_for_events(&s, 1).await;
     let evidence: Value = {
         let id: Uuid = sqlx::query_scalar("SELECT id FROM events WHERE issue_id = $1")
@@ -528,7 +528,7 @@ async fn the_waterfall_marks_the_spans_the_issue_was_raised_for() {
     let found = body.as_array().unwrap();
     assert_eq!(found.len(), 1, "{body}");
     assert_eq!(found[0]["issue_id"], json!(rows[0].id));
-    assert_eq!(found[0]["query"], VENUE_SHAPE);
+    assert_eq!(found[0]["query"], AUTHOR_SHAPE);
     assert_eq!(found[0]["repeats"], 6);
     // Found again from the stored spans, they are the ones ingest found.
     assert_eq!(found[0]["offender_span_ids"], evidence["offender_span_ids"]);
@@ -539,7 +539,7 @@ async fn the_waterfall_marks_the_spans_the_issue_was_raised_for() {
 #[actix_web::test]
 async fn a_waterfall_without_an_n_plus_one_marks_nothing() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 3)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 3)).await;
     let (status, body) = waterfall_issues(&s, s.project.id).await;
     assert_eq!(status, 200);
     assert_eq!(body, json!([]));
@@ -548,7 +548,7 @@ async fn a_waterfall_without_an_n_plus_one_marks_nothing() {
 #[actix_web::test]
 async fn another_projects_transaction_is_not_found() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     let other = crate::common::create_test_project(&s.db.pool, "Other").await;
     let (status, _) = waterfall_issues(&s, other.id).await;
     assert_eq!(status, 404);

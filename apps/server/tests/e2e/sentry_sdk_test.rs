@@ -1275,7 +1275,7 @@ async fn test_an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
         "span_id": "2000000000000000",
         "parent_span_id": "0123456789abcdef",
         "op": "db.sql.query",
-        "description": "SELECT * FROM events WHERE status = 'published'",
+        "description": "SELECT * FROM posts WHERE status = 'published'",
         "start_timestamp": now - 0.9,
         "timestamp": now - 0.89,
     })];
@@ -1285,14 +1285,14 @@ async fn test_an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
             "span_id": format!("{:016x}", 0x3000_0000_0000_0000_u64 + i as u64),
             "parent_span_id": "0123456789abcdef",
             "op": "db.sql.query",
-            "description": format!("SELECT {} FROM venues WHERE id = {i}", columns.join(", ")),
+            "description": format!("SELECT {} FROM authors WHERE id = {i}", columns.join(", ")),
             "start_timestamp": start,
             "timestamp": start + 0.015,
         }));
     }
     let transaction = serde_json::json!({
         "type": "transaction",
-        "transaction": format!("/venues/{}", "x".repeat(400)),
+        "transaction": format!("/authors/{}", "x".repeat(400)),
         "start_timestamp": now - 1.0,
         "timestamp": now,
         "platform": "python",
@@ -1326,7 +1326,7 @@ async fn test_an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
         .await;
     assert_eq!(issue_type, "n_plus_one_db");
     assert_eq!(category, "performance");
-    assert!(value.ends_with("FROM venues WHERE id = ?"), "{value}");
+    assert!(value.ends_with("FROM authors WHERE id = ?"), "{value}");
     server.digested(project.id, 1).await;
 
     server.shutdown();
