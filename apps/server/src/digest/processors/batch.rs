@@ -4,6 +4,7 @@
 use super::event::{alert_type_for_lifecycle, PreparedEvent};
 use super::feedback;
 use crate::config::RateLimitConfig;
+use crate::digest::performance;
 use crate::error::{AppError, AppResult};
 use crate::models::resolution::{ProjectReleases, ReleaseRef};
 use crate::models::{AlertType, Grouping, Issue, STATUS_IGNORED, STATUS_RESOLVED};
@@ -796,9 +797,10 @@ async fn create_group(conn: &mut DbConn, e: &PreparedEvent) -> AppResult<(Issue,
         &e.denormalized,
         e.level,
         e.platform.as_deref(),
-        match e.feedback {
-            Some(_) => feedback::CATEGORY,
-            None => "error",
+        match (&e.feedback, e.performance) {
+            (Some(_), _) => (feedback::CATEGORY, feedback::CATEGORY),
+            (None, true) => (performance::ISSUE_TYPE, performance::CATEGORY),
+            (None, false) => ("error", "error"),
         },
     )
     .await?;

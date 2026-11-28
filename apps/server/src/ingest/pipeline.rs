@@ -246,12 +246,23 @@ pub async fn process_envelope(
     if let Some(txn_payload) = transaction_item {
         let event_id = event_uuid.unwrap_or(delivery_id);
         let ctx = item_ctx(pool, project, event_id, ingested_at, &remote_addr);
-        #[cfg(feature = "sqlite")]
-        let _turn = processors.errors.write_turn().await;
-        drop_malformed_item(
-            processors.transactions.process(txn_payload, &ctx).await,
-            "transaction",
-        )?;
+        let detect = processors.performance.enabled();
+        let stored = {
+            #[cfg(feature = "sqlite")]
+            let _turn = processors.errors.write_turn().await;
+            processors
+                .transactions
+                .process_and_collect(txn_payload, &ctx, detect)
+                .await
+        };
+        let detection = match stored {
+            Ok(detection) => detection,
+            Err(e) => drop_malformed_item(Err(e), "transaction").map(|()| None)?,
+        };
+        // Looked at for N+1 queries later, never while the SDK waits.
+        if let Some(detection) = detection {
+            crate::digest::performance::PerformanceIssues::submit(processors, pool, detection);
+        }
     }
 
     // Persist standalone spans inline; they have no grouping or issue path.
