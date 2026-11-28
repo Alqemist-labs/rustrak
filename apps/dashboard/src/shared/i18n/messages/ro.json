@@ -318,7 +318,9 @@
       "markSpam": "Marchează ca spam",
       "moveToInbox": "Mută în inbox",
       "resolveInCurrentRelease": "Rezolvă în versiunea curentă",
-      "resolveInAnotherRelease": "Rezolvă în altă versiune…"
+      "resolveInAnotherRelease": "Rezolvă în altă versiune…",
+      "copyForAgent": "Copiază pentru un agent AI",
+      "copyForAgentDone": "Problema a fost copiată pentru agentul tău AI"
     },
     "toasts": {
       "updateFailed": "Actualizarea problemelor a eșuat",
