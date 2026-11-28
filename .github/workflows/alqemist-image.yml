@@ -1,0 +1,59 @@
+# Image of the Alqemist fork, deployed on Dokploy: the SQLite server with its
+# dashboard, for linux/amd64 only, pushed to GHCR. Kept on the `alqemist`
+# integration branch, never on the feature branches proposed upstream.
+name: alqemist image
+
+on:
+  push:
+    branches: [alqemist]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: alqemist-image
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Build the dashboard into the server's build context
+        run: |
+          pnpm turbo run build --filter=@rustrak/dashboard
+          bash scripts/bundle-dashboard.sh
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image name
+        id: name
+        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./apps/server
+          file: ./apps/server/Dockerfile
+          platforms: linux/amd64
+          build-args: FEATURES=sqlite
+          push: true
+          tags: |
+            ${{ steps.name.outputs.repo }}:alqemist
+            ${{ steps.name.outputs.repo }}:alqemist-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
