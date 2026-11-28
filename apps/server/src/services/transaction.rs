@@ -521,7 +521,13 @@ impl TransactionService {
             .and_then(|s| s.as_array())
             .map_or(&[][..], Vec::as_slice);
         let problems = match Trace::from_transaction(&transaction.data, spans) {
-            Some(trace) if config.enabled => n_plus_one::detect(&trace, config),
+            // CPU work, off the runtime as in the performance stage.
+            Some(trace) if config.enabled => {
+                let config = config.clone();
+                tokio::task::spawn_blocking(move || n_plus_one::detect(&trace, &config))
+                    .await
+                    .map_err(|e| AppError::Internal(format!("N+1 detection failed: {e}")))?
+            }
             _ => Vec::new(),
         };
         if problems.is_empty() {
