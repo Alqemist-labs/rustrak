@@ -325,7 +325,7 @@ impl EventRow {
             // an N+1 occurrence, a transaction's event as in Sentry.
             event_type: match event_data.get("type").and_then(|v| v.as_str()) {
                 Some("feedback") => "feedback",
-                Some("transaction") => "transaction",
+                Some("transaction") if event_data.get("occurrence").is_some() => "transaction",
                 _ => "error",
             },
             user_identity: event_data

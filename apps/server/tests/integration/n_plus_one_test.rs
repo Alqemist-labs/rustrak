@@ -478,7 +478,10 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
         })
     };
     let id = new_id();
-    let body = event(&id).to_string();
+    // An event item may claim the `type` an occurrence has.
+    let mut claimed = event(&id);
+    claimed["type"] = json!("transaction");
+    let body = claimed.to_string();
     post_to(
         &s,
         "envelope",
@@ -506,6 +509,14 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
             ("error", "error")
         );
     }
+    // Counted with the errors, whatever `type` the payload claims.
+    let types: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT event_type FROM events WHERE project_id = $1")
+            .bind(s.project.id)
+            .fetch_all(&s.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(types, ["error"]);
 }
 
 #[actix_web::test]
