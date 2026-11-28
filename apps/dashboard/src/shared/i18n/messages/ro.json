@@ -3063,8 +3063,11 @@
         "streamed": "Span trimis separat",
         "statement": "Interogare",
         "operation": "Operație",
-        "slowestStatement": "Cel mai lent apel, așa cum a rulat"
-      }
+        "slowestStatement": "Cel mai lent apel, așa cum a rulat",
+        "noCalls": "Niciun apel în această perioadă",
+        "noCallsDescription": "Această interogare nu a rulat în perioadă. Alege una mai lungă."
+      },
+      "count": "{count, plural, one {# interogare} few {# interogări} other {# de interogări}}"
     }
   },
   "access": {

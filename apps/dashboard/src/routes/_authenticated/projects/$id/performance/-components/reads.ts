@@ -113,6 +113,21 @@ export function validatePerformanceSearch(
 }
 
 /**
+ * An address made for the endpoint list before it had tabs (a link, a saved
+ * view): a sort, a page or a search with no tab. It is the list's, and goes
+ * there rather than to an overview that shows none of it.
+ */
+export function isEndpointListAddress(search: PerformanceSearch): boolean {
+  return (
+    search.view === undefined &&
+    (search.sort !== undefined ||
+      search.page !== undefined ||
+      search.per !== undefined ||
+      endpointsTable.read(search).search !== '')
+  );
+}
+
+/**
  * Another tab, keeping the window and the environment: the search, the sort
  * and the page are the tab's own.
  */

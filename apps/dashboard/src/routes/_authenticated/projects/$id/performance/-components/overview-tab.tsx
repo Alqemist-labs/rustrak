@@ -145,10 +145,26 @@ export function OverviewTab({
   const t = useTranslations('performance.overview');
   const tDetail = useTranslations('performance.detail');
   const held = !overview;
-  const breakdown = useQuery({ ...reads.breakdown, enabled: !held });
-  const topWeb = useQuery({ ...reads.topWeb, enabled: !held });
-  const topJobs = useQuery({ ...reads.topJobs, enabled: !held });
-  const topQueries = useQuery({ ...reads.topQueries, enabled: !held });
+  const breakdown = useQuery({
+    ...reads.breakdown,
+    enabled: !held,
+    subscribed: !held,
+  });
+  const topWeb = useQuery({
+    ...reads.topWeb,
+    enabled: !held,
+    subscribed: !held,
+  });
+  const topJobs = useQuery({
+    ...reads.topJobs,
+    enabled: !held,
+    subscribed: !held,
+  });
+  const topQueries = useQuery({
+    ...reads.topQueries,
+    enabled: !held,
+    subscribed: !held,
+  });
   const scope = {
     period: reads.scope.period,
     environment: reads.scope.environment,

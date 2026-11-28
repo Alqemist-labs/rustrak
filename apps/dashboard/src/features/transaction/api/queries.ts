@@ -7,6 +7,7 @@ import type {
   PerformanceGetOverviewData,
   PerformanceGetQueryData,
   PerformanceListQueriesData,
+  SlowQueryDetail,
   TransactionStatsResponse,
   TransactionsGetStatGroupData,
   TransactionsGetStatGroupTimeseriesData,
@@ -146,17 +147,28 @@ export const transactionQueries = {
           }),
         ),
     }),
-  /** One statement shape: figures, trend, where it runs, slowest calls. */
+  /**
+   * One statement shape: figures, trend, where it runs, slowest calls; `null`
+   * when it did not run in the window, which `not_found` says (as `group`).
+   */
   slowQuery: (projectId: number, queryId: string, query: SlowQueryQuery) =>
     queryOptions({
       queryKey: [...transactionQueries.all(projectId), 'query', queryId, query],
-      queryFn: ({ signal }) =>
-        orThrow(
-          api().performance.getQuery({
-            path: { project_id: projectId, query_id: queryId },
-            query,
-            signal,
-          }),
-        ),
+      queryFn: async ({ signal }): Promise<SlowQueryDetail | null> => {
+        try {
+          return await orThrow(
+            api().performance.getQuery({
+              path: { project_id: projectId, query_id: queryId },
+              query,
+              signal,
+            }),
+          );
+        } catch (error) {
+          if (error instanceof ApiError && error.error.kind === 'not_found') {
+            return null;
+          }
+          throw error;
+        }
+      },
     }),
 };

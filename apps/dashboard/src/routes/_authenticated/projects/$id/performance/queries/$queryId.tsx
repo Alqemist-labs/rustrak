@@ -1,4 +1,4 @@
-import { Panel, PanelPlaceholder, RailBlock } from '@rustrak/ui';
+import { EmptyState, Panel, PanelPlaceholder, RailBlock } from '@rustrak/ui';
 import { noop, useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useTranslations } from 'use-intl';
@@ -101,75 +101,86 @@ function QueryPage() {
         />
       </DetailHeader>
 
-      <DetailBody>
-        <DetailMain>
-          <QueryState
-            query={detail}
-            placeholder={<PanelPlaceholder height={104} />}
-            title={t('figures')}
-          >
-            {(data) => <QueryFigures detail={data} />}
-          </QueryState>
-          <Panel title={t('duration')} hint={t('durationHint')}>
+      {detail.data === null ? (
+        <EmptyState
+          title={t('noCalls')}
+          description={t('noCallsDescription')}
+        />
+      ) : (
+        <DetailBody>
+          <DetailMain>
             <QueryState
               query={detail}
-              placeholder={<PanelPlaceholder height={220} />}
-              title={t('duration')}
+              placeholder={<PanelPlaceholder height={104} />}
+              title={t('figures')}
             >
-              {(data) => <QueryDurationChart points={data.points} />}
+              {(data) => data && <QueryFigures detail={data} />}
             </QueryState>
-          </Panel>
-          <Panel title={t('throughput')} hint={t('throughputHint')}>
-            <QueryState
-              query={detail}
-              placeholder={<PanelPlaceholder height={220} />}
-              title={t('throughput')}
-            >
-              {(data) => <QueryCallsChart points={data.points} />}
-            </QueryState>
-          </Panel>
-          <Panel flush title={t('endpoints')} hint={t('endpointsHint')}>
-            <QueryState
-              query={detail}
-              placeholder={<PanelPlaceholder height={200} />}
-              title={t('endpoints')}
-            >
-              {(data) => (
-                <QueryEndpoints
-                  projectId={projectId}
-                  rows={data.endpoints}
-                  scope={{
-                    period: search.period,
-                    environment: search.environment,
-                  }}
-                />
-              )}
-            </QueryState>
-          </Panel>
-          <Panel flush title={t('slowest')} hint={t('slowestHint')}>
-            <QueryState
-              query={detail}
-              placeholder={<PanelPlaceholder height={240} />}
-              title={t('slowest')}
-            >
-              {(data) => (
-                <QuerySamples projectId={projectId} rows={data.samples} />
-              )}
-            </QueryState>
-          </Panel>
-        </DetailMain>
-        <DetailRail>
-          <RailBlock title={t('statement')}>
-            <QueryState
-              query={detail}
-              placeholder={<PanelPlaceholder height={160} />}
-              title={t('statement')}
-            >
-              {(data) => <QueryStatement detail={data} />}
-            </QueryState>
-          </RailBlock>
-        </DetailRail>
-      </DetailBody>
+            <Panel title={t('duration')} hint={t('durationHint')}>
+              <QueryState
+                query={detail}
+                placeholder={<PanelPlaceholder height={220} />}
+                title={t('duration')}
+              >
+                {(data) => data && <QueryDurationChart points={data.points} />}
+              </QueryState>
+            </Panel>
+            <Panel title={t('throughput')} hint={t('throughputHint')}>
+              <QueryState
+                query={detail}
+                placeholder={<PanelPlaceholder height={220} />}
+                title={t('throughput')}
+              >
+                {(data) => data && <QueryCallsChart points={data.points} />}
+              </QueryState>
+            </Panel>
+            <Panel flush title={t('endpoints')} hint={t('endpointsHint')}>
+              <QueryState
+                query={detail}
+                placeholder={<PanelPlaceholder height={200} />}
+                title={t('endpoints')}
+              >
+                {(data) =>
+                  data && (
+                    <QueryEndpoints
+                      projectId={projectId}
+                      rows={data.endpoints}
+                      scope={{
+                        period: search.period,
+                        environment: search.environment,
+                      }}
+                    />
+                  )
+                }
+              </QueryState>
+            </Panel>
+            <Panel flush title={t('slowest')} hint={t('slowestHint')}>
+              <QueryState
+                query={detail}
+                placeholder={<PanelPlaceholder height={240} />}
+                title={t('slowest')}
+              >
+                {(data) =>
+                  data && (
+                    <QuerySamples projectId={projectId} rows={data.samples} />
+                  )
+                }
+              </QueryState>
+            </Panel>
+          </DetailMain>
+          <DetailRail>
+            <RailBlock title={t('statement')}>
+              <QueryState
+                query={detail}
+                placeholder={<PanelPlaceholder height={160} />}
+                title={t('statement')}
+              >
+                {(data) => data && <QueryStatement detail={data} />}
+              </QueryState>
+            </RailBlock>
+          </DetailRail>
+        </DetailBody>
+      )}
     </div>
   );
 }

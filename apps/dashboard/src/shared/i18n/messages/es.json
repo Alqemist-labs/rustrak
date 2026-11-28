@@ -3063,8 +3063,11 @@
         "streamed": "Span enviado por separado",
         "statement": "Consulta",
         "operation": "Operación",
-        "slowestStatement": "La llamada más lenta, tal como se ejecutó"
-      }
+        "slowestStatement": "La llamada más lenta, tal como se ejecutó",
+        "noCalls": "Sin llamadas en este periodo",
+        "noCallsDescription": "Esta consulta no se ejecutó en el periodo. Elige uno más largo."
+      },
+      "count": "{count, plural, one {# consulta} other {# consultas}}"
     }
   },
   "access": {

@@ -3063,8 +3063,11 @@
         "streamed": "Span envoyé seul",
         "statement": "Requête",
         "operation": "Opération",
-        "slowestStatement": "L'appel le plus lent, tel qu'il a tourné"
-      }
+        "slowestStatement": "L'appel le plus lent, tel qu'il a tourné",
+        "noCalls": "Aucun appel sur cette période",
+        "noCallsDescription": "Cette requête n'a pas tourné sur la période. Choisissez-en une plus longue."
+      },
+      "count": "{count, plural, one {# requête} other {# requêtes}}"
     }
   },
   "access": {

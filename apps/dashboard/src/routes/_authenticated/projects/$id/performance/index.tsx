@@ -40,6 +40,7 @@ import { OverviewScopeBar, OverviewTab } from './-components/overview-tab';
 import {
   endpointsTable,
   environmentOf,
+  isEndpointListAddress,
   type PerformanceSearch,
   performanceReads,
   queriesTable,
@@ -115,9 +116,20 @@ function PerformancePage() {
     );
   }
 
+  if (isEndpointListAddress(live)) {
+    return (
+      <Navigate
+        to="/projects/$id/performance"
+        params={{ id: projectId }}
+        search={{ ...live, view: 'endpoints' }}
+        replace
+      />
+    );
+  }
+
   const view = viewOf(search);
   return (
-    <PerformanceScreen project={project}>
+    <PerformanceScreen project={project} search={search}>
       {view === 'endpoints' ? (
         <EndpointsTab search={search} loading={search !== live} />
       ) : view === 'queries' ? (
@@ -190,9 +202,12 @@ function PerformanceLoading() {
 /** The header with the tabs; the project's name once it is in. */
 function PerformanceScreen({
   project,
+  search: shown,
   children,
 }: {
   project?: ProjectResponse;
+  /** The address the tab is showing, once it shows one. */
+  search?: PerformanceSearch;
   children: ReactNode;
 }) {
   const t = useTranslations('performance');
@@ -200,6 +215,25 @@ function PerformanceScreen({
   const { id: projectId } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  // The list tabs' totals, from the reads their table already made.
+  const reads = performanceReads(projectId, shown ?? search);
+  const view = shown ? viewOf(shown) : undefined;
+  const endpoints = useQuery({
+    ...reads.endpoints,
+    enabled: view === 'endpoints',
+    subscribed: view === 'endpoints',
+  }).data;
+  const queries = useQuery({
+    ...reads.queries,
+    enabled: view === 'queries',
+    subscribed: view === 'queries',
+  }).data;
+  const total =
+    view === 'endpoints' && endpoints
+      ? t('count', { count: endpoints.total_count })
+      : view === 'queries' && queries
+        ? t('queries.count', { count: queries.total_count })
+        : null;
 
   return (
     <div className="flex h-full flex-col">
@@ -212,7 +246,7 @@ function PerformanceScreen({
         title={tPages('performance.title')}
         summary={
           project
-            ? [project.name]
+            ? [project.name, total]
             : [<Skeleton key="summary" className="h-4 w-40" />]
         }
         tabs={

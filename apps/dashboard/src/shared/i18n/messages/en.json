@@ -3063,8 +3063,11 @@
         "streamed": "Streamed span",
         "statement": "Statement",
         "operation": "Operation",
-        "slowestStatement": "The slowest call, as it ran"
-      }
+        "slowestStatement": "The slowest call, as it ran",
+        "noCalls": "No calls in this window",
+        "noCallsDescription": "This query did not run in the window. Pick a longer one."
+      },
+      "count": "{count, plural, one {# query} other {# queries}}"
     }
   },
   "access": {

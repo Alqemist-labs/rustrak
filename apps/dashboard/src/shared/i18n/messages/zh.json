@@ -3063,8 +3063,11 @@
         "streamed": "单独发送的 span",
         "statement": "查询语句",
         "operation": "操作",
-        "slowestStatement": "最慢的一次调用，原样显示"
-      }
+        "slowestStatement": "最慢的一次调用，原样显示",
+        "noCalls": "此时段内没有调用",
+        "noCallsDescription": "此查询在该时段内没有运行。请选择更长的时段。"
+      },
+      "count": "{count, plural, other {# 个查询}}"
     }
   },
   "access": {
