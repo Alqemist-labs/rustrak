@@ -9,15 +9,9 @@ import {
   type StackFrame,
 } from '@/features/event/lib/format-stack-trace';
 
-/**
- * The issue and the event on screen as one Markdown document for a coding
- * agent, after Sentry's "Copy as Markdown": the identity of the issue, what
- * went wrong with its frames newest first, then the request, tags, context
- * and the last breadcrumbs. A section the event has nothing for is left out.
- * The document is in English whatever the reader's language: a model reads it.
- */
-
 const TRUNCATED = '…(truncated)';
+const FILTERED = '[Filtered]';
+const STACK_TRACE = 'Stack trace, most recent call first:';
 const MAX_FRAMES = 100;
 const MAX_BREADCRUMBS = 20;
 const MAX_VALUE = 500;
@@ -39,20 +33,96 @@ const KEPT_HEADERS = new Set([
 ]);
 
 /**
- * Read on the key in snake_case. Some stems count anywhere (`csrftoken`,
- * `user[password]`), short ones only as a word (`card_number`, not
- * `discard`), and `session` only at the end: `session_id`, not `sessionCount`.
+ * Rails' default `filter_parameters` less `email`, and the names SDKs send
+ * credentials under. A stem matches inside a word, as in Rails (`passwd`,
+ * `csrftoken`); a short name only as a whole word, so `tokenizer`, `author`
+ * and `className` stay; `key` only after another word (`api_key`, `stripeKey`).
  */
-const SENSITIVE =
-  /pass(word|wd|phrase|code|key)|secret|credential|authorization|cookie|credit|card_?number|(api|access|private)_?key|token(_|$)|(^|_)(pass|pwd|auth|card|ssn|cvv|jwt|bearer|signature)(_|$)|(^|_)session(_?id)?$/;
+const SECRET_STEMS = [
+  'passw',
+  'passphrase',
+  'passcode',
+  'secret',
+  'crypt',
+  'salt',
+  'certificate',
+  'credential',
+  'cookie',
+  'csrf',
+  'xsrf',
+  'apikey',
+  'sessionid',
+  'sessid',
+  'cardnumber',
+  'creditcard',
+];
+const SECRET_WORDS = new Set([
+  'pass',
+  'pwd',
+  'token',
+  'tokens',
+  'auth',
+  'authorization',
+  'bearer',
+  'jwt',
+  'otp',
+  'ssn',
+  'cvv',
+  'cvc',
+  'sig',
+  'signature',
+  'sid',
+]);
 
-function isSensitive(key: string): boolean {
-  return SENSITIVE.test(
-    key
-      .replace(/([a-z\d])([A-Z])/g, '$1_$2')
-      .toLowerCase()
-      .replace(/[^a-z\d]+/g, '_'),
+function isSensitive(name: string): boolean {
+  const words = (name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? []).map(
+    (word) => word.toLowerCase(),
   );
+  const joined = words.join('');
+  return (
+    SECRET_STEMS.some((stem) => joined.includes(stem)) ||
+    words.some((word, i) => SECRET_WORDS.has(word) || (i > 0 && word === 'key'))
+  );
+}
+
+/** `user:password@` after `//`, in a URL or a protocol-relative one. */
+const USERINFO = /\/\/[^/?#\s"'`]+@/g;
+/** `name=value` anywhere: a query string, a fragment, a form body, a log line. */
+const PARAM = /(?<![\w.%[\]-])([\w.%[\]-]+)=(\\?["']?)[^\s"'`\\&#;?]*/g;
+/** A source line of an in-app frame, as `frameLines` writes it. */
+const SOURCE_LINE = /^[> ] +\d+ \| /;
+
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The last pass over the document, on every line but the source lines of a
+ * stack trace: those are code, and `password=pw` there is not a secret.
+ */
+function scrub(markdown: string): string {
+  let stackFence = '';
+  return markdown
+    .split('\n')
+    .map((line, i, lines) => {
+      if (stackFence) {
+        if (line === stackFence) stackFence = '';
+        else if (SOURCE_LINE.test(line)) return line;
+      } else if (lines[i - 2] === STACK_TRACE) {
+        // Chunks are joined by a blank line, so the fence opens two lines down.
+        stackFence = line;
+      }
+      return line
+        .replace(USERINFO, '//')
+        .replace(PARAM, (pair, name: string, quote: string) =>
+          isSensitive(decode(name)) ? `${name}=${quote}${FILTERED}` : pair,
+        );
+    })
+    .join('\n');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,60 +137,27 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}${TRUNCATED}` : text;
 }
 
-function redactQuery(query: string): string {
-  return query
-    .split('&')
-    .map((pair) => {
-      const [name = ''] = new URLSearchParams(pair).keys();
-      return isSensitive(name) ? `${pair.split('=')[0]}=[Filtered]` : pair;
-    })
-    .join('&');
-}
-
-/** A URL or a path without its userinfo, its query and fragment params filtered. */
-function redactUrl(url: string): string {
-  return url
-    .replace(/^([a-z][\w+.-]*:\/\/)[^/?#]*@/i, '$1')
-    .replace(
-      /([?#])([^?#]*)/g,
-      (_, mark, params) => mark + redactQuery(params),
-    );
-}
-
-/** A path, or every URL in a text, redacted; the rest as it is. */
-function redactUrls(text: string): string {
-  return text.startsWith('/')
-    ? redactUrl(text)
-    : text.replace(/\b[a-z][\w+.-]*:\/\/[^\s"'<>]+/gi, redactUrl);
-}
-
 /** A line break would end the list item the value sits in. */
 function oneLine(text: string, max = MAX_VALUE): string {
-  return truncate(
-    redactUrls(text)
-      .replace(/\s*[\r\n]\s*/g, ' ')
-      .trim(),
-    max,
-  );
+  return truncate(text.replace(/[\r\n]\s*/g, ' ').trim(), max);
 }
 
 function redact(value: unknown, depth = 0): unknown {
-  if (typeof value === 'string') return redactUrls(value);
-  if (depth > 6) return '[Filtered]';
+  if (typeof value !== 'object' || value === null) return value;
+  if (depth > 6) return TRUNCATED;
   if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
-  if (!isRecord(value)) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, v]) => [
       key,
-      isSensitive(key) ? '[Filtered]' : redact(v, depth + 1),
+      isSensitive(key) ? FILTERED : redact(v, depth + 1),
     ]),
   );
 }
 
-/** Redacted JSON, or nothing for an empty object. */
+/** JSON with the values under a sensitive key filtered, or nothing if empty. */
 function json(value: unknown, max = MAX_VALUE): string {
-  if (isRecord(value) && Object.keys(value).length === 0) return '';
-  return truncate(JSON.stringify(redact(value)) ?? '', max);
+  const text = JSON.stringify(redact(value)) ?? '';
+  return text === '{}' || text === '[]' ? '' : truncate(text, max);
 }
 
 /** `{name: value}` or `[[name, value]]`: the protocol allows both. */
@@ -133,20 +170,19 @@ function pairs(value: unknown): [string, unknown][] {
     : Object.entries(isRecord(value) ? value : {});
 }
 
-/** JSON or form params redacted; any other text is left out, unread. */
-function bodyText(body: unknown, contentType: string): string {
+/** JSON is read as an object whatever the declared type; other text stays text. */
+function bodyText(body: unknown): string {
+  let value = body;
   if (typeof body === 'string') {
-    if (contentType.includes('x-www-form-urlencoded')) {
-      return truncate(redactQuery(body), MAX_BODY);
-    }
     try {
-      body = JSON.parse(body);
+      value = JSON.parse(body);
     } catch {
-      return '';
+      return truncate(body, MAX_BODY);
     }
-    if (typeof body !== 'object') return '';
   }
-  return json(body, MAX_BODY);
+  return typeof value === 'object' && value !== null
+    ? json(value, MAX_BODY)
+    : '';
 }
 
 /** A fenced block whose own backticks cannot close it early. */
@@ -168,29 +204,32 @@ function list(...items: string[]): string {
   return items.filter(Boolean).join('\n');
 }
 
-function section(title: string, body: string): string[] {
-  return body ? [`## ${title}`, body] : [];
+function section(title: string, ...parts: string[]): string[] {
+  const body = parts.filter(Boolean);
+  return body.length > 0 ? [`## ${title}`, ...body] : [];
 }
 
 function frameLines(frame: StackFrame): string[] {
-  const where = [frame.filename || frame.module || '<unknown>', frame.lineno]
-    .concat(frame.colno ?? [])
-    .filter((part) => part !== undefined)
+  const where = [
+    frame.filename || frame.module || '<unknown>',
+    frame.lineno,
+    frame.colno,
+  ]
+    .filter((part) => part != null)
     .join(':');
   const header = `${where}${frame.function ? ` in ${frame.function}` : ''}`;
   if (!frame.in_app) return [header];
 
   const source = buildFrameContextLines(frame);
   const width = String(Math.max(0, ...source.map((l) => l.lineNumber))).length;
+  const vars = json(frame.vars);
   return [
     `${header}  [in app]`,
     ...source.map(
       (l) =>
         `${l.isHighlighted ? '>' : ' '} ${String(l.lineNumber).padStart(width)} | ${truncate(l.code.trimEnd(), 300)}`,
     ),
-    ...(frame.vars && Object.keys(frame.vars).length > 0
-      ? [`  vars: ${json(frame.vars)}`]
-      : []),
+    ...(vars ? [`  vars: ${vars}`] : []),
   ];
 }
 
@@ -201,13 +240,13 @@ function stackTrace(frames: StackFrame[] = []): string[] {
   if (frames.length > MAX_FRAMES) {
     lines.push(`…(${frames.length - MAX_FRAMES} older frames omitted)`);
   }
-  return ['Stack trace, most recent call first:', fence(lines.join('\n'))];
+  return [STACK_TRACE, fence(lines.join('\n'))];
 }
 
 function exceptionSection(values: ExceptionValue[]): string[] {
   const chained = values.length > 1;
-  return [
-    chained ? '## Exceptions' : '## Exception',
+  return section(
+    chained ? 'Exceptions' : 'Exception',
     chained
       ? 'Chained exceptions, oldest first: the last one is the one that was raised.'
       : '',
@@ -218,36 +257,34 @@ function exceptionSection(values: ExceptionValue[]): string[] {
       list(item('Type', exc.type), item('Value', exc.value, MAX_TEXT)),
       ...stackTrace(exc.stacktrace?.frames),
     ]),
-  ];
+  );
 }
 
 function requestSection(request: unknown): string[] {
   if (!isRecord(request)) return [];
   const { query_string: query } = request;
-  const headers = pairs(request.headers);
-  const kept = headers.flatMap(([name, value]) =>
+  const headers = pairs(request.headers).flatMap(([name, value]) =>
     KEPT_HEADERS.has(name.toLowerCase()) &&
     (typeof value === 'string' || typeof value === 'number')
       ? [`${name}: ${oneLine(String(value), 200)}`]
       : [],
   );
-  const contentType = String(
-    headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? '',
-  );
-  const head = list(
-    item('Method', str(request.method)),
-    item('URL', str(request.url)),
-    item('Headers', kept.join('; '), MAX_TEXT),
-    item(
-      'Query string',
-      typeof query === 'string'
-        ? redactQuery(query)
-        : json(Object.fromEntries(pairs(query))),
+  const body = bodyText(request.data);
+  return section(
+    'Request',
+    list(
+      item('Method', str(request.method)),
+      item('URL', str(request.url)),
+      item('Headers', headers.join('; '), MAX_TEXT),
+      item(
+        'Query string',
+        typeof query === 'string'
+          ? query
+          : json(Object.fromEntries(pairs(query))),
+      ),
     ),
+    body && `Body:\n\n${fence(body)}`,
   );
-  const text = bodyText(request.data, contentType);
-  const parts = [head, ...(text ? ['Body:', fence(text)] : [])];
-  return parts.some(Boolean) ? ['## Request', ...parts] : [];
 }
 
 /** The exception chain, else the crashed thread, else the message. */
@@ -268,45 +305,45 @@ function failureSection(
     .filter((exc) => exc.type || exc.value || exc.stacktrace?.frames?.length);
   if (values.length) return exceptionSection(values);
   if (thread?.stacktrace?.frames?.length) {
-    return [
-      '## Crashed thread',
+    return section(
+      'Crashed thread',
       item('Thread', thread.name ?? thread.id?.toString()),
       ...stackTrace(thread.stacktrace.frames),
-    ];
+    );
   }
   const logentry = isRecord(data.logentry) ? data.logentry : {};
   const message =
     [logentry.formatted, logentry.message, data.message]
       .map(str)
       .find(Boolean) || fallback;
-  return message
-    ? ['## Message', fence(truncate(redactUrls(message), MAX_TEXT))]
-    : [];
+  return section('Message', message && fence(truncate(message, MAX_TEXT)));
 }
 
 function breadcrumbSection(breadcrumbs: Breadcrumb[]): string[] {
   const shown = breadcrumbs.slice(-MAX_BREADCRUMBS);
-  if (shown.length === 0) return [];
   const omitted = breadcrumbs.length - shown.length;
   const lines = shown.map((crumb) => {
+    // Always there, so a message never starts the item: `- ## x` is a heading.
     const label = oneLine(
-      [crumb.category ?? crumb.type, crumb.level].filter(Boolean).join('/'),
+      [crumb.category || crumb.type || 'default', crumb.level]
+        .filter(Boolean)
+        .join('/'),
       100,
     );
     const time = new Date((crumb.timestamp ?? Number.NaN) * 1000);
     const parts = [
       Number.isNaN(time.getTime()) ? '' : time.toISOString(),
-      label && `[${label}]`,
+      `[${label}]`,
       crumb.message && oneLine(crumb.message, 300),
       crumb.data && json(crumb.data, 300),
     ];
     return `- ${parts.filter(Boolean).join(' ')}`;
   });
-  return [
-    `## Breadcrumbs (last ${shown.length}, oldest first)`,
+  return section(
+    `Breadcrumbs (last ${shown.length}, oldest first)`,
     omitted > 0 ? `…(${omitted} earlier breadcrumbs omitted)` : '',
     lines.join('\n'),
-  ];
+  );
 }
 
 export interface IssueMarkdownInput {
@@ -338,6 +375,13 @@ export interface IssueMarkdownInput {
   issueUrl: string;
 }
 
+/**
+ * The issue and the event on screen as one Markdown document for a coding
+ * agent, after Sentry's "Copy as Markdown": the identity of the issue, what
+ * went wrong with its frames newest first, then the request, tags, context
+ * and the last breadcrumbs. A section the event has nothing for is left out.
+ * The document is in English whatever the reader's language: a model reads it.
+ */
 export function formatIssueMarkdown({
   issue,
   event,
@@ -397,5 +441,5 @@ export function formatIssueMarkdown({
     ...breadcrumbSection(payload.breadcrumbs),
   ];
 
-  return `${out.filter(Boolean).join('\n\n')}\n`;
+  return scrub(`${out.filter(Boolean).join('\n\n')}\n`);
 }

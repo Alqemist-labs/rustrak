@@ -125,115 +125,210 @@ describe('formatIssueMarkdown', () => {
     expect(md).not.toMatch(/SECRET|hunter2|abc&|X-Internal|cookie/i);
   });
 
-  it('filters secrets inside URLs wherever they appear', () => {
+  const FORM = [['Content-Type', 'application/x-www-form-urlencoded']];
+  const crumb = (fields: Record<string, unknown>) => ({
+    breadcrumbs: { values: [fields] },
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a query in breadcrumb data',
+      crumb({ data: { 'http.query': '?token=SEKRET&page=2' } }),
+      '"http.query":"?token=[Filtered]&page=2"',
+    ],
+    [
+      'a log line',
+      crumb({ message: '"GET /reset/?token=SEKRET HTTP/1.1" 200' }),
+      '"GET /reset/?token=[Filtered] HTTP/1.1" 200',
+    ],
+    [
+      'a relative URL',
+      { request: { url: 'api/x?api_key=SEKRET' } },
+      '**URL:** api/x?api_key=[Filtered]',
+    ],
+    [
+      'a protocol-relative URL',
+      { request: { url: '//u:SEKRET@host/x' } },
+      '**URL:** //host/x',
+    ],
+    [
+      'a fragment and a nested redirect',
+      { request: { url: '/x?next=/cb?code=1#access_token=SEKRET' } },
+      '/x?next=/cb?code=1#access_token=[Filtered]',
+    ],
+    [
+      'an encoded name',
+      { request: { headers: { Referer: '/x?user%5Btoken%5D=SEKRET' } } },
+      'Referer: /x?user%5Btoken%5D=[Filtered]',
+    ],
+    [
+      'a sentence',
+      {
+        logentry: {
+          message: 'redirected to https://u:SEKRET@host/y?token=SEKRET',
+        },
+      },
+      'redirected to https://host/y?token=[Filtered]',
+    ],
+    [
+      'a quoted value',
+      { exception: { values: [{ value: "Creds(password='SEKRET')" }] } },
+      "Creds(password='[Filtered]')",
+    ],
+    [
+      'a quoted value inside JSON',
+      crumb({ data: { msg: 'password="SEKRET"' } }),
+      '"msg":"password=\\"[Filtered]\\""',
+    ],
+    [
+      'a form body',
+      {
+        request: {
+          headers: FORM,
+          data: 'cb=https://u:SEKRET@h/x&password=SEKRET',
+        },
+      },
+      'cb=https://h/x&password=[Filtered]',
+    ],
+    [
+      'a JSON body declared as a form',
+      { request: { headers: FORM, data: '{"password":"SEKRET"}' } },
+      '{"password":"[Filtered]"}',
+    ],
+  ])('filters secrets in %s', (_, data, expected) => {
+    const out = build(data);
+    expect(out).toContain(expected);
+    expect(out).not.toContain('SEKRET');
+  });
+
+  it('leaves the source lines of a frame as code and filters the rest', () => {
+    const out = build(
+      frames({
+        filename: 'https://u:SEKRET@cdn.example.com/app.js',
+        lineno: 3,
+        in_app: true,
+        context_line: 'login(user, password=pw)',
+        vars: { query: 'token=SEKRET' },
+      }),
+    );
+    expect(out).toContain('https://cdn.example.com/app.js:3  [in app]');
+    expect(out).toContain('> 3 | login(user, password=pw)');
+    expect(out).toContain('vars: {"query":"token=[Filtered]"}');
+    expect(out).not.toContain('SEKRET');
+    expect(build({ logentry: { message: '> 3 | password=SEKRET' } })).toContain(
+      '> 3 | password=[Filtered]',
+    );
+  });
+
+  it('keeps what only looks like a secret', () => {
+    const out = build(
+      crumb({
+        message: 'tokenizer=bpe passed=3',
+        data: { from: 'https://a.example', to: 'b@c.example' },
+      }),
+    );
+    expect(out).toContain(
+      'tokenizer=bpe passed=3 {"from":"https://a.example","to":"b@c.example"}',
+    );
+  });
+
+  it('reads a JSON body by key, keeps other text, and skips an empty one', () => {
     const out = build({
       request: {
-        url: 'https://admin:hunter2@shop.example.com/x?page=2#access_token=FRAG',
-        headers: { Referer: 'https://shop.example.com/reset?token=REF' },
-      },
-      tags: { url: 'https://shop.example.com/cb?token=TAG' },
-      breadcrumbs: {
-        values: [
-          {
-            message: 'GET https://api.example.com/x?api_key=MSG',
-            data: {
-              url: 'https://api.example.com/x?api_key=DATA',
-              to: '/reset?token=NAV',
-              password: 'P',
-            },
-          },
+        data: '{"password":"BODY","sku":"A1"}',
+        query_string: [
+          ['token', 'QS'],
+          ['page', '2'],
         ],
       },
     });
-    expect(out).toContain(
-      '**URL:** https://shop.example.com/x?page=2#access_token=[Filtered]',
-    );
-    expect(out).toContain(
-      'Referer: https://shop.example.com/reset?token=[Filtered]',
-    );
-    expect(out).toContain('GET https://api.example.com/x?api_key=[Filtered]');
-    expect(out).toContain('"password":"[Filtered]"');
-    expect(out).not.toMatch(/admin|hunter2|FRAG|REF\b|TAG|MSG|DATA|NAV|"P"/);
-    expect(build({ request: { url: '/orders?token=T' } })).toContain(
-      '**URL:** /orders?token=[Filtered]',
-    );
-  });
-
-  it('reads a JSON or form body and query string pairs, and drops other text', () => {
-    const copy = (data: unknown, type = 'application/json') =>
-      build({
-        request: {
-          data,
-          headers: [['Content-Type', type]],
-          query_string: [
-            ['token', 'QS'],
-            ['page', '2'],
-          ],
-        },
-      });
-    const out = copy('{"password":"BODY","sku":"A1"}');
-    expect(out).toContain('{"password":"[Filtered]","sku":"A1"}');
+    expect(out).toContain('```\n{"password":"[Filtered]","sku":"A1"}\n```');
     expect(out).toContain(
       '**Query string:** {"token":"[Filtered]","page":"2"}',
     );
-    expect(
-      copy('password=FORM&sku=A1', 'application/x-www-form-urlencoded'),
-    ).toContain('password=[Filtered]&sku=A1');
-    expect(copy('password=TEXT', 'text/plain')).not.toContain('Body:');
     expect(out).not.toMatch(/BODY|QS/);
+    expect(build({ request: { data: 'see token=TEXT' } })).toContain(
+      '```\nsee token=[Filtered]\n```',
+    );
+    for (const data of [null, true, 0, 'null', '']) {
+      expect(build({ request: { data } })).not.toContain('## Request');
+    }
   });
 
-  it('redacts a key by its words, not by any substring', () => {
-    const out = build({
-      request: {
-        data: {
-          className: 'Cart',
-          passed: true,
-          password: 'x',
-          api_key: 'x',
-          creditCard: 'x',
-          csrftoken: 'x',
-          passphrase: 'x',
-        },
-      },
-      tags: { session_id: 'x', browser: 'Chrome' },
-    });
-    expect(out).toContain('"className":"Cart","passed":true');
-    expect(out).toContain('"password":"[Filtered]"');
-    expect(out).toContain('"api_key":"[Filtered]"');
-    expect(out).toContain('"creditCard":"[Filtered]"');
-    expect(out).toContain('"csrftoken":"[Filtered]"');
-    expect(out).toContain('"passphrase":"[Filtered]"');
-    expect(out).toContain('- **session_id:** [Filtered]');
-    expect(out).toContain('- **browser:** Chrome');
-  });
-
-  it('filters the short and compound secret names, and only those', () => {
+  it('filters a key by its words, as Rails and the SDKs name secrets', () => {
     const secrets = [
+      'password',
+      'passwd',
       'pass',
       'pwd',
-      'card_number',
-      'userSSN',
-      'auth',
-      'private_key',
-      'credentials',
-      'signature',
-      'X-Amz-Signature',
-      'jwt',
-      'bearer',
-      'cvv',
-      'access_key',
+      'passphrase',
+      'secret_key',
+      'api_key',
+      'apikey',
       'accessKeyId',
+      'private_key',
+      'STRIPE_KEY',
+      'sessionKey',
       'refresh_token',
+      'csrftoken',
+      'X-Amz-Signature',
+      'sig',
+      'HTTPAuth',
+      'bearer',
+      'jwt',
+      'userSSN',
+      'otp',
+      'cvc',
+      'salt',
+      'encrypted_data',
+      'certificate',
+      'credentials',
+      'session_id',
+      'sid',
+      'PHPSESSID',
+      'card_number',
+      'creditCard',
     ];
-    const kept = ['sessionCount', 'tokenizer', 'author', 'passed', 'cardinal'];
+    const kept = [
+      'className',
+      'passed',
+      'tokenizer',
+      'sessionCount',
+      'keyboard',
+      'key',
+      'author',
+      'cardinal',
+      'credit',
+    ];
     const out = build({
       request: {
         data: Object.fromEntries([...secrets, ...kept].map((k) => [k, 'v'])),
       },
+      tags: { session_id: 'x', browser: 'Chrome' },
     });
     for (const key of secrets) expect(out).toContain(`"${key}":"[Filtered]"`);
     for (const key of kept) expect(out).toContain(`"${key}":"v"`);
+    expect(out).toContain('- **session_id:** [Filtered]');
+    expect(out).toContain('- **browser:** Chrome');
+  });
+
+  it('filters long and repetitive text in linear time', () => {
+    for (const text of [
+      `a${' '.repeat(80_000)}b`,
+      'a.'.repeat(40_000),
+      'token=x&'.repeat(10_000),
+    ]) {
+      const start = performance.now();
+      // A frame header is not cut, so the whole text reaches the last pass.
+      build({
+        exception: {
+          values: [
+            { value: text, stacktrace: { frames: [{ filename: text }] } },
+          ],
+        },
+      });
+      expect(performance.now() - start).toBeLessThan(50);
+    }
   });
 
   it('gives the user id, tags, runtime and trace id', () => {
@@ -279,7 +374,7 @@ describe('formatIssueMarkdown', () => {
         exception: {
           values: [{ type: inject('A'), value: inject('a') }, { type: 'B' }],
         },
-        tags: { k: inject('v') },
+        tags: { [inject('k')]: inject('v') },
         contexts: { trace: { trace_id: inject('abc`') } },
         breadcrumbs: { values: [{ category: inject('sql') }] },
       },
@@ -353,13 +448,13 @@ describe('formatIssueMarkdown', () => {
     const out = build({ breadcrumbs: { values } });
     expect(out).toContain('## Breadcrumbs (last 20, oldest first)');
     expect(out).toContain('(5 earlier breadcrumbs omitted)');
-    expect(out).toMatch(/- 2026-\d\d-\d\dT[\d:.]+Z step 5\n/);
+    expect(out).toMatch(/- 2026-\d\d-\d\dT[\d:.]+Z \[default\] step 5\n/);
     expect(out).not.toContain('step 4\n');
     expect(
       build({
         breadcrumbs: { values: [{ message: 'µs', timestamp: 1.7e15 }] },
       }),
-    ).toContain('- µs');
+    ).toContain('- [default] µs');
   });
 
   it('truncates a long request URL and body visibly', () => {
@@ -384,7 +479,7 @@ describe('formatIssueMarkdown', () => {
     );
     expect(out).toContain('f149.rb:150');
     expect(out).not.toContain('f0.rb:1\n');
-    expect(out).toContain('50 older frames omitted');
+    expect(out).toContain('…(50 older frames omitted)');
   });
 
   it('does not let source code close the fence', () => {
@@ -399,14 +494,53 @@ describe('formatIssueMarkdown', () => {
     expect(out.match(/^`{3,}$/gm)).toEqual(['`````', '`````']);
   });
 
-  it('filters secrets in frame variables', () => {
+  it('filters secrets in frame variables and cuts deep ones', () => {
     const out = build(
       frames({
         filename: 'a.rb',
         in_app: true,
-        vars: { password: 'VAR', id: 7 },
+        vars: {
+          password: 'VAR',
+          id: 7,
+          a: { b: { c: { d: { e: { f: { g: {} } } } } } },
+        },
       }),
     );
-    expect(out).toContain('vars: {"password":"[Filtered]","id":7}');
+    expect(out).toContain(
+      'vars: {"password":"[Filtered]","id":7,"a":{"b":{"c":{"d":{"e":{"f":{"g":"…(truncated)"}}}}}}}',
+    );
+  });
+
+  it('cuts each kind of value at its own length', () => {
+    const x = 'x'.repeat(5000);
+    const out = build({
+      ...frames({ filename: 'a.rb', lineno: 1, in_app: true, context_line: x }),
+      request: { headers: { Host: x, 'Content-Length': 12, Accept: {} } },
+      user: { id: x },
+    });
+    const cuts = out
+      .match(/x+…\(truncated\)/g)
+      ?.map((run) => run.length - '…(truncated)'.length);
+    expect(cuts).toEqual([300, 200, 200]);
+    expect(out).toContain('; Content-Length: 12');
+    expect(out).not.toContain('Accept');
+    expect(build({ exception: { values: [{ value: x }] } })).toContain(
+      `${'x'.repeat(2000)}…(truncated)\n`,
+    );
+  });
+
+  it('opens each breadcrumb with its label, so a message adds no structure', () => {
+    const out = build({
+      breadcrumbs: {
+        values: [
+          { message: '## Heading' },
+          { message: '```' },
+          { category: 'ui', message: '1. item' },
+        ],
+      },
+    });
+    expect(out).toContain(
+      '- [default] ## Heading\n- [default] ```\n- [ui] 1. item\n',
+    );
   });
 });
