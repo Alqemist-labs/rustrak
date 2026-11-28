@@ -36,6 +36,9 @@
 //!   not applied.
 //! - Sentry's extra rules for MongoDB spans, which read the description
 //!   Relay rewrites (`sentry_tags`), are not applied.
+//! - A connection span is never the query before a run of repeats.
+//! - A loop whose only database spans are `db.cursor` is not reported.
+//! - Redis commands do not count toward a loop's share of query time.
 //!
 //! The cost is linear in the number of spans: each is fingerprinted once,
 //! and the cycle search compares integer keys within a window of
@@ -148,7 +151,11 @@ impl Span {
             _ => false,
         });
         let redis = op.starts_with("db.redis")
-            || attribute("db.system").and_then(Value::as_str) == Some("redis");
+            || ["db.system", "db.system.name"].into_iter().any(|key| {
+                attribute(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|system| system.eq_ignore_ascii_case("redis"))
+            });
         let cache_key = op
             .starts_with("cache")
             .then(|| attribute("cache.key").and_then(cache_key_shape))
@@ -273,8 +280,8 @@ pub struct Problem {
     pub offender_span_ids: Vec<String>,
     /// How many times the query (or the loop) ran.
     pub repeats: usize,
-    /// Time taken by the repeated spans, overlaps counted once, to the
-    /// tenth of a millisecond.
+    /// Time taken by the repeated spans, overlaps within a run counted once
+    /// and the runs of one query added up, to the tenth of a millisecond.
     pub duration_ms: f64,
 }
 

@@ -270,6 +270,25 @@ fn redis_commands_are_not_queries() {
         spans.add(VIEW, "db.redis", &format!("GET author:{i}"), 20.0);
     });
     assert_eq!(spans.detect(), vec![]);
+
+    // Nor under a generic op, whichever attribute names the system.
+    for data in [
+        json!({"db.system.name": "redis"}),
+        json!({"db.system": "Redis"}),
+    ] {
+        let mut spans = Spans::with_view();
+        spans.query(POSTS, 4.0);
+        (1..=6).for_each(|i| {
+            spans.add_with(
+                VIEW,
+                "db.query",
+                &format!("GET author:{i}"),
+                20.0,
+                data.clone(),
+            );
+        });
+        assert_eq!(spans.detect(), vec![]);
+    }
 }
 
 #[test]
