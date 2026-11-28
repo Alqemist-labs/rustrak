@@ -31,6 +31,7 @@ import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { MetricDeltaText } from '@/shared/ui/components/metric-delta';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
+import { useDuration } from '@/shared/ui/hooks/use-duration';
 import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
@@ -68,6 +69,7 @@ export function OverviewFigures({
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
+  const duration = useDuration();
   const pairs = headline(overview);
   const percent = (value: number) =>
     format.number(value, { style: 'percent', maximumFractionDigits: 1 });
@@ -94,15 +96,15 @@ export function OverviewFigures({
     ],
     [
       'p50',
-      formatSpanDuration(pairs.p50.current),
+      duration(pairs.p50.current),
       <MetricDeltaText key="delta" metric={pairs.p50} />,
-      previous(pairs.p50.previous, formatSpanDuration),
+      previous(pairs.p50.previous, duration),
     ],
     [
       'p95',
-      formatSpanDuration(pairs.p95.current),
+      duration(pairs.p95.current),
       <MetricDeltaText key="delta" metric={pairs.p95} />,
-      previous(pairs.p95.previous, formatSpanDuration),
+      previous(pairs.p95.previous, duration),
     ],
     [
       t('failureRate'),

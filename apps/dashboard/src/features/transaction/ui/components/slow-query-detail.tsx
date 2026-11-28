@@ -20,6 +20,7 @@ import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
 import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
+import { useDuration } from '@/shared/ui/hooks/use-duration';
 import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
@@ -32,6 +33,7 @@ import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
   const t = useTranslations('performance.queries.detail');
   const format = useFormatter();
+  const duration = useDuration();
   const { summary } = detail;
   const figures: [string, ReactNode, ReactNode][] = [
     [
@@ -43,13 +45,13 @@ export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
     ],
     [
       t('mean'),
-      formatSpanDuration(summary.mean_ms),
-      t('p50', { time: formatSpanDuration(detail.p50_ms) }),
+      duration(summary.mean_ms),
+      t('p50', { time: duration(detail.p50_ms) }),
     ],
     [
       'p95',
-      formatSpanDuration(detail.p95_ms),
-      t('max', { time: formatSpanDuration(summary.max_ms) }),
+      duration(detail.p95_ms),
+      t('max', { time: duration(summary.max_ms) }),
     ],
     [
       t('impact'),
@@ -57,7 +59,7 @@ export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
         style: 'percent',
         maximumFractionDigits: 1,
       }),
-      t('totalTime', { time: formatSpanDuration(summary.total_ms) }),
+      t('totalTime', { time: duration(summary.total_ms) }),
     ],
   ];
   return (
