@@ -1,19 +1,16 @@
+import type { EventDetailResponse, IssueResponse } from '@rustrak/client';
 import { describe, expect, it } from 'vitest';
-import {
-  formatIssueMarkdown,
-  type IssueMarkdownInput,
-} from './format-issue-markdown';
+import { formatIssueMarkdown } from './format-issue-markdown';
 
-const ISSUE_URL = 'https://errors.example.com/projects/3/issues/abc';
+const PAGE_URL = 'https://errors.example.com/projects/3/issues/abc/events/def';
 
 function build(
   data: Record<string, unknown>,
-  issue: Partial<IssueMarkdownInput['issue']> = {},
-  event: Partial<IssueMarkdownInput['event']> = {},
+  issue: Partial<IssueResponse> = {},
+  event: Partial<EventDetailResponse> = {},
 ): string {
-  return formatIssueMarkdown({
-    issueUrl: ISSUE_URL,
-    issue: {
+  return formatIssueMarkdown(
+    {
       title: 'NoMethodError: undefined method `name` for nil',
       value: "undefined method `name' for nil",
       short_id: 'SHOP-12',
@@ -25,8 +22,8 @@ function build(
       event_count: 42,
       platform: 'ruby',
       ...issue,
-    },
-    event: {
+    } as IssueResponse,
+    {
       data,
       event_id: '5f0c9a3e8d7b4c1a9e2f6b3d1a0c8e7f',
       timestamp: '2026-11-27T17:30:00Z',
@@ -36,8 +33,9 @@ function build(
       level: 'error',
       server_name: '',
       ...event,
-    },
-  });
+    } as EventDetailResponse,
+    PAGE_URL,
+  );
 }
 
 const frames = (...list: Record<string, unknown>[]) => ({
@@ -57,7 +55,7 @@ const RAILS_EVENT = {
     {
       filename: 'app/controllers/orders_controller.rb',
       function: 'show',
-      lineno: 12,
+      lineno: 10,
       colno: 5,
       in_app: true,
       pre_context: ['  def show', '    @order = Order.find(1)'],
@@ -67,16 +65,7 @@ const RAILS_EVENT = {
   ),
   request: {
     method: 'GET',
-    url: 'https://shop.example.com/orders/1?token=abc&page=2',
-    query_string: 'token=abc&page=2',
-    headers: {
-      Host: 'shop.example.com',
-      'X-Forwarded-For': '1.2.3.4',
-      Cookie: '_session=SECRET',
-      Authorization: 'Bearer SECRET',
-      'X-Internal': 'drop-me',
-    },
-    data: { email: 'a@b.c', password: 'hunter2' },
+    url: 'https://shop.example.com/orders/1',
   },
   user: { id: '77', ip_address: '1.2.3.4' },
   tags: { handled: 'no' },
@@ -95,27 +84,24 @@ describe('formatIssueMarkdown', () => {
   it('opens with a preamble, the title and the identity of the issue', () => {
     expect(md).toMatch(/^> Error report exported from Rustrak/);
     expect(md).toContain('# NoMethodError: undefined method `name` for nil');
-    expect(md).toContain(
-      `**Issue:** SHOP-12 ([open in Rustrak](${ISSUE_URL}))`,
-    );
+    expect(md).toContain(`**Issue:** SHOP-12 ([open in Rustrak](${PAGE_URL}))`);
     expect(md).toContain('**Events:** 42');
-    expect(md).toContain('**Platform:** ruby (ruby 3.3.0)');
+    expect(md).toContain('**Platform:** ruby\n');
   });
 
   it('lists frames newest first, with the source of in-app ones only', () => {
     expect(md).toContain(
       [
-        'app/controllers/orders_controller.rb:12:5 in show  [in app]',
-        '  10 |   def show',
-        '  11 |     @order = Order.find(1)',
-        '> 12 |     @order.customer.name',
-        '  13 |   end',
+        'app/controllers/orders_controller.rb:10:5 in show  [in app]',
+        '   8 |   def show',
+        '   9 |     @order = Order.find(1)',
+        '> 10 |     @order.customer.name',
+        '  11 |   end',
         '/gems/rack-3.0.0/lib/rack/runtime.rb:24 in call\n',
       ].join('\n'),
     );
   });
 
-  const FORM = [['Content-Type', 'application/x-www-form-urlencoded']];
   const crumb = (fields: Record<string, unknown>) => ({
     breadcrumbs: { values: [fields] },
   });
@@ -125,6 +111,11 @@ describe('formatIssueMarkdown', () => {
       'an absolute URL, without its user info',
       { request: { url: 'https://u:SEKRET@a.example/x?token=SEKRET&page=2' } },
       '**URL:** https://a.example/x?token=[Filtered]&page=2',
+    ],
+    [
+      'the fragment of a URL',
+      { request: { url: 'https://a.example/cb#access_token=SEKRET&state=1' } },
+      '**URL:** https://a.example/cb#access_token=[Filtered]&state=1',
     ],
     [
       'a query string',
@@ -145,12 +136,12 @@ describe('formatIssueMarkdown', () => {
     ],
     [
       'a JSON body',
-      { request: { headers: FORM, data: '{"password":"SEKRET","sku":"A1"}' } },
+      { request: { data: '{"password":"SEKRET","sku":"A1"}' } },
       '```\n{"password":"[Filtered]","sku":"A1"}\n```',
     ],
     [
       'a form body',
-      { request: { headers: FORM, data: 'password=SEKRET&sku=A1' } },
+      { request: { data: 'password=SEKRET&sku=A1' } },
       '```\npassword=[Filtered]&sku=A1\n```',
     ],
     [
@@ -353,6 +344,9 @@ describe('formatIssueMarkdown', () => {
     expect(out).toContain('## Crashed thread\n\n- **Thread:** main');
     expect(out).toContain('main.go:9');
     expect(out).not.toContain('idle.go');
+    expect(
+      build({ threads: [{ id: 1, stacktrace: { frames: [{ lineno: 1 }] } }] }),
+    ).toContain('## Thread\n\n- **Thread:** 1');
   });
 
   it("takes the thread's frames for an exception without any", () => {
@@ -406,17 +400,6 @@ describe('formatIssueMarkdown', () => {
     ).toContain('- [default] µs');
   });
 
-  it('truncates a long request URL and body visibly', () => {
-    const out = build({
-      request: {
-        url: `https://a.example/${'u'.repeat(5000)}`,
-        data: { text: 'x'.repeat(5000) },
-      },
-    });
-    expect(out).toContain('…(truncated)');
-    expect(out.length).toBeLessThan(3000);
-  });
-
   it('filters a value before cutting it, so no half secret is left', () => {
     const out = build({
       request: { url: `https://user:${'p'.repeat(600)}@a.example/x` },
@@ -451,34 +434,27 @@ describe('formatIssueMarkdown', () => {
     expect(out.match(/^`{3,}$/gm)).toEqual(['`````', '`````']);
   });
 
-  it('filters secrets in frame variables and cuts deep ones', () => {
-    const out = build(
-      frames({
-        filename: 'a.rb',
-        in_app: true,
-        vars: {
-          password: 'VAR',
-          id: 7,
-          a: { b: { c: { d: { e: { f: { g: {} } } } } } },
-        },
-      }),
-    );
-    expect(out).toContain(
-      'vars: {"password":"[Filtered]","id":7,"a":{"b":{"c":{"d":{"e":{"f":{"g":"…(truncated)"}}}}}}}',
-    );
-  });
-
   it('cuts each kind of value at its own length', () => {
     const x = 'x'.repeat(5000);
     const out = build({
       ...frames({ filename: 'a.rb', lineno: 1, in_app: true, context_line: x }),
-      request: { headers: { Host: x, 'Content-Length': 12, Accept: {} } },
+      request: {
+        url: `https://a.example/${x}`,
+        headers: { Host: x, 'Content-Length': 12, Accept: {} },
+        data: { text: x },
+      },
       user: { id: x },
     });
     const cuts = out
       .match(/x+…\(truncated\)/g)
       ?.map((run) => run.length - '…(truncated)'.length);
-    expect(cuts).toEqual([300, 200, 200]);
+    expect(cuts).toEqual([
+      300,
+      500 - 'https://a.example/'.length,
+      200,
+      1000 - '{"text":"'.length,
+      200,
+    ]);
     expect(out).toContain('; Content-Length: 12');
     expect(out).not.toContain('Accept');
     expect(build({ exception: { values: [{ value: x }] } })).toContain(
