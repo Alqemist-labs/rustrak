@@ -33,7 +33,7 @@
 use crate::config::NPlusOneConfig;
 use crate::services::sql_fingerprint::fingerprint;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The longest cycle of spans the cycle pass looks for (Sentry's
 /// `max_sequence_length`).
@@ -483,9 +483,8 @@ fn covered_ms<'a>(spans: impl IntoIterator<Item = &'a Span>) -> f64 {
 
 /// The plain N+1 pass: Sentry's `NPlusOneDBSpanDetector`.
 fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
-    let mut parents: std::collections::HashSet<&str> =
-        walk.trace.root_span_id.as_deref().into_iter().collect();
-    let is_parent = |parents: &std::collections::HashSet<&str>, span: &Span| {
+    let mut parents: HashSet<&str> = walk.trace.root_span_id.as_deref().into_iter().collect();
+    let is_parent = |parents: &HashSet<&str>, span: &Span| {
         span.parent_span_id
             .as_deref()
             .is_some_and(|p| parents.contains(&p))
@@ -584,8 +583,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
 fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
     let mut found = Vec::new();
     // The spans seen since the last cycle, at most `MAX_CYCLE_LENGTH`.
-    let mut recent: std::collections::VecDeque<&Step> =
-        std::collections::VecDeque::with_capacity(MAX_CYCLE_LENGTH + 1);
+    let mut recent: VecDeque<&Step> = VecDeque::with_capacity(MAX_CYCLE_LENGTH + 1);
     // While following a cycle: its pattern, every span of it so far, and
     // where in the pattern the next span should be.
     let mut following: Option<(Vec<&Step>, Vec<&Step>, usize)> = None;
@@ -653,7 +651,7 @@ fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
 
 /// Adds `step` to the recent spans, forgetting the oldest past
 /// [`MAX_CYCLE_LENGTH`].
-fn remember<'s, 'w>(recent: &mut std::collections::VecDeque<&'s Step<'w>>, step: &'s Step<'w>) {
+fn remember<'s, 'w>(recent: &mut VecDeque<&'s Step<'w>>, step: &'s Step<'w>) {
     if recent.len() == MAX_CYCLE_LENGTH {
         recent.pop_front();
     }
