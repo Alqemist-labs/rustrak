@@ -69,10 +69,10 @@ Click an issue to open it. The page shows one event at a time, the latest first,
 **Copy for AI agent**, in the issue's **⋯** menu, copies the issue and the event on screen as one Markdown document to paste into a coding agent. It holds, in this order and only when the event has them:
 
 - the title, short ID with a link back, level, status, culprit, first and last seen, event count, environment, release and platform
-- each exception with its full stack trace, most recent call first, and the source lines around in-app frames, the failing one marked `>`. Without an exception, the crashed thread or the message
+- each exception with its stack trace, up to 100 frames, most recent call first, and the source lines around in-app frames, the failing one marked `>`. Without an exception, the crashed thread or the message
 - the request (method, URL, a few headers, query string and body), the user's ID, tags, runtime, OS, trace ID and the last 20 breadcrumbs
 
-The text is built in the browser from what the page already loaded. Cookies and authorization headers are left out, and a value under a key such as `password`, `token` or `api_key`, in the request, frame variables, breadcrumbs or tags, becomes `[Filtered]`. A body sent as plain text is copied as it came, and long values are cut. The document is in English whatever the dashboard's language.
+The text is built in the browser from what the page already loaded. Cookies, authorization headers and the client IP are left out. A value under a key such as `password`, `token`, `api_key` or `auth` becomes `[Filtered]` in the request, frame variables, breadcrumbs and tags, as does a query or fragment parameter with such a name in any URL. URLs lose their `user:password@`. A JSON or form body is filtered the same way; a body in any other text format is left out. Long values are cut. The document is in English whatever the dashboard's language.
 
 The sidebar holds what belongs to the issue rather than to one event: status, priority, assignee, event and user counts, the release where it was first and last seen, tag breakdowns, the linked [GitHub](/configuration/github) issue, and an **Activity** feed where your team can leave comments.
 
