@@ -122,6 +122,63 @@ describe('formatIssueMarkdown', () => {
     expect(md).not.toMatch(/SECRET|hunter2|abc&|X-Internal|cookie/i);
   });
 
+  it('filters secrets inside URLs wherever they appear', () => {
+    const out = build({
+      request: {
+        url: 'https://admin:hunter2@shop.example.com/x?page=2#access_token=FRAG',
+        headers: { Referer: 'https://shop.example.com/reset?token=REF' },
+      },
+      tags: { url: 'https://shop.example.com/cb?token=TAG' },
+      breadcrumbs: {
+        values: [
+          {
+            message: 'GET https://api.example.com/x?api_key=MSG',
+            data: {
+              url: 'https://api.example.com/x?api_key=DATA',
+              password: 'P',
+            },
+          },
+        ],
+      },
+    });
+    expect(out).toContain(
+      '**URL:** https://shop.example.com/x?page=2#access_token=[Filtered]',
+    );
+    expect(out).toContain(
+      'Referer: https://shop.example.com/reset?token=[Filtered]',
+    );
+    expect(out).toContain('GET https://api.example.com/x?api_key=[Filtered]');
+    expect(out).toContain('"password":"[Filtered]"');
+    expect(out).not.toMatch(/admin|hunter2|FRAG|REF\b|TAG|MSG|DATA|"P"/);
+    expect(build({ request: { url: '/orders?token=T' } })).toContain(
+      '**URL:** /orders?token=[Filtered]',
+    );
+  });
+
+  it('reads a JSON or form body and query string pairs, and drops other text', () => {
+    const copy = (data: unknown, type = 'application/json') =>
+      build({
+        request: {
+          data,
+          headers: [['Content-Type', type]],
+          query_string: [
+            ['token', 'QS'],
+            ['page', '2'],
+          ],
+        },
+      });
+    const out = copy('{"password":"BODY","sku":"A1"}');
+    expect(out).toContain('{"password":"[Filtered]","sku":"A1"}');
+    expect(out).toContain(
+      '**Query string:** {"token":"[Filtered]","page":"2"}',
+    );
+    expect(
+      copy('password=FORM&sku=A1', 'application/x-www-form-urlencoded'),
+    ).toContain('password=[Filtered]&sku=A1');
+    expect(copy('password=TEXT', 'text/plain')).not.toContain('Body:');
+    expect(out).not.toMatch(/BODY|QS/);
+  });
+
   it('redacts a key by its words, not by any substring', () => {
     const out = build({
       request: {
@@ -232,7 +289,7 @@ describe('formatIssueMarkdown', () => {
     const out = build({
       request: {
         url: `https://a.example/${'u'.repeat(5000)}`,
-        data: 'x'.repeat(5000),
+        data: { text: 'x'.repeat(5000) },
       },
     });
     expect(out).toContain('…(truncated)');

@@ -21,6 +21,7 @@ const MAX_FRAMES = 100;
 const MAX_BREADCRUMBS = 20;
 const MAX_VALUE = 500;
 const MAX_TEXT = 2000;
+const MAX_BODY = 1000;
 
 /** Headers worth an agent's attention; the rest is noise or a secret. */
 const KEPT_HEADERS = new Set([
@@ -63,12 +64,43 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}${TRUNCATED}` : text;
 }
 
+function redactQuery(query: string): string {
+  return query
+    .split('&')
+    .map((pair) => {
+      const [name = ''] = new URLSearchParams(pair).keys();
+      return isSensitive(name) ? `${pair.split('=')[0]}=[Filtered]` : pair;
+    })
+    .join('&');
+}
+
+/** A URL or a path without its userinfo, its query and fragment params filtered. */
+function redactUrl(url: string): string {
+  return url
+    .replace(/^([a-z][\w+.-]*:\/\/)[^/?#]*@/i, '$1')
+    .replace(
+      /([?#])([^?#]*)/g,
+      (_, mark, params) => mark + redactQuery(params),
+    );
+}
+
+/** Every URL in a text redacted; the rest as it is. */
+function redactUrls(text: string): string {
+  return text.replace(/\b[a-z][\w+.-]*:\/\/[^\s"'<>]+/gi, redactUrl);
+}
+
 /** A line break would end the list item the value sits in. */
 function oneLine(text: string, max = MAX_VALUE): string {
-  return truncate(text.replace(/\s*\n\s*/g, ' ').trim(), max);
+  return truncate(
+    redactUrls(text)
+      .replace(/\s*\n\s*/g, ' ')
+      .trim(),
+    max,
+  );
 }
 
 function redact(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return redactUrls(value);
   if (depth > 6) return '[Filtered]';
   if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
   if (!isRecord(value)) return value;
@@ -80,18 +112,36 @@ function redact(value: unknown, depth = 0): unknown {
   );
 }
 
+/** Redacted JSON, or nothing for an empty object. */
 function json(value: unknown, max = MAX_VALUE): string {
-  return truncate(JSON.stringify(redact(value)), max);
+  if (isRecord(value) && Object.keys(value).length === 0) return '';
+  return truncate(JSON.stringify(redact(value)) ?? '', max);
 }
 
-function redactQuery(query: string): string {
-  return query
-    .split('&')
-    .map((pair) => {
-      const [name = ''] = new URLSearchParams(pair).keys();
-      return isSensitive(name) ? `${pair.split('=')[0]}=[Filtered]` : pair;
-    })
-    .join('&');
+/** `{name: value}` or `[[name, value]]`: the protocol allows both. */
+function pairs(value: unknown): [string, unknown][] {
+  return Array.isArray(value)
+    ? value.filter(
+        (pair): pair is [string, unknown] =>
+          Array.isArray(pair) && typeof pair[0] === 'string',
+      )
+    : Object.entries(isRecord(value) ? value : {});
+}
+
+/** JSON or form params redacted; any other text is left out, unread. */
+function bodyText(body: unknown, contentType: string): string {
+  if (typeof body === 'string') {
+    if (contentType.includes('x-www-form-urlencoded')) {
+      return truncate(redactQuery(body), MAX_BODY);
+    }
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return '';
+    }
+    if (typeof body !== 'object') return '';
+  }
+  return json(body, MAX_BODY);
 }
 
 /** A fenced block whose own backticks cannot close it early. */
@@ -167,42 +217,30 @@ function exceptionSection(values: ExceptionValue[]): string[] {
 
 function requestSection(request: unknown): string[] {
   if (!isRecord(request)) return [];
-  const { headers, query_string: query, data: body } = request;
+  const { query_string: query } = request;
   const url = str(request.url);
-  const kept = (
-    Array.isArray(headers)
-      ? headers.filter(Array.isArray)
-      : Object.entries(isRecord(headers) ? headers : {})
-  ).flatMap(([name, value]) =>
-    typeof name === 'string' &&
+  const headers = pairs(request.headers);
+  const kept = headers.flatMap(([name, value]) =>
     KEPT_HEADERS.has(name.toLowerCase()) &&
     (typeof value === 'string' || typeof value === 'number')
       ? [`${name}: ${oneLine(String(value), 200)}`]
       : [],
   );
+  const contentType = String(
+    headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? '',
+  );
   const head = list(
     item('Method', str(request.method)),
-    item(
-      'URL',
-      url &&
-        oneLine(url.replace(/\?[^#]*/, (q) => `?${redactQuery(q.slice(1))}`)),
-    ),
+    item('URL', url && oneLine(redactUrl(url))),
     item('Headers', kept.join('; ')),
     item(
       'Query string',
       typeof query === 'string'
         ? oneLine(redactQuery(query))
-        : typeof query === 'object' && query !== null
-          ? json(query)
-          : undefined,
+        : json(Object.fromEntries(pairs(query))),
     ),
   );
-  const text =
-    typeof body === 'string'
-      ? truncate(body, 1000)
-      : body == null
-        ? ''
-        : json(body, 1000);
+  const text = bodyText(request.data, contentType);
   const parts = [head, ...(text ? ['Body:', fence(text)] : [])];
   return parts.some(Boolean) ? ['## Request', ...parts] : [];
 }
@@ -227,7 +265,9 @@ function failureSection(
     [logentry.formatted, logentry.message, data.message]
       .map(str)
       .find(Boolean) || fallback;
-  return message ? ['## Message', fence(truncate(message, MAX_TEXT))] : [];
+  return message
+    ? ['## Message', fence(truncate(redactUrls(message), MAX_TEXT))]
+    : [];
 }
 
 function breadcrumbSection(breadcrumbs: Breadcrumb[]): string[] {
