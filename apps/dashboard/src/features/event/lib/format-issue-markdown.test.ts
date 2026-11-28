@@ -392,9 +392,20 @@ describe('formatIssueMarkdown', () => {
         filename: 'a.md',
         lineno: 1,
         in_app: true,
-        context_line: '```',
+        context_line: '````',
       }),
     );
-    expect(out).toContain('````');
+    expect(out.match(/^`{3,}$/gm)).toEqual(['`````', '`````']);
+  });
+
+  it('filters secrets in frame variables', () => {
+    const out = build(
+      frames({
+        filename: 'a.rb',
+        in_app: true,
+        vars: { password: 'VAR', id: 7 },
+      }),
+    );
+    expect(out).toContain('vars: {"password":"[Filtered]","id":7}');
   });
 });
