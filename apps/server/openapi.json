@@ -24751,14 +24751,9 @@
         "description": "When a release went out, as the window \"since the latest release\" and the\ncharts' release markers read it.",
         "required": [
           "version",
-          "started_at",
-          "released"
+          "started_at"
         ],
         "properties": {
-          "released": {
-            "type": "boolean",
-            "description": "Whether `started_at` is its `dateReleased`."
-          },
           "started_at": {
             "type": "string",
             "format": "date-time",

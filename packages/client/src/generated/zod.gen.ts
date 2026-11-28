@@ -1525,7 +1525,6 @@ export const zReleaseResponse = z.object({
  * charts' release markers read it.
  */
 export const zReleaseStart = z.object({
-    released: z.boolean(),
     started_at: z.iso.datetime({ offset: true }),
     version: z.string()
 });

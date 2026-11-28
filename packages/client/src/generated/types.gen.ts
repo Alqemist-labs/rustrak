@@ -2456,10 +2456,6 @@ export type ReleaseResponse = {
  */
 export type ReleaseStart = {
     /**
-     * Whether `started_at` is its `dateReleased`.
-     */
-    released: boolean;
-    /**
      * Its `dateReleased`; without one, when it was first seen (its first
      * event or session), and without either when it was created.
      */

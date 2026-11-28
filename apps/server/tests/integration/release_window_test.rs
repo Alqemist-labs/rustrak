@@ -22,7 +22,7 @@ async fn transaction(
     let payload = json!({
         "event_id": Uuid::new_v4().simple().to_string(),
         "type": "transaction",
-        "transaction": "EventsController#index",
+        "transaction": "PostsController#index",
         "start_timestamp": end - 0.05,
         "timestamp": end,
         "platform": "ruby",
@@ -172,7 +172,6 @@ async fn the_window_starts_at_the_release_to_the_second() {
     )
     .await;
     assert_eq!(starts["latest"]["version"], "app@new");
-    assert_eq!(starts["latest"]["released"], true);
     let started: DateTime<Utc> =
         serde_json::from_value(starts["latest"]["started_at"].clone()).unwrap();
     assert_eq!(started, at);
@@ -255,7 +254,6 @@ async fn a_release_without_a_date_starts_when_it_was_first_seen() {
 
     let starts = get(&db.pool, &format!("/api/projects/{p}/release-starts")).await;
     assert_eq!(starts["latest"]["version"], "app@2");
-    assert_eq!(starts["latest"]["released"], false);
     let started: DateTime<Utc> =
         serde_json::from_value(starts["latest"]["started_at"].clone()).unwrap();
     assert_eq!(started, at);
