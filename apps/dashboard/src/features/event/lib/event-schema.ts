@@ -15,8 +15,8 @@ function absent<T extends z.ZodType>(schema: T) {
 
 /**
  * Source lines around a frame. sentry-ruby pads the window with `null` where
- * it runs past either end of the file, and one `null` fails the whole
- * `exception` parse. Those entries are dropped.
+ * it runs past either end of the file, and one `null` made the whole
+ * `exception` parse fail. Those entries are dropped.
  */
 const contextLines = absent(
   z
