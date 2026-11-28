@@ -7,17 +7,17 @@
 //!
 //! - **Figures and trend** come from `transactions`, as the endpoint list's
 //!   do. No index of it starts with `(project_id, timestamp)`, so the window
-//!   alone does not bound the read; PostgreSQL 18 may skip-scan
-//!   `idx_transactions_group_window` when a project has few endpoints.
+//!   alone does not bound the read.
 //! - **The time breakdown** reads the spans of a sample of the window's
 //!   transactions through `idx_spans_transaction`: at most [`SAMPLED`] in
 //!   all, spread over the buckets. Picking the sample reads the transactions
 //!   as the figures do; only the span read is bounded. A segment's streamed
 //!   spans are not tied to its transaction, so they are not read.
-//! - **Slow queries** read every database span of the window through
-//!   `idx_spans_project_start`, grouped by raw statement in SQL and merged by
-//!   [`fingerprint`] here. No index holds a span's duration, so that read
-//!   grows with the window's database spans.
+//! - **Slow queries** read every database span of the window, grouped by raw
+//!   statement in SQL and merged by [`fingerprint`] here. SQLite is held to
+//!   `idx_spans_project_start`; PostgreSQL plans the read itself. Neither
+//!   that index nor `idx_spans_project_op` holds a span's duration, so the
+//!   read grows with the window's database spans.
 
 use std::collections::HashMap;
 
