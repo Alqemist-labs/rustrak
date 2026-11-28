@@ -19,7 +19,7 @@ Either one is reported only when the repeated spans took 50 ms or more together.
 
 Cached queries, the ones a span marks `cached`, never reached the database: they neither count nor break a run. Redis commands and connection spans are not queries.
 
-Two differences from Sentry: a loop straight under the transaction is reported (a background job has no other parent to run under), and a loop is counted in records whichever record the detection caught it at.
+Three differences from Sentry: a loop straight under the transaction is reported (a background job has no other parent to run under), a loop is counted in records whichever record the detection caught it at, and two cache reads are the same step of a loop only when their keys have the same shape (`cache.key`, with ids, UUIDs and versions taken out). A page that reads three different cache entries, each served by the same database query, is not a loop; a read of `event/12`, then `event/13`, then `event/14` is. A loop whose keys change by a name rather than a number (`city/nogent`, `city/belleme`) is not seen.
 
 The thresholds are Sentry's defaults and can be changed with [`N_PLUS_ONE_*`](/configuration/environment#n1-queries) variables.
 
