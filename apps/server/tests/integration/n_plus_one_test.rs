@@ -477,20 +477,24 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
             "occurrence": { "type": "n_plus_one_db", "subtitle": AUTHOR_SHAPE },
         })
     };
-    let id = new_id();
-    // An event item may claim the `type` an occurrence has.
-    let mut claimed = event(&id);
-    claimed["type"] = json!("transaction");
-    let body = claimed.to_string();
-    post_to(
-        &s,
-        "envelope",
-        format!(
-            "{{\"event_id\":\"{id}\"}}\n{{\"type\":\"event\",\"length\":{}}}\n{body}",
-            body.len()
-        ),
-    )
-    .await;
+    // An event item may claim the `type` an occurrence has, around a real
+    // occurrence or a null one, which ingest leaves in.
+    for occurrence in [event("")["occurrence"].take(), Value::Null] {
+        let mut claimed = event(&new_id());
+        claimed["type"] = json!("transaction");
+        claimed["occurrence"] = occurrence;
+        let body = claimed.to_string();
+        post_to(
+            &s,
+            "envelope",
+            format!(
+                "{{\"event_id\":{}}}\n{{\"type\":\"event\",\"length\":{}}}\n{body}",
+                claimed["event_id"],
+                body.len()
+            ),
+        )
+        .await;
+    }
     // The key spelled with an escape is the same key once parsed.
     post_to(
         &s,
@@ -501,7 +505,7 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
     )
     .await;
 
-    let rows = wait_for_events(&s, 2).await;
+    let rows = wait_for_events(&s, 3).await;
     assert!(!rows.is_empty());
     for row in &rows {
         assert_eq!(
