@@ -10,13 +10,14 @@ use rustrak::config::{Config, NPlusOneConfig};
 use rustrak::db::DbPool;
 use rustrak::digest::performance::PerformanceIssues;
 use rustrak::digest::processors::ProcessorCtx;
+use rustrak::models::rbac::{Action, Resource};
 use rustrak::models::{
     AlertRuleChannelInput, AlertType, CreateAlertIntegration, CreateAlertRule, CreateProject,
-    Project, ProviderType,
+    Permission, Project, ProviderType,
 };
 use rustrak::pagination::{IssueCategory, IssueFilter, IssueSort, SortOrder};
 use rustrak::services::scope::Scope;
-use rustrak::services::{AlertService, IssueService, ProjectService, StatsService};
+use rustrak::services::{AlertService, IssueService, ProjectService, RoleService, StatsService};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -597,13 +598,17 @@ async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
 /// `GET .../transactions/{id}/performance-issues` for the project's only
 /// transaction.
 async fn waterfall_issues(s: &Setup, project_id: i32) -> (u16, Value) {
+    let token = crate::common::create_test_token(&s.db.pool).await;
+    waterfall_issues_as(s, project_id, &token).await
+}
+
+async fn waterfall_issues_as(s: &Setup, project_id: i32, token: &str) -> (u16, Value) {
     let transaction: Uuid = sqlx::query_scalar("SELECT id FROM transactions WHERE project_id = $1")
         .bind(s.project.id)
         .fetch_one(&s.db.pool)
         .await
         .unwrap();
     let app = crate::common::app_with(&s.state).await;
-    let token = crate::common::create_test_token(&s.db.pool).await;
     let request = test::TestRequest::get()
         .uri(&format!(
             "/api/projects/{project_id}/transactions/{transaction}/performance-issues"
@@ -650,6 +655,38 @@ async fn a_waterfall_without_an_n_plus_one_marks_nothing() {
     let (status, body) = waterfall_issues(&s, s.project.id).await;
     assert_eq!(status, 200);
     assert_eq!(body, json!([]));
+}
+
+#[actix_web::test]
+async fn reading_a_waterfalls_n_plus_one_needs_performance_read() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
+    let user = crate::common::seed_user(
+        &s.db.pool,
+        &format!("{}@example.com", new_id()),
+        rustrak::models::UserRole::Member,
+    )
+    .await;
+    // Sees the project through its issues, not its performance.
+    let role = RoleService::create(
+        &s.db.pool,
+        &format!("issues {}", new_id()),
+        "",
+        vec![Permission {
+            resource: Resource::Issues,
+            action: Action::Read,
+        }],
+        vec![],
+    )
+    .await
+    .unwrap();
+    RoleService::assign(&s.db.pool, user.id, role.id, Some(s.project.id))
+        .await
+        .unwrap();
+    let token = crate::common::token_for(&s.db.pool, user.id).await;
+
+    let (status, _) = waterfall_issues_as(&s, s.project.id, &token).await;
+    assert_eq!(status, 403);
 }
 
 #[actix_web::test]
