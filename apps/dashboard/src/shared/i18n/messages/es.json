@@ -2986,12 +2986,11 @@
       "queries": "Consultas"
     },
     "overview": {
-      "throughput": "Rendimiento",
+      "throughput": "Volumen",
       "perMinute": "{rate}/min",
       "previous": "Antes: {value}",
       "failureRate": "Tasa de fallos",
       "responseTime": "Tiempo de respuesta",
-      "throughputChart": "Rendimiento",
       "breakdown": "En qué se va el tiempo",
       "breakdownHint": "La transacción media de cada intervalo, según en qué se fue su tiempo",
       "breakdownSampled": "La transacción media de cada intervalo, medida sobre {sampled, number} de {count, number} transacciones",
@@ -3003,8 +3002,6 @@
         "other_ms": "Código de la aplicación"
       },
       "endpoint": "Nombre",
-      "timeShare": "Tiempo total",
-      "calls": "Llamadas",
       "query": "Consulta",
       "impact": "Tiempo en base de datos",
       "mean": "Media",
@@ -3026,31 +3023,20 @@
       "windowSplit": "En el periodo:"
     },
     "queries": {
-      "most": "Primero los mayores",
-      "perMinute": "{rate} por minuto",
-      "environment": "Entorno",
       "search": "Buscar consultas…",
       "empty": "Sin consultas a la base de datos",
       "columns": {
         "query": "Consulta",
         "impact": "Tiempo en base de datos",
-        "calls": "Llamadas",
         "mean": "Media",
         "max": "La más lenta"
       },
       "detail": {
         "crumb": "Consulta",
-        "figures": "Cifras",
-        "calls": "Llamadas",
-        "perMinute": "{rate} por minuto",
         "mean": "Media",
-        "p50": "p50 {time}",
         "max": "La más lenta {time}",
         "impact": "Tiempo en base de datos",
-        "totalTime": "{time} en total",
-        "duration": "Duración",
         "durationHint": "Media y p95 a lo largo del periodo",
-        "throughput": "Llamadas",
         "throughputHint": "Cuántas veces se ejecutó",
         "endpoints": "Dónde se ejecuta",
         "endpointsHint": "Más de una llamada por transacción es la misma consulta en un bucle",
@@ -3059,12 +3045,9 @@
         "share": "Parte",
         "perTransaction": "Por transacción",
         "slowest": "Llamadas más lentas",
-        "slowestHint": "Abre una para ver su traza",
         "transaction": "Transacción",
-        "when": "Cuándo",
         "streamed": "Span enviado por separado",
         "statement": "Consulta",
-        "operation": "Operación",
         "slowestStatement": "La llamada más lenta, tal como se ejecutó",
         "noCalls": "Sin llamadas en este periodo",
         "noCallsDescription": "Esta consulta no se ejecutó en el periodo. Elige uno más largo."

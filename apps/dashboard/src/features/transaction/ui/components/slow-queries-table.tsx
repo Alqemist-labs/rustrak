@@ -49,7 +49,7 @@ export function SlowQueriesTable({
   /** The window, beside the query bar. */
   period: ReactNode;
 }) {
-  const t = useTranslations('performance.queries');
+  const t = useTranslations('performance');
   const format = useStableFormatter();
 
   const columns = useMemo(() => {
@@ -60,12 +60,12 @@ export function SlowQueriesTable({
     );
     const figure = { align: 'end' as const };
     // The server ranks from the most down; both directions read the same.
-    const desc = { asc: t('most'), desc: t('most') };
+    const desc = { asc: t('table.most'), desc: t('table.most') };
 
     return column.columns([
       column.accessor('query', {
         id: 'query',
-        header: t('columns.query'),
+        header: t('queries.columns.query'),
         enableHiding: false,
         enableSorting: false,
         cell: ({ getValue }) => (
@@ -76,14 +76,18 @@ export function SlowQueriesTable({
             {getValue()}
           </span>
         ),
-        meta: { label: t('columns.query') },
+        meta: { label: t('queries.columns.query') },
       }),
       column.accessor('impact', {
         id: 'impact',
-        header: t('columns.impact'),
+        header: t('queries.columns.impact'),
         sortDescFirst: true,
         cell: ({ getValue }) => <ShareBar share={getValue()} />,
-        meta: { label: t('columns.impact'), width: 168, sortLabels: desc },
+        meta: {
+          label: t('queries.columns.impact'),
+          width: 168,
+          sortLabels: desc,
+        },
       }),
       column.accessor('calls', {
         id: 'throughput',
@@ -92,7 +96,7 @@ export function SlowQueriesTable({
         cell: ({ row }) => (
           <span
             className="text-fg-secondary tabular-nums"
-            title={t('perMinute', {
+            title={t('detail.perMinute', {
               rate: format.number(row.original.per_minute, {
                 maximumFractionDigits: 2,
               }),
@@ -111,11 +115,11 @@ export function SlowQueriesTable({
       }),
       column.accessor('mean_ms', {
         id: 'mean',
-        header: t('columns.mean'),
+        header: t('queries.columns.mean'),
         sortDescFirst: true,
         cell: ({ getValue }) => duration(getValue()),
         meta: {
-          label: t('columns.mean'),
+          label: t('queries.columns.mean'),
           width: 92,
           mobile: true,
           sortLabels: desc,
@@ -124,11 +128,11 @@ export function SlowQueriesTable({
       }),
       column.accessor('max_ms', {
         id: 'max',
-        header: t('columns.max'),
+        header: t('queries.columns.max'),
         sortDescFirst: true,
         cell: ({ getValue }) => duration(getValue()),
         meta: {
-          label: t('columns.max'),
+          label: t('queries.columns.max'),
           width: 92,
           sortLabels: desc,
           ...figure,
@@ -169,7 +173,7 @@ export function SlowQueriesTable({
           fields={fields}
           filters={query.filters}
           search={query.search}
-          placeholder={t('search')}
+          placeholder={t('queries.search')}
           onChange={(next) =>
             onQueryChange((previous) => ({
               ...previous,
@@ -188,7 +192,7 @@ export function SlowQueriesTable({
         loading={!page || loading}
         className="min-h-0 flex-1"
         onRowClick={(row) => onOpen(row.original)}
-        empty={{ title: t('empty') }}
+        empty={{ title: t('queries.empty') }}
       />
     </div>
   );

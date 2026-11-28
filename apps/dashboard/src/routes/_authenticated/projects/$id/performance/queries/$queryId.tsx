@@ -68,6 +68,7 @@ export const Route = createFileRoute(
 
 function QueryPage() {
   const t = useTranslations('performance.queries.detail');
+  const tDetail = useTranslations('performance.detail');
   const tPages = useTranslations('projectPages');
   const { id: projectId, queryId } = Route.useParams();
   const search = Route.useSearch();
@@ -112,24 +113,24 @@ function QueryPage() {
             <QueryState
               query={detail}
               placeholder={<PanelPlaceholder height={104} />}
-              title={t('figures')}
+              title={tDetail('figures')}
             >
               {(data) => data && <QueryFigures detail={data} />}
             </QueryState>
-            <Panel title={t('duration')} hint={t('durationHint')}>
+            <Panel title={tDetail('duration')} hint={t('durationHint')}>
               <QueryState
                 query={detail}
                 placeholder={<PanelPlaceholder height={220} />}
-                title={t('duration')}
+                title={tDetail('duration')}
               >
                 {(data) => data && <QueryDurationChart points={data.points} />}
               </QueryState>
             </Panel>
-            <Panel title={t('throughput')} hint={t('throughputHint')}>
+            <Panel title={tDetail('calls')} hint={t('throughputHint')}>
               <QueryState
                 query={detail}
                 placeholder={<PanelPlaceholder height={220} />}
-                title={t('throughput')}
+                title={tDetail('calls')}
               >
                 {(data) => data && <QueryCallsChart points={data.points} />}
               </QueryState>
@@ -154,7 +155,7 @@ function QueryPage() {
                 }
               </QueryState>
             </Panel>
-            <Panel flush title={t('slowest')} hint={t('slowestHint')}>
+            <Panel flush title={t('slowest')} hint={tDetail('slowestHint')}>
               <QueryState
                 query={detail}
                 placeholder={<PanelPlaceholder height={240} />}

@@ -188,7 +188,7 @@ export function OverviewTab({
             <PanelPlaceholder height={220} />
           )}
         </Panel>
-        <Panel title={t('throughputChart')} hint={tDetail('callsHint')}>
+        <Panel title={t('throughput')} hint={tDetail('callsHint')}>
           {overview ? (
             <CallsChart points={overview.points} />
           ) : (

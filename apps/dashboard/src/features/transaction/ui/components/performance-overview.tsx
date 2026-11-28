@@ -189,6 +189,7 @@ export function TopEndpoints({
   empty: string;
 }) {
   const t = useTranslations('performance.overview');
+  const tColumns = useTranslations('performance.columns');
   const format = useFormatter();
   if (rows.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{empty}</p>;
@@ -199,9 +200,11 @@ export function TopEndpoints({
         <tr className="text-left text-column text-fg-meta">
           <th className="px-5 pb-2 font-normal">{t('endpoint')}</th>
           <th className="w-36 pb-2 font-normal max-sm:hidden">
-            {t('timeShare')}
+            {tColumns('timeSpent')}
           </th>
-          <th className="w-20 pb-2 text-right font-normal">{t('calls')}</th>
+          <th className="w-20 pb-2 text-right font-normal">
+            {tColumns('calls')}
+          </th>
           <th className="w-24 px-5 pb-2 text-right font-normal">p95</th>
         </tr>
       </thead>
@@ -254,6 +257,7 @@ export function TopQueries({
   scope: OverviewScope;
 }) {
   const t = useTranslations('performance.overview');
+  const tColumns = useTranslations('performance.columns');
   const format = useFormatter();
   if (rows.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{t('noQueries')}</p>;
@@ -264,7 +268,9 @@ export function TopQueries({
         <tr className="text-left text-column text-fg-meta">
           <th className="px-5 pb-2 font-normal">{t('query')}</th>
           <th className="w-36 pb-2 font-normal max-sm:hidden">{t('impact')}</th>
-          <th className="w-20 pb-2 text-right font-normal">{t('calls')}</th>
+          <th className="w-20 pb-2 text-right font-normal">
+            {tColumns('calls')}
+          </th>
           <th className="w-24 px-5 pb-2 text-right font-normal">{t('mean')}</th>
         </tr>
       </thead>
