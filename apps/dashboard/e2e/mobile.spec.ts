@@ -58,8 +58,10 @@ test('on a phone, a scope filter shows its whole name', async ({
   const name = page
     .getByRole('button', { name: 'Environment' })
     .getByText('Environment');
-  await expect(name).toBeVisible();
-  expect(
-    await name.evaluate((n) => n.scrollWidth <= n.clientWidth),
-  ).toBeTruthy();
+  // Polled: right after it shows, the name can still measure 0 wide.
+  await expect
+    .poll(() =>
+      name.evaluate((n) => n.clientWidth > 0 && n.scrollWidth <= n.clientWidth),
+    )
+    .toBe(true);
 });
