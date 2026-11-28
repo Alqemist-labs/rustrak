@@ -2,6 +2,7 @@ import { NavigationIcon, SegmentedControl, SegmentedItem } from '@rustrak/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'use-intl';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { DEFAULT_PERIOD, PERFORMANCE_PERIODS } from '@/shared/lib/period';
 import { scopeActions } from '@/shared/lib/scope-actions';
 import {
@@ -69,6 +70,9 @@ export function WebVitalsFilters({
       enabled: !held,
       subscribed: !held,
     }).data ?? [];
+  const latest = useLatestRelease(projectId, scope.environment, {
+    enabled: !held,
+  });
 
   return (
     <ScopeBar>
@@ -92,6 +96,7 @@ export function WebVitalsFilters({
       <PeriodSegment
         choices={PERFORMANCE_PERIODS}
         period={scope.period ?? DEFAULT_PERIOD}
+        release={latest}
         onChange={(value) => onChange({ period: value })}
       />
     </ScopeBar>

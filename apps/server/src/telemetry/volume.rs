@@ -95,7 +95,7 @@ fn last_day(table: &str, column: &str) -> String {
 
 /// In the last 24 hours, as SQL.
 fn since_last_day(column: &str) -> String {
-    crate::db::dialect::since(column, Some(24))
+    crate::db::dialect::since(column, crate::db::dialect::hours_ago(Some(24)))
 }
 
 /// The kinds of alert channel switched on, sorted and deduplicated.

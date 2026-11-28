@@ -1980,6 +1980,12 @@
         "14d": "Last 14 days",
         "30d": "Last 30 days",
         "90d": "Last 90 days",
+        "release": "Since the latest release",
+        "releaseOf": "Since {version}",
+        "releaseNone": "No release yet",
+        "releaseTooOld": "The latest release is over 90 days old",
+        "releaseFallback": "90d, no release",
+        "releaseDeployed": "Deployed {day} at {time}",
         "all": "All time",
         "allShort": "All"
       },
@@ -2871,11 +2877,6 @@
     "pageOf": "Page {page} of {total}",
     "newer": "Newer check-ins",
     "older": "Older check-ins",
-    "periods": {
-      "24h": "Last 24 hours",
-      "7d": "Last 7 days",
-      "30d": "Last 30 days"
-    },
     "legend": {
       "timeout": "Timed out (over {count, plural, one {# min} other {# min}})",
       "missed": "Missed (no check-in within {count, plural, one {# min} other {# min}})"
@@ -3018,6 +3019,7 @@
       "throughput": "Throughput",
       "perMinute": "{rate}/min",
       "previous": "Before: {value}",
+      "previousRelease": "Before this deploy: {value}",
       "failureRate": "Failure rate",
       "responseTime": "Response time",
       "throughputChart": "Throughput",

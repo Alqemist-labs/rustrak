@@ -3,6 +3,7 @@ import { projectQueries } from '@/features/project/api/queries';
 import { releaseQueries } from '@/features/release/api/queries';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
+  isReleasePeriod,
   type OverviewPeriod,
   overviewInterval,
   periodHours,
@@ -38,7 +39,7 @@ export function overviewReads(filters: OverviewFilters, compare: boolean) {
     // never changes it; the window before comes from twice the window.
     events: projectQueries.eventTimeseries(projectId, { ...scope, interval }),
     previousEvents:
-      compare && period
+      compare && period && !isReleasePeriod(period)
         ? projectQueries.eventTimeseries(projectId, {
             ...scope,
             period: `${periodHours(period) * 2}h`,

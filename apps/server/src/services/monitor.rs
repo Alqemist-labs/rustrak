@@ -293,12 +293,12 @@ impl MonitorService {
     }
 
     /// Every environment of the project's monitors (or of `slug` alone) over
-    /// the last `period_hours`, in [`STATS_BUCKETS`] buckets on one axis.
+    /// the window, in [`STATS_BUCKETS`] buckets on one axis.
     pub async fn stats(
         pool: &DbPool,
         project_id: i32,
         slug: Option<&str>,
-        period_hours: i64,
+        window: crate::routes::period::Window,
     ) -> AppResult<Vec<MonitorEnvironmentStats>> {
         let envs: Vec<(Uuid, String, String)> = sqlx::query_as(
             r#"
@@ -314,9 +314,8 @@ impl MonitorService {
         .fetch_all(pool)
         .await?;
 
-        let interval = (period_hours * 3600 / STATS_BUCKETS).max(60);
-        let now = Utc::now().timestamp();
-        let start = now - period_hours * 3600;
+        let interval = (window.seconds() / STATS_BUCKETS).max(60);
+        let start = window.start.timestamp();
         // The first whole bucket after the window starts, so the last one
         // reaches now; the part of the window before it counts in the first.
         let first = start.div_euclid(interval) * interval + interval;

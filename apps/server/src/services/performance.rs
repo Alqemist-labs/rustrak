@@ -33,8 +33,8 @@ use crate::models::performance::{
     SlowQueryPoint, SlowQuerySample, TimeBreakdown, TimeBreakdownPoint, TimeByCategory,
 };
 use crate::models::TransactionTimeseriesPoint;
-use crate::routes::period::MAX_WINDOW_HOURS;
-use crate::services::scope::bucket_hours;
+use crate::routes::period::{Window, MAX_WINDOW_HOURS};
+use crate::services::scope::bucket_secs;
 use crate::services::sql_fingerprint::fingerprint;
 #[cfg(not(feature = "postgres"))]
 use crate::services::transaction::is_failure;
@@ -61,13 +61,12 @@ const SLOWEST: usize = 10;
 const DATABASE_OPS: &str = "(op = 'db' OR op LIKE 'db.%')";
 
 /// What narrows a read of the overview.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PerformanceFilter {
     pub environment: Option<String>,
     /// Only web requests or only background jobs.
     pub kind: Option<TransactionKind>,
-    /// The window, in hours.
-    pub period_hours: i64,
+    pub window: Window,
 }
 
 impl PerformanceFilter {
@@ -89,7 +88,7 @@ impl PerformanceFilter {
     /// streamed on its own carries one.
     fn push_spans(&self, qb: &mut QueryBuilder<Db>, project_id: i32) {
         qb.push(" AND ")
-            .push(since_utc("start_timestamp", Some(self.period_hours)))
+            .push(since_utc("start_timestamp", Some(self.window.start)))
             .push(" AND ")
             .push(DATABASE_OPS)
             .push(" AND duration_ms IS NOT NULL");
@@ -104,7 +103,7 @@ impl PerformanceFilter {
                 .push(" AND environment = ")
                 .push_bind(environment.clone())
                 .push(" AND ")
-                .push(since_utc("timestamp", Some(self.period_hours)))
+                .push(since_utc("timestamp", Some(self.window.start)))
                 .push(")))");
         }
         // A span is of its transaction's kind; one streamed on its own has
@@ -115,7 +114,7 @@ impl PerformanceFilter {
                 .push(" AND ")
                 .push(kind.condition())
                 .push(" AND ")
-                .push(since_utc("timestamp", Some(self.period_hours)))
+                .push(since_utc("timestamp", Some(self.window.start)))
                 .push(")");
         }
     }
@@ -158,15 +157,13 @@ impl PerformanceService {
         project_id: i32,
         filter: &PerformanceFilter,
     ) -> AppResult<PerformanceOverview> {
-        let now = Utc::now();
-        let hours = filter.period_hours;
-        let with_previous = 2 * hours <= MAX_WINDOW_HOURS;
-        let start = now - Duration::hours(hours);
-        let from = if with_previous {
-            now - Duration::hours(2 * hours)
-        } else {
-            start
-        };
+        let window = filter.window;
+        let now = window.end;
+        let start = window.start;
+        let previous = window.previous();
+        // The window before it, when it stays within the 90 days kept.
+        let with_previous = previous.start >= now - Duration::hours(MAX_WINDOW_HOURS);
+        let from = if with_previous { previous.start } else { start };
 
         #[cfg(not(feature = "postgres"))]
         {
@@ -187,7 +184,7 @@ impl PerformanceService {
                     failed: is_failure(status.as_deref()),
                 })
                 .collect();
-            Ok(overview_of(&samples, now, hours, with_previous))
+            Ok(overview_of(&samples, &window, with_previous))
         }
 
         #[cfg(feature = "postgres")]
@@ -195,7 +192,7 @@ impl PerformanceService {
             // One pass for both windows and the buckets: the windows'
             // figures grouped by `cur`, the buckets by `b`, which the
             // previous window's rows have none of.
-            let interval = bucket_hours(hours) * 3600;
+            let interval = bucket_secs(window.seconds());
             let mut qb = QueryBuilder::new(format!(
                 "SELECT GROUPING(b) AS by_window, cur, b, COUNT(*) AS cnt, {FAILS} AS fails, \
                         SUM(duration_ms) AS total, \
@@ -218,7 +215,7 @@ impl PerformanceService {
             let rows = qb.build().fetch_all(pool).await?;
 
             let mut current = PerformanceFigures::default();
-            let mut previous = PerformanceFigures::default();
+            let mut previous_figures = PerformanceFigures::default();
             let mut by_bucket: HashMap<i64, TransactionTimeseriesPoint> = HashMap::new();
             for row in &rows {
                 let count: i64 = row.get("cnt");
@@ -227,10 +224,12 @@ impl PerformanceService {
                 let p50: f64 = row.get::<Option<f64>, _>("p50").unwrap_or(0.0);
                 let p95: f64 = row.get::<Option<f64>, _>("p95").unwrap_or(0.0);
                 if row.get::<i32, _>("by_window") == 1 {
-                    let figures = figures(count, failures, total, p50, p95, hours);
                     match row.get::<Option<bool>, _>("cur") {
-                        Some(true) => current = figures,
-                        Some(false) => previous = figures,
+                        Some(true) => current = figures(count, failures, total, p50, p95, &window),
+                        Some(false) => {
+                            previous_figures =
+                                figures(count, failures, total, p50, p95, &window.previous())
+                        }
                         None => {}
                     }
                 } else if let Some(b) = row.get::<Option<i64>, _>("b") {
@@ -246,7 +245,7 @@ impl PerformanceService {
                     );
                 }
             }
-            let points = bucket_starts(now, hours, interval)
+            let points = bucket_starts(&window, interval)
                 .into_iter()
                 .map(|at| {
                     by_bucket
@@ -262,7 +261,7 @@ impl PerformanceService {
                 .collect();
             Ok(PerformanceOverview {
                 current,
-                previous: with_previous.then_some(previous),
+                previous: with_previous.then_some(previous_figures),
                 points,
             })
         }
@@ -279,10 +278,9 @@ impl PerformanceService {
         project_id: i32,
         filter: &PerformanceFilter,
     ) -> AppResult<TimeBreakdown> {
-        let now = Utc::now();
-        let hours = filter.period_hours;
-        let interval = bucket_hours(hours) * 3600;
-        let starts = bucket_starts(now, hours, interval);
+        let window = filter.window;
+        let interval = bucket_secs(window.seconds());
+        let starts = bucket_starts(&window, interval);
         let per_bucket = (SAMPLED / starts.len().max(1) as i64).max(SAMPLED_PER_BUCKET);
 
         let b = bucket("timestamp", interval);
@@ -297,7 +295,7 @@ impl PerformanceService {
         qb.push_bind(project_id);
         filter.push_transactions(&mut qb);
         qb.push(" AND ");
-        push_compare_utc(&mut qb, "timestamp", ">=", now - Duration::hours(hours));
+        push_compare_utc(&mut qb, "timestamp", ">=", window.start);
         qb.push(") s WHERE rn <= ").push_bind(per_bucket);
         let rows = qb.build().fetch_all(pool).await?;
 
@@ -408,7 +406,7 @@ impl PerformanceService {
         per_page: i64,
     ) -> AppResult<(Vec<SlowQuery>, i64)> {
         let shapes = Self::shapes(pool, project_id, filter).await?;
-        let mut all = shapes.ranked(sort, window_minutes(filter.period_hours));
+        let mut all = shapes.ranked(sort, filter.window.minutes());
         if let Some(search) = search.map(str::trim).filter(|s| !s.is_empty()) {
             let search = search.to_lowercase();
             all.retain(|q| q.query.to_lowercase().contains(&search));
@@ -481,9 +479,8 @@ impl PerformanceService {
         id: &str,
         filter: &PerformanceFilter,
     ) -> AppResult<Option<SlowQueryDetail>> {
-        let now = Utc::now();
-        let hours = filter.period_hours;
-        let interval = bucket_hours(hours) * 3600;
+        let window = filter.window;
+        let interval = bucket_secs(window.seconds());
 
         // Which stored descriptions are of this shape: at most
         // `MAX_PER_PROJECT` of them.
@@ -579,9 +576,7 @@ impl PerformanceService {
             (None, None) => String::new(),
         };
 
-        Ok(Some(
-            calls.detail(shape, sample, &names, now, hours, interval),
-        ))
+        Ok(Some(calls.detail(shape, sample, &names, &window, interval)))
     }
 }
 
@@ -931,16 +926,16 @@ impl QueryCalls {
         shape: String,
         sample: String,
         names: &HashMap<Uuid, (String, Option<String>)>,
-        now: DateTime<Utc>,
-        hours: i64,
+        window: &Window,
         interval: i64,
     ) -> SlowQueryDetail {
+        let now = window.end;
         let calls = self.durations.len() as i64;
         let total_ms = sum(&self.durations);
         let mut sorted = self.durations.clone();
         sorted.sort_by(f64::total_cmp);
 
-        let starts = bucket_starts(now, hours, interval);
+        let starts = bucket_starts(window, interval);
         for (at, duration) in self.starts.iter().zip(&self.durations) {
             let at = (*at).min(now.timestamp()).div_euclid(interval) * interval;
             self.by_bucket.entry(at).or_default().push(*duration);
@@ -1006,7 +1001,7 @@ impl QueryCalls {
                 query: shape,
                 op: most_frequent(&self.ops),
                 calls,
-                per_minute: calls as f64 / window_minutes(hours),
+                per_minute: calls as f64 / window.minutes(),
                 total_ms,
                 mean_ms: total_ms / calls.max(1) as f64,
                 max_ms: sorted.last().copied().unwrap_or(0.0),
@@ -1030,18 +1025,17 @@ pub struct TransactionSample {
     pub failed: bool,
 }
 
-/// The overview of `samples`: those from the last `hours` before `now` are
-/// the window, and with `with_previous` the ones of the `hours` before it
-/// are the previous window.
+/// The overview of `samples`: those from the window's start on are the
+/// window, and with `with_previous` the ones before it are the previous
+/// window, of the same length.
 pub fn overview_of(
     samples: &[TransactionSample],
-    now: DateTime<Utc>,
-    hours: i64,
+    window: &Window,
     with_previous: bool,
 ) -> PerformanceOverview {
-    let start = now - Duration::hours(hours);
-    let interval = bucket_hours(hours) * 3600;
-    let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = bucket_starts(now, hours, interval)
+    let (start, now) = (window.start, window.end);
+    let interval = bucket_secs(window.seconds());
+    let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = bucket_starts(window, interval)
         .into_iter()
         .map(|at| (at, (Vec::new(), 0)))
         .collect();
@@ -1064,7 +1058,7 @@ pub fn overview_of(
             previous_failed += i64::from(sample.failed);
         }
     }
-    let of = |mut durations: Vec<f64>, failures: i64| {
+    let of = |mut durations: Vec<f64>, failures: i64, window: &Window| {
         durations.sort_by(f64::total_cmp);
         let total = sum(&durations);
         figures(
@@ -1073,12 +1067,12 @@ pub fn overview_of(
             total,
             percentile_cont(&durations, 0.50),
             percentile_cont(&durations, 0.95),
-            hours,
+            window,
         )
     };
     PerformanceOverview {
-        current: of(current, current_failed),
-        previous: with_previous.then(|| of(previous, previous_failed)),
+        current: of(current, current_failed, window),
+        previous: with_previous.then(|| of(previous, previous_failed, &window.previous())),
         points: buckets
             .into_iter()
             .map(|(at, (mut durations, failures))| {
@@ -1101,12 +1095,12 @@ fn figures(
     total_ms: f64,
     p50_ms: f64,
     p95_ms: f64,
-    hours: i64,
+    window: &Window,
 ) -> PerformanceFigures {
     PerformanceFigures {
         count,
         failures,
-        per_minute: count as f64 / window_minutes(hours),
+        per_minute: count as f64 / window.minutes(),
         p50_ms,
         p95_ms,
         avg_ms: total_ms / count.max(1) as f64,
@@ -1114,12 +1108,12 @@ fn figures(
     }
 }
 
-/// Where each bucket of a window of `hours` before `now` starts, oldest
-/// first, as epoch seconds aligned to `interval` (as `group_timeseries`).
-fn bucket_starts(now: DateTime<Utc>, hours: i64, interval: i64) -> Vec<i64> {
+/// Where each bucket of `window` starts, oldest first, as epoch seconds
+/// aligned to `interval` (as `group_timeseries`).
+fn bucket_starts(window: &Window, interval: i64) -> Vec<i64> {
     let align = |ts: i64| ts.div_euclid(interval) * interval;
-    let now = now.timestamp();
-    let mut at = align(now - hours * 3600);
+    let now = window.end.timestamp();
+    let mut at = align(window.start.timestamp());
     let mut out = Vec::new();
     while at <= align(now) {
         out.push(at);
@@ -1131,10 +1125,6 @@ fn bucket_starts(now: DateTime<Utc>, hours: i64, interval: i64) -> Vec<i64> {
 /// Added up from `0.0`: an empty `Iterator::sum` of floats is `-0.0`.
 fn sum(values: &[f64]) -> f64 {
     values.iter().fold(0.0, |total, value| total + value)
-}
-
-fn window_minutes(hours: i64) -> f64 {
-    (hours.max(1) * 60) as f64
 }
 
 fn duration_from_ms(ms: f64) -> Duration {

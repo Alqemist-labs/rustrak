@@ -1980,6 +1980,12 @@
         "14d": "Ultimele 14 zile",
         "30d": "Ultimele 30 de zile",
         "90d": "Ultimele 90 de zile",
+        "release": "De la ultima versiune",
+        "releaseOf": "De la {version}",
+        "releaseNone": "Încă nicio versiune",
+        "releaseTooOld": "Ultima versiune are peste 90 de zile",
+        "releaseFallback": "90 z, nicio versiune",
+        "releaseDeployed": "Lansată pe {day} la {time}",
         "all": "Tot istoricul",
         "allShort": "Tot"
       },
@@ -2871,11 +2877,6 @@
     "pageOf": "Pagina {page} din {total}",
     "newer": "Check-in-uri mai noi",
     "older": "Check-in-uri mai vechi",
-    "periods": {
-      "24h": "Ultimele 24 de ore",
-      "7d": "Ultimele 7 zile",
-      "30d": "Ultimele 30 de zile"
-    },
     "legend": {
       "timeout": "Expirat (peste {count} min)",
       "missed": "Ratat (niciun check-in în {count} min)"
@@ -3018,6 +3019,7 @@
       "throughput": "Debit",
       "perMinute": "{rate}/min",
       "previous": "Înainte: {value}",
+      "previousRelease": "Înainte de această lansare: {value}",
       "failureRate": "Rata de eșec",
       "responseTime": "Timp de răspuns",
       "throughputChart": "Debit",

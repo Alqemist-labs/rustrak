@@ -138,10 +138,15 @@ async fn timeseries_on_empty_project_is_all_zeros() {
     let db = TestDb::new().await;
     let project_id = create_test_project(&db.pool, "Stats Empty").await.id;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     // Zero-filled, not empty: a quiet day is 25 bars of height zero.
     assert_eq!(points.len(), 25);
@@ -159,10 +164,15 @@ async fn timeseries_splits_volume_by_severity() {
     seed_event(&db.pool, project_id, None, "warning", "error", 2).await;
     seed_event(&db.pool, project_id, None, "info", "error", 2).await;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(points.iter().map(|p| p.fatal).sum::<i64>(), 1);
     assert_eq!(points.iter().map(|p| p.error).sum::<i64>(), 2);
@@ -184,10 +194,15 @@ async fn timeseries_segments_always_sum_to_total() {
     seed_event(&db.pool, project_id, None, "wat", "error", 1).await;
     seed_event(&db.pool, project_id, None, "", "error", 1).await;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     for p in &points {
         assert_eq!(p.total, p.fatal + p.error + p.warning + p.info);
@@ -204,10 +219,15 @@ async fn timeseries_excludes_transactions() {
     seed_event(&db.pool, project_id, None, "info", "transaction", 1).await;
     seed_event(&db.pool, project_id, None, "info", "transaction", 1).await;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 1);
 }
@@ -220,10 +240,15 @@ async fn timeseries_respects_the_window() {
     seed_event(&db.pool, project_id, None, "error", "error", 1).await;
     seed_event(&db.pool, project_id, None, "error", "error", 100).await;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 1);
 }
@@ -238,9 +263,15 @@ async fn timeseries_is_scoped_to_one_project() {
     seed_event(&db.pool, theirs, None, "error", "error", 1).await;
     seed_event(&db.pool, theirs, None, "error", "error", 1).await;
 
-    let points = StatsService::event_timeseries(&db.pool, mine, Some(24), 1, Scope::default())
-        .await
-        .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        mine,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 1);
 }
@@ -252,10 +283,15 @@ async fn timeseries_honours_a_wider_interval() {
 
     seed_event(&db.pool, project_id, None, "error", "error", 1).await;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 6, Scope::default())
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        21600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     // 24h in 6h buckets, inclusive at both ends.
     assert_eq!(points.len(), 5);
@@ -270,9 +306,10 @@ async fn timeseries_all_time_fills_from_the_first_event_to_now() {
     seed_event(&db.pool, project_id, None, "error", "error", 1).await;
     seed_event(&db.pool, project_id, None, "error", "error", 100).await;
 
-    let points = StatsService::event_timeseries(&db.pool, project_id, None, 24, Scope::default())
-        .await
-        .expect("query failed");
+    let points =
+        StatsService::event_timeseries(&db.pool, project_id, None, 86400, Scope::default())
+            .await
+            .expect("query failed");
 
     // A daily bar for every day in between, so a quiet day reads as one.
     for pair in points.windows(2) {
@@ -289,9 +326,14 @@ async fn summary_on_empty_project_is_zeroed() {
     let db = TestDb::new().await;
     let project_id = create_test_project(&db.pool, "Summary Empty").await.id;
 
-    let summary = StatsService::project_summary(&db.pool, project_id, Some(24), Scope::default())
-        .await
-        .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(summary.period_hours, Some(24));
     assert_eq!(summary.events.current, 0);
@@ -313,9 +355,14 @@ async fn summary_splits_events_into_current_and_previous_windows() {
     // Older than both windows, so counted in neither.
     seed_event(&db.pool, project_id, None, "error", "error", 100).await;
 
-    let summary = StatsService::project_summary(&db.pool, project_id, Some(24), Scope::default())
-        .await
-        .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(summary.events.current, 2);
     assert_eq!(summary.events.previous, Some(1));
@@ -330,9 +377,14 @@ async fn summary_counts_new_issues_by_first_seen() {
     seed_issue(&db.pool, project_id, 2, 5).await;
     seed_issue(&db.pool, project_id, 3, 30).await;
 
-    let summary = StatsService::project_summary(&db.pool, project_id, Some(24), Scope::default())
-        .await
-        .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(summary.new_issues.current, 2);
     assert_eq!(summary.new_issues.previous, Some(1));
@@ -347,9 +399,14 @@ async fn summary_open_issues_ignores_the_window() {
     seed_issue(&db.pool, project_id, 1, 500).await;
     seed_issue(&db.pool, project_id, 2, 500).await;
 
-    let summary = StatsService::project_summary(&db.pool, project_id, Some(24), Scope::default())
-        .await
-        .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(summary.new_issues.current, 0);
     assert_eq!(summary.open_issues, 2);
@@ -387,9 +444,14 @@ async fn summary_is_scoped_to_one_project() {
     seed_issue(&db.pool, mine, 1, 1).await;
     seed_issue(&db.pool, theirs, 1, 1).await;
 
-    let summary = StatsService::project_summary(&db.pool, mine, Some(24), Scope::default())
-        .await
-        .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        mine,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(summary.events.current, 1);
     assert_eq!(summary.new_issues.current, 1);
@@ -405,10 +467,14 @@ async fn summary_accepts_the_maximum_clamped_window() {
 
     seed_event(&db.pool, project_id, None, "error", "error", 1).await;
 
-    let summary =
-        StatsService::project_summary(&db.pool, project_id, Some(90 * 24), Scope::default())
-            .await
-            .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(90 * 24),
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
 
     assert_eq!(summary.events.current, 1);
 }
@@ -836,17 +902,23 @@ async fn timeseries_counts_only_the_asked_environment() {
     let points = StatsService::event_timeseries(
         &db.pool,
         project_id,
-        Some(24),
-        1,
+        crate::common::last_hours(24),
+        3600,
         Scope::environment(Some("production")),
     )
     .await
     .expect("query failed");
     assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 2);
 
-    let all = StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
-        .await
-        .expect("query failed");
+    let all = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        Scope::default(),
+    )
+    .await
+    .expect("query failed");
     assert_eq!(all.iter().map(|p| p.total).sum::<i64>(), 3);
 }
 
@@ -866,7 +938,7 @@ async fn summary_counts_only_the_asked_environment() {
     let summary = StatsService::project_summary(
         &db.pool,
         project_id,
-        Some(24),
+        crate::common::last_hours(24),
         Scope::environment(Some("staging")),
     )
     .await
@@ -919,16 +991,25 @@ async fn timeseries_and_summary_count_only_the_asked_release() {
     place_in_release(&db.pool, old, "1.0.0").await;
     place_in_release(&db.pool, new, "2.0.0").await;
 
-    let points =
-        StatsService::event_timeseries(&db.pool, project_id, Some(24), 1, in_release("2.0.0"))
-            .await
-            .expect("query failed");
+    let points = StatsService::event_timeseries(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        3600,
+        in_release("2.0.0"),
+    )
+    .await
+    .expect("query failed");
     assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 2);
 
-    let summary =
-        StatsService::project_summary(&db.pool, project_id, Some(24), in_release("1.0.0"))
-            .await
-            .expect("query failed");
+    let summary = StatsService::project_summary(
+        &db.pool,
+        project_id,
+        crate::common::last_hours(24),
+        in_release("1.0.0"),
+    )
+    .await
+    .expect("query failed");
     assert_eq!(summary.events.current, 1);
     assert_eq!(summary.new_issues.current, 1);
     assert_eq!(summary.open_issues, 1);

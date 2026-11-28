@@ -32,7 +32,8 @@ pub struct ListCheckInsQuery {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct MonitorStatsQuery {
-    /// The window (`24h`, `7d`, `30d`...); the last day if absent.
+    /// The window (`24h`, `7d`, `30d`..., or `release` for since the latest
+    /// release went out); the last day if absent.
     pub period: Option<String>,
     /// Only this monitor.
     pub slug: Option<String>,
@@ -99,13 +100,14 @@ pub async fn get_monitor_stats(
 ) -> AppResult<HttpResponse> {
     let project_id = path.into_inner();
     require(&pool, &actor, project_id, Resource::Monitors, Action::Read).await?;
-    let period_hours =
-        crate::routes::period::parse_period_hours(query.period.as_deref()).unwrap_or(24);
+    let window = crate::routes::period::resolve(&pool, project_id, None, query.period.as_deref())
+        .await?
+        .unwrap_or_else(|| crate::routes::period::Window::last_hours(24));
     let stats = MonitorService::stats(
         &pool,
         project_id,
         query.slug.as_deref().filter(|s| !s.is_empty()),
-        period_hours,
+        window,
     )
     .await?;
     Ok(HttpResponse::Ok().json(stats))

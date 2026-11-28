@@ -455,10 +455,14 @@ async fn performance_issues_have_their_own_list_and_stay_out_of_error_counts() {
     assert_eq!(total, 1);
     assert_eq!(performance[0].issue_category, "performance");
 
-    let summary =
-        StatsService::project_summary(&s.db.pool, s.project.id, Some(24), Scope::default())
-            .await
-            .unwrap();
+    let summary = StatsService::project_summary(
+        &s.db.pool,
+        s.project.id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(summary.open_issues, 0);
     assert_eq!(summary.events.current, 0);
 }

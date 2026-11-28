@@ -2,6 +2,7 @@ import { EmptyState, Panel, PanelPlaceholder, RailBlock } from '@rustrak/ui';
 import { noop, useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useTranslations } from 'use-intl';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
   QueryCallsChart,
@@ -75,6 +76,7 @@ function QueryPage() {
   const period = search.period ?? DEFAULT_PERIOD;
   const detail = useQuery(queryRead(projectId, queryId, search));
   const shape = detail.data?.summary.query;
+  const latest = useLatestRelease(projectId, search.environment);
   usePageTrail([{ label: t('crumb') }]);
 
   return (
@@ -92,6 +94,7 @@ function QueryPage() {
         <PeriodFilter
           choices={PERFORMANCE_PERIODS}
           period={period}
+          release={latest}
           onChange={(next) =>
             navigate({
               search: (prev) => ({ ...prev, period: periodParam(next) }),

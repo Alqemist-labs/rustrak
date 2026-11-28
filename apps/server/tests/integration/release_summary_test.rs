@@ -197,7 +197,7 @@ async fn the_window_counts_only_recent_activity() {
     let p = seed(&db.pool).await;
 
     let filter = SummaryFilter {
-        period_hours: Some(24),
+        window: crate::common::last_hours(24),
         ..Default::default()
     };
     let rows = ReleaseService::summaries(&db.pool, p, &filter)

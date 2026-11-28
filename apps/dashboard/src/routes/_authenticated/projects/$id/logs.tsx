@@ -27,6 +27,7 @@ import {
 } from '@/features/log/ui/components/log-search';
 import { LogVolume } from '@/features/log/ui/components/log-volume';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { savedViewQueries } from '@/features/saved-view/api/queries';
 import { SavedViews } from '@/features/saved-view/ui/components/saved-views';
 import { useEntryView } from '@/features/saved-view/ui/hooks/use-entry-view';
@@ -369,6 +370,9 @@ function LogsFilters({
       enabled: !held,
       subscribed: !held,
     }).data ?? [];
+  const latest = useLatestRelease(projectId, search.environment, {
+    enabled: !held,
+  });
 
   return (
     // Narrow, the bar takes a row and the scopes the next.
@@ -385,6 +389,7 @@ function LogsFilters({
         />
         <PeriodSegment
           period={search.period ?? DEFAULT_PERIOD}
+          release={latest}
           onChange={(next) => narrow({ period: periodParam(next) })}
         />
       </ScopeBar>
