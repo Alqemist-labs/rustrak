@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::auth::ApiActor;
 use crate::config::Config;
 use crate::db::DbPool;
+use crate::digest::performance;
 use crate::error::{AppError, AppResult};
 use crate::models::rbac::{Action, ProjectScope, Resource};
 use crate::models::{Event, Issue, Project, UpdateIssueState};
@@ -293,9 +294,7 @@ impl SentryIssue {
             metadata,
             // Sentry's slug, longer than the column holds.
             issue_type: match issue.issue_type.as_str() {
-                crate::digest::performance::ISSUE_TYPE => {
-                    crate::digest::performance::SENTRY_ISSUE_TYPE.to_string()
-                }
+                performance::ISSUE_TYPE => performance::SENTRY_ISSUE_TYPE.to_string(),
                 other => other.to_string(),
             },
             issue_category: issue.issue_category.clone(),
