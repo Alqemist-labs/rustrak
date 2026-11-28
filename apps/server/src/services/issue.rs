@@ -542,6 +542,9 @@ impl IssueService {
     /// Creates an issue for its first event on the caller's connection, so
     /// the digest creates it in the transaction that groups the event. The
     /// caller serialises writers per project: `digest_order` is the next one.
+    /// The pair is the issue's `(issue_type, issue_category)`: `error` twice
+    /// for an error, `feedback` twice for a feedback, `n_plus_one_db` and
+    /// `performance` for an N+1.
     pub async fn create_in(
         conn: &mut <Db as sqlx::Database>::Connection,
         project_id: i32,
