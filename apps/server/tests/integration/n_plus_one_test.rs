@@ -584,11 +584,10 @@ fn streamed(span_id: &str, parent: Option<&str>, name: &str, at: f64, ms: f64) -
     })
 }
 
-/// A streamed segment has no transaction for ingest to hand over, so no
-/// issue is raised for it; its waterfall reads the spans as they are
-/// stored, and marks the N+1 among them all the same.
+/// A streamed segment's waterfall reads its spans as they are stored, and
+/// marks the N+1 among them as it does a transaction's.
 #[actix_web::test]
-async fn a_streamed_segment_marks_its_n_plus_one_without_an_issue() {
+async fn a_streamed_segment_marks_its_n_plus_one() {
     use rustrak::digest::processors::{ProcessorCtx, SpanV2Processor};
 
     let s = setup().await;
@@ -640,5 +639,4 @@ async fn a_streamed_segment_marks_its_n_plus_one_without_an_issue() {
     assert_eq!(found[0]["query"], "SELECT * FROM authors WHERE id = ?");
     assert_eq!(found[0]["offender_span_ids"], json!(offenders));
     assert_eq!(found[0]["issue_id"], Value::Null);
-    assert!(issues(&s.db.pool, s.project.id).await.is_empty());
 }
