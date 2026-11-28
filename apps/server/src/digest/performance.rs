@@ -251,7 +251,7 @@ pub fn grouping_key(transaction: &str, query: &str) -> String {
 
 /// The id of the occurrence of `key` in the transaction `event_id`: the same
 /// for a replay, so it is stored once.
-pub fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
+fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
     let digest = Sha256::new()
         .chain_update(event_id.as_bytes())
         .chain_update(key.as_bytes())
@@ -269,7 +269,7 @@ pub fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
 ///
 /// `message` is what a server without performance issues makes of it: an
 /// event readable as what it is.
-pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid) -> Value {
+fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid) -> Value {
     let mut evidence = json!(problem);
     evidence["transaction_id"] = json!(detection.transaction_id);
     evidence["transaction_event_id"] = json!(detection.event_id.simple().to_string());
@@ -309,7 +309,6 @@ pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid
 }
 
 /// What the digest reads of an occurrence event.
-#[derive(Debug, Clone, PartialEq)]
 pub struct Occurrence {
     pub grouping_key: String,
     pub query: String,
