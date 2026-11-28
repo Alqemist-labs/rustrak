@@ -8,6 +8,7 @@ import {
   RELEASE_PERIOD,
   releasePeriodBlocked,
 } from '@/shared/lib/period';
+import { splitVersion } from '@/shared/lib/release-version';
 import { scopeActions } from '@/shared/lib/scope-actions';
 import { ScopeBar, ScopeSegment } from '@/shared/ui/components/scope-bar';
 
@@ -58,22 +59,28 @@ export function PeriodSegment<P extends AnyPeriod = PeriodChoice>({
     ? t('periods.releaseOf', { version: release.version })
     : t('periods.release');
 
-  // The short form: the menu spells it out. Since a release with none to
-  // start from, the server reads the widest window, and the label says so.
+  // The short form: the menu spells it out. Since a release, the button
+  // names the version without its package (`web@2.14.0` reads `2.14.0`),
+  // the part that changes from one deploy to the next. With none to start
+  // from, the server reads the widest window, and the label says so.
   const label =
     period === 'all'
       ? t('periods.allShort')
       : period === RELEASE_PERIOD
         ? blocked === 'none'
           ? t('periods.releaseFallback')
-          : sinceRelease
+          : release
+            ? t('periods.releaseOf', {
+                version: splitVersion(release.version).version,
+              })
+            : sinceRelease
         : period;
 
   return (
     <ScopeSegment
       icon={TimeIcon}
-      // The version can be cut short in the button: the whole of it, and
-      // when it went out, on hover.
+      // A long version can still be cut short in the button: the whole
+      // name, and when it went out, on hover.
       label={
         <span title={deployed ? `${sinceRelease} · ${deployed}` : undefined}>
           {label}
