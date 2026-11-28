@@ -321,9 +321,11 @@ impl EventRow {
             sdk_version: field(sdk.and_then(|s| s.get("version")), 255),
             remote_addr: remote_addr.map(str::to_string),
             // A feedback is stored apart from errors so the event counts and
-            // charts, which read `event_type = 'error'`, leave it out.
+            // charts, which read `event_type = 'error'`, leave it out. So is
+            // an N+1 occurrence, a transaction's event as in Sentry.
             event_type: match event_data.get("type").and_then(|v| v.as_str()) {
                 Some("feedback") => "feedback",
+                Some("transaction") => "transaction",
                 _ => "error",
             },
             user_identity: event_data

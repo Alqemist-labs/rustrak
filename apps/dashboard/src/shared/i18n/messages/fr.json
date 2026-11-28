@@ -435,7 +435,12 @@
         "muted": "Archivés",
         "all": "Tous"
       },
-      "project": "Projet"
+      "project": "Projet",
+      "categories": {
+        "label": "Catégorie de problème",
+        "error": "Erreurs",
+        "performance": "Performance"
+      }
     },
     "detail": {
       "linkCopied": "Lien copié",
@@ -1983,7 +1988,8 @@
     },
     "issues": {
       "title": "Problèmes",
-      "subtitle": "Erreurs de {project}, regroupées par cause"
+      "subtitle": "Erreurs de {project}, regroupées par cause",
+      "subtitlePerformance": "Requêtes N+1 trouvées dans les transactions de {project}, regroupées par endpoint et par requête"
     },
     "logs": {
       "meta": {
@@ -2086,7 +2092,21 @@
       "sectionAttachments": "Pièces jointes",
       "attachmentDownload": "Télécharger",
       "attachmentsFailed": "Impossible de charger les pièces jointes",
-      "userFeedbackFailed": "Impossible de charger les retours des utilisateurs"
+      "userFeedbackFailed": "Impossible de charger les retours des utilisateurs",
+      "sectionNPlusOne": "Requête N+1",
+      "nPlusOne": {
+        "summary": "La même requête a tourné une fois par enregistrement, l’une après l’autre, là où une seule requête aurait pu tous les charger.",
+        "loopSummary": "Les mêmes requêtes ont tourné une fois par enregistrement, en boucle, là où une requête chacune aurait pu tous les charger.",
+        "runs": "Exécutions",
+        "loopRuns": "Tours de boucle",
+        "times": "{count, plural, one {# fois} other {# fois}}",
+        "time": "Temps",
+        "timeShare": "{duration}, {share} de la transaction",
+        "transaction": "Transaction",
+        "parent": "Sous",
+        "op": "Opération",
+        "viewTrace": "Voir la trace"
+      }
     },
     "feedback": {
       "title": "Retours utilisateurs",
@@ -2978,7 +2998,15 @@
       "start": "Début",
       "status": "Statut",
       "spanId": "Id du span",
-      "missingInstrumentation": "instrumentation manquante"
+      "missingInstrumentation": "instrumentation manquante",
+      "nPlusOne": {
+        "title": "{count, plural, one {Requête N+1} other {# requêtes N+1}}",
+        "hint": "Les spans répétés sont marqués dans la trace",
+        "mark": "N+1",
+        "repeats": "×{count}",
+        "under": "sous {parent}",
+        "openIssue": "Ouvrir le problème"
+      }
     },
     "tabs": {
       "overview": "Vue d'ensemble",

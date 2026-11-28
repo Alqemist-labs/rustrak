@@ -435,7 +435,12 @@
         "muted": "Arhivate",
         "all": "Toate"
       },
-      "project": "Proiect"
+      "project": "Proiect",
+      "categories": {
+        "label": "Categoria problemei",
+        "error": "Erori",
+        "performance": "Performanță"
+      }
     },
     "detail": {
       "linkCopied": "Link copiat",
@@ -1983,7 +1988,8 @@
     },
     "issues": {
       "title": "Probleme",
-      "subtitle": "Erorile din {project}, grupate după cauză"
+      "subtitle": "Erorile din {project}, grupate după cauză",
+      "subtitlePerformance": "Interogări N+1 găsite în tranzacțiile din {project}, grupate după endpoint și interogare"
     },
     "logs": {
       "meta": {
@@ -2086,7 +2092,21 @@
       "sectionAttachments": "Atașamente",
       "attachmentDownload": "Descarcă",
       "attachmentsFailed": "Nu s-au putut încărca atașamentele",
-      "userFeedbackFailed": "Nu s-a putut încărca feedbackul utilizatorilor"
+      "userFeedbackFailed": "Nu s-a putut încărca feedbackul utilizatorilor",
+      "sectionNPlusOne": "Interogare N+1",
+      "nPlusOne": {
+        "summary": "Aceeași interogare a rulat o dată pentru fiecare înregistrare, una după alta, deși o singură interogare le-ar fi putut încărca pe toate.",
+        "loopSummary": "Aceleași interogări au rulat o dată pentru fiecare înregistrare, într-o buclă, deși câte o interogare le-ar fi putut încărca pe toate.",
+        "runs": "Rulări",
+        "loopRuns": "Rulări ale buclei",
+        "times": "{count, plural, one {o dată} few {de # ori} other {de # ori}}",
+        "time": "Timp",
+        "timeShare": "{duration}, {share} din tranzacție",
+        "transaction": "Tranzacție",
+        "parent": "Sub",
+        "op": "Operație",
+        "viewTrace": "Vezi traseul"
+      }
     },
     "feedback": {
       "title": "Feedback utilizatori",
@@ -2978,7 +2998,15 @@
       "start": "Început",
       "status": "Stare",
       "spanId": "Id span",
-      "missingInstrumentation": "instrumentare lipsă"
+      "missingInstrumentation": "instrumentare lipsă",
+      "nPlusOne": {
+        "title": "{count, plural, one {Interogare N+1} few {# interogări N+1} other {# de interogări N+1}}",
+        "hint": "Span-urile repetate sunt marcate în traseu",
+        "mark": "N+1",
+        "repeats": "×{count}",
+        "under": "sub {parent}",
+        "openIssue": "Deschide problema"
+      }
     },
     "tabs": {
       "overview": "Prezentare",

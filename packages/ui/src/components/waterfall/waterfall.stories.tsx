@@ -632,3 +632,50 @@ export const GroupWithOneUnfinishedMember: Story = {
     await expect(group).toHaveTextContent('unfinished');
   },
 };
+
+/**
+ * Spans the app flagged carry their mark: here the five lookups of an N+1,
+ * folded into one group that says so, and the loading query left unmarked.
+ */
+export const MarkedSpans: Story = {
+  render: () => (
+    <Waterfall
+      {...LABELS}
+      spans={[
+        {
+          id: 'root',
+          op: 'http.server',
+          description: 'GET /events',
+          startMs: 0,
+          endMs: 120,
+        },
+        {
+          id: 'events',
+          parentId: 'root',
+          op: 'db.query',
+          description: 'SELECT * FROM events',
+          startMs: 4,
+          endMs: 14,
+        },
+        ...Array.from({ length: 5 }, (_, index) => ({
+          id: `venue-${index}`,
+          parentId: 'root',
+          op: 'db.query',
+          description: 'SELECT * FROM venues WHERE id = ?',
+          startMs: 16 + index * 18,
+          endMs: 30 + index * 18,
+          mark: 'N+1',
+        })),
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const rows = within(canvasElement).getAllByRole('treeitem');
+    const group = rows.find((row) => row.textContent?.includes('×5'));
+    await expect(group).toHaveTextContent('N+1');
+    const source = rows.find((row) =>
+      row.textContent?.includes('SELECT * FROM events'),
+    );
+    await expect(source).not.toHaveTextContent('N+1');
+  },
+};

@@ -1,0 +1,556 @@
+//! N+1 queries, from the transaction an SDK sends to the performance issue
+//! and its alerts: ingest stores the transaction and hands its spans over,
+//! the performance stage spools an occurrence, the error digest groups it.
+
+use crate::common::TestDb;
+use actix_web::test;
+use chrono::Utc;
+use rustrak::app::AppState;
+use rustrak::config::{Config, NPlusOneConfig};
+use rustrak::db::DbPool;
+use rustrak::models::{
+    AlertRuleChannelInput, AlertType, CreateAlertIntegration, CreateAlertRule, CreateProject,
+    Project, ProviderType,
+};
+use rustrak::pagination::{IssueCategory, IssueFilter, IssueSort, SortOrder};
+use rustrak::services::scope::Scope;
+use rustrak::services::{AlertService, IssueService, ProjectService, StatsService};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+struct Setup {
+    db: TestDb,
+    project: Project,
+    state: AppState,
+    _ingest: tempfile::TempDir,
+}
+
+async fn setup() -> Setup {
+    setup_with(NPlusOneConfig::default()).await
+}
+
+async fn setup_with(n_plus_one: NPlusOneConfig) -> Setup {
+    let db = TestDb::new().await;
+    let project = ProjectService::create(
+        &db.pool,
+        CreateProject {
+            name: format!("N+1 {}", Uuid::new_v4()),
+            slug: None,
+            platform: None,
+        },
+    )
+    .await
+    .unwrap();
+    let ingest = tempfile::tempdir().unwrap();
+    let config = Config {
+        n_plus_one,
+        ..crate::common::config_with_ingest_dir(ingest.path())
+    };
+    let state = crate::common::state(&db.pool, config).await;
+    Setup {
+        db,
+        project,
+        state,
+        _ingest: ingest,
+    }
+}
+
+const ROOT: &str = "a000000000000000";
+const VIEW: &str = "b000000000000000";
+const VENUE_SHAPE: &str = r#"SELECT "venues".* FROM "venues" WHERE "venues"."id" = ? LIMIT ?"#;
+
+/// A transaction of `name` whose view loads the events, then each one's
+/// venue: `repeats` queries of 12 ms. With five or more, an N+1.
+fn transaction(name: &str, repeats: u32) -> Value {
+    let start = Utc::now().timestamp() as f64 - 10.0;
+    let mut clock = start + 0.001;
+    let mut spans = vec![json!({
+        "span_id": VIEW,
+        "parent_span_id": ROOT,
+        "op": "view.process_action.action_controller",
+        "description": name,
+        "start_timestamp": start,
+        "timestamp": start + 1.0,
+    })];
+    let mut query = |n: u32, description: String, ms: f64| {
+        spans.push(json!({
+            "span_id": format!("{:016x}", 0xc000_0000_u64 + u64::from(n)),
+            "parent_span_id": VIEW,
+            "op": "db.sql.active_record",
+            "description": description,
+            "start_timestamp": clock,
+            "timestamp": clock + ms / 1000.0,
+            "data": { "db.system": "postgresql" },
+        }));
+        clock += ms / 1000.0;
+    };
+    query(
+        0,
+        r#"SELECT "events".* FROM "events" WHERE "events"."status" = 'published'"#.to_string(),
+        4.0,
+    );
+    for i in 1..=repeats {
+        query(
+            i,
+            format!(r#"SELECT "venues".* FROM "venues" WHERE "venues"."id" = {i} LIMIT 1"#),
+            12.0,
+        );
+    }
+    json!({
+        "type": "transaction",
+        "transaction": name,
+        "platform": "ruby",
+        "environment": "production",
+        "release": "web@1.2.0",
+        "start_timestamp": start,
+        "timestamp": start + 1.0,
+        "contexts": { "trace": {
+            "trace_id": "0123456789abcdef0123456789abcdef",
+            "span_id": ROOT,
+            "op": "http.server",
+        } },
+        "spans": spans,
+    })
+}
+
+/// Posts `payload` as a transaction envelope with `event_id`, and waits
+/// until the performance stage has spooled whatever it found.
+async fn send(s: &Setup, event_id: &str, payload: &Value) {
+    let app = crate::common::app_with(&s.state).await;
+    let body = payload.to_string();
+    let envelope = format!(
+        "{{\"event_id\":\"{event_id}\"}}\n{{\"type\":\"transaction\",\"length\":{}}}\n{body}",
+        body.len()
+    );
+    let request = test::TestRequest::post()
+        .uri(&format!("/api/{}/envelope/", s.project.id))
+        .insert_header((
+            "X-Sentry-Auth",
+            format!(
+                "Sentry sentry_key={}, sentry_version=7",
+                s.project.sentry_key.simple()
+            ),
+        ))
+        .set_payload(envelope)
+        .to_request();
+    let response = test::call_service(&app, request).await;
+    assert_eq!(response.status(), 200);
+    s.state.processors.performance.idle_for_test().await;
+}
+
+fn new_id() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+
+#[derive(sqlx::FromRow, Debug)]
+struct IssueRow {
+    id: Uuid,
+    issue_type: String,
+    issue_category: String,
+    calculated_type: String,
+    calculated_value: String,
+    culprit: String,
+    level: Option<String>,
+    priority: Option<String>,
+    status: String,
+    digested_event_count: i32,
+}
+
+async fn issues(pool: &DbPool, project_id: i32) -> Vec<IssueRow> {
+    sqlx::query_as(
+        "SELECT id, issue_type, issue_category, calculated_type, calculated_value, culprit, \
+         level, priority, status, digested_event_count \
+         FROM issues WHERE project_id = $1 ORDER BY digest_order",
+    )
+    .bind(project_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// The project's issues once the digest has counted `events` occurrences.
+async fn wait_for_events(s: &Setup, events: i32) -> Vec<IssueRow> {
+    crate::common::eventually(|| async {
+        let rows = issues(&s.db.pool, s.project.id).await;
+        let counted: i32 = rows.iter().map(|r| r.digested_event_count).sum();
+        (counted >= events).then_some(rows)
+    })
+    .await
+}
+
+/// Waits for the digest to have taken every spooled occurrence.
+async fn wait_for_digest(s: &Setup) {
+    let dir = s._ingest.path().to_path_buf();
+    crate::common::eventually(|| async { (!crate::common::has_files(&dir)).then_some(()) }).await;
+}
+
+#[actix_web::test]
+async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+
+    let rows = wait_for_events(&s, 1).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let issue = &rows[0];
+    assert_eq!(issue.issue_type, "n_plus_one_db");
+    assert_eq!(issue.issue_category, "performance");
+    assert_eq!(issue.calculated_type, "N+1 Query");
+    assert_eq!(issue.calculated_value, VENUE_SHAPE);
+    assert_eq!(issue.culprit, "EventsController#index");
+    // Sentry's N+1 Query is of low priority; its occurrences are `info`.
+    assert_eq!(issue.level.as_deref(), Some("info"));
+    assert_eq!(issue.priority.as_deref(), Some("low"));
+
+    // The occurrence leads back to the transaction it was found in.
+    let (data, transaction): (Value, String) = {
+        let id: Uuid = sqlx::query_scalar("SELECT id FROM events WHERE issue_id = $1")
+            .bind(issue.id)
+            .fetch_one(&s.db.pool)
+            .await
+            .unwrap();
+        let data = crate::common::stored_json(&s.db.pool, "events", id).await;
+        let transaction: String =
+            sqlx::query_scalar(r#"SELECT "transaction" FROM events WHERE id = $1"#)
+                .bind(id)
+                .fetch_one(&s.db.pool)
+                .await
+                .unwrap();
+        (data, transaction)
+    };
+    assert_eq!(transaction, "EventsController#index");
+    let event_type: String =
+        sqlx::query_scalar("SELECT event_type FROM events WHERE issue_id = $1")
+            .bind(issue.id)
+            .fetch_one(&s.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(event_type, "transaction", "kept out of the error counts");
+    let evidence = &data["occurrence"]["evidence"];
+    let stored: Uuid = sqlx::query_scalar("SELECT id FROM transactions WHERE project_id = $1")
+        .bind(s.project.id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(evidence["transaction_id"], json!(stored));
+    assert_eq!(evidence["repeats"], 6);
+    assert_eq!(evidence["duration_ms"].as_f64(), Some(72.0));
+    assert_eq!(evidence["offender_span_ids"].as_array().unwrap().len(), 6);
+    assert_eq!(evidence["parent_span_id"], VIEW);
+    assert_eq!(
+        data["contexts"]["trace"]["trace_id"],
+        "0123456789abcdef0123456789abcdef"
+    );
+    assert_eq!(data["environment"], "production");
+    assert_eq!(data["release"], "web@1.2.0");
+}
+
+#[actix_web::test]
+async fn occurrences_group_by_transaction_and_query() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    send(&s, &new_id(), &transaction("EventsController#index", 9)).await;
+    send(&s, &new_id(), &transaction("VenuesController#show", 6)).await;
+
+    let rows = wait_for_events(&s, 3).await;
+    let counts: Vec<(String, i32)> = rows
+        .iter()
+        .map(|r| (r.culprit.clone(), r.digested_event_count))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("EventsController#index".to_string(), 2),
+            ("VenuesController#show".to_string(), 1)
+        ]
+    );
+}
+
+#[actix_web::test]
+async fn a_transaction_without_an_n_plus_one_makes_no_issue() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 4)).await;
+    wait_for_digest(&s).await;
+    assert!(issues(&s.db.pool, s.project.id).await.is_empty());
+}
+
+#[actix_web::test]
+async fn a_retried_transaction_is_one_occurrence() {
+    let s = setup().await;
+    let id = new_id();
+    let payload = transaction("EventsController#index", 6);
+    send(&s, &id, &payload).await;
+    wait_for_events(&s, 1).await;
+    send(&s, &id, &payload).await;
+    wait_for_digest(&s).await;
+
+    let rows = issues(&s.db.pool, s.project.id).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].digested_event_count, 1);
+}
+
+#[actix_web::test]
+async fn detection_can_be_turned_off() {
+    let s = setup_with(NPlusOneConfig {
+        enabled: false,
+        ..NPlusOneConfig::default()
+    })
+    .await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    wait_for_digest(&s).await;
+    assert!(issues(&s.db.pool, s.project.id).await.is_empty());
+    let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transactions WHERE project_id = $1")
+        .bind(s.project.id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1, "the transaction itself is stored");
+}
+
+#[actix_web::test]
+async fn an_issue_stores_at_most_its_hourly_share_of_occurrences() {
+    let s = setup_with(NPlusOneConfig {
+        max_events_per_hour: 2,
+        ..NPlusOneConfig::default()
+    })
+    .await;
+    for _ in 0..4 {
+        send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    }
+    wait_for_digest(&s).await;
+    let rows = wait_for_events(&s, 2).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].digested_event_count, 2);
+    let transactions: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM transactions WHERE project_id = $1")
+            .bind(s.project.id)
+            .fetch_one(&s.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(transactions, 4);
+}
+
+async fn rule(s: &Setup, alert_type: AlertType, conditions: Value) {
+    let channel = AlertService::create_channel(
+        &s.db.pool,
+        &Default::default(),
+        CreateAlertIntegration {
+            name: format!("sink {alert_type} {}", Uuid::new_v4()),
+            provider_type: ProviderType::Webhook,
+            credentials: json!({ "url": "http://127.0.0.1:9/unused" }),
+            is_enabled: true,
+        },
+    )
+    .await
+    .unwrap();
+    AlertService::create_rule(
+        &s.db.pool,
+        s.project.id,
+        CreateAlertRule {
+            name: alert_type.to_string(),
+            alert_type,
+            conditions,
+            cooldown_minutes: 0,
+            channels: vec![AlertRuleChannelInput {
+                integration_id: channel.id,
+                routing_override: json!({}),
+            }],
+        },
+    )
+    .await
+    .unwrap();
+    s.state
+        .processors
+        .errors
+        .alert_rules()
+        .invalidate(s.project.id);
+}
+
+/// The alert types fired for the project, and the issue each was about.
+async fn fired(pool: &DbPool, project_id: i32) -> Vec<(String, Option<Uuid>)> {
+    sqlx::query_as(
+        "SELECT alert_type, issue_id FROM alert_history WHERE project_id = $1 \
+         ORDER BY created_at, alert_type",
+    )
+    .bind(project_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[actix_web::test]
+async fn a_new_n_plus_one_fires_new_issue_rules_once() {
+    let s = setup().await;
+    rule(&s, AlertType::NewIssue, json!({})).await;
+
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let rows = wait_for_events(&s, 1).await;
+    let alerts = crate::common::eventually(|| async {
+        let alerts = fired(&s.db.pool, s.project.id).await;
+        (!alerts.is_empty()).then_some(alerts)
+    })
+    .await;
+    assert_eq!(alerts, [("new_issue".to_string(), Some(rows[0].id))]);
+
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    wait_for_events(&s, 2).await;
+    wait_for_digest(&s).await;
+    assert_eq!(fired(&s.db.pool, s.project.id).await.len(), 1);
+}
+
+#[actix_web::test]
+async fn a_rule_for_errors_only_lets_an_n_plus_one_through_silently() {
+    let s = setup().await;
+    rule(&s, AlertType::NewIssue, json!({ "min_level": "warning" })).await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    wait_for_events(&s, 1).await;
+    wait_for_digest(&s).await;
+    assert!(fired(&s.db.pool, s.project.id).await.is_empty());
+}
+
+#[actix_web::test]
+async fn an_n_plus_one_back_after_its_fix_is_a_regression() {
+    let s = setup().await;
+    rule(&s, AlertType::Regression, json!({})).await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let rows = wait_for_events(&s, 1).await;
+    IssueService::resolve(&s.db.pool, rows[0].id).await.unwrap();
+
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let rows = wait_for_events(&s, 2).await;
+    assert_eq!(rows[0].status, "unresolved");
+    let alerts = crate::common::eventually(|| async {
+        let alerts = fired(&s.db.pool, s.project.id).await;
+        (!alerts.is_empty()).then_some(alerts)
+    })
+    .await;
+    assert_eq!(alerts, [("regression".to_string(), Some(rows[0].id))]);
+}
+
+#[actix_web::test]
+async fn performance_issues_have_their_own_list_and_stay_out_of_error_counts() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    wait_for_events(&s, 1).await;
+
+    let no_filters = rustrak::services::issue::IssueFilters::default();
+    let project = rustrak::models::rbac::ProjectScope::Only(vec![s.project.id]);
+    let list = |category| {
+        IssueService::list_offset(
+            &s.db.pool,
+            &project,
+            IssueSort::LastSeen,
+            SortOrder::Desc,
+            IssueFilter::All,
+            category,
+            1,
+            50,
+            None,
+            Scope::default(),
+            &no_filters,
+        )
+    };
+    let (errors, _) = list(IssueCategory::Error).await.unwrap();
+    assert!(errors.is_empty());
+    let (performance, total) = list(IssueCategory::Performance).await.unwrap();
+    assert_eq!(total, 1);
+    assert_eq!(performance[0].issue_category, "performance");
+
+    let summary =
+        StatsService::project_summary(&s.db.pool, s.project.id, Some(24), Scope::default())
+            .await
+            .unwrap();
+    assert_eq!(summary.open_issues, 0);
+    assert_eq!(summary.events.current, 0);
+}
+
+#[actix_web::test]
+async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    wait_for_events(&s, 1).await;
+
+    let app = crate::common::app_with(&s.state).await;
+    let token = crate::common::create_test_token(&s.db.pool).await;
+    let request = test::TestRequest::get()
+        .uri(&format!(
+            "/api/0/projects/rustrak/{}/issues/?query=issue.category:performance",
+            s.project.slug
+        ))
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let response = test::call_service(&app, request).await;
+    assert_eq!(response.status(), 200);
+    let body: Value = test::read_body_json(response).await;
+    assert_eq!(body.as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(body[0]["issueType"], "performance_n_plus_one_db_queries");
+    assert_eq!(body[0]["issueCategory"], "performance");
+    assert_eq!(body[0]["title"], format!("N+1 Query: {VENUE_SHAPE}"));
+}
+
+/// `GET .../transactions/{id}/performance-issues` for the project's only
+/// transaction.
+async fn waterfall_issues(s: &Setup, project_id: i32) -> (u16, Value) {
+    let transaction: Uuid = sqlx::query_scalar("SELECT id FROM transactions WHERE project_id = $1")
+        .bind(s.project.id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    let app = crate::common::app_with(&s.state).await;
+    let token = crate::common::create_test_token(&s.db.pool).await;
+    let request = test::TestRequest::get()
+        .uri(&format!(
+            "/api/projects/{project_id}/transactions/{transaction}/performance-issues"
+        ))
+        .insert_header(("Authorization", format!("Bearer {token}")))
+        .to_request();
+    let response = test::call_service(&app, request).await;
+    let status = response.status().as_u16();
+    (status, test::read_body_json(response).await)
+}
+
+#[actix_web::test]
+async fn the_waterfall_marks_the_spans_the_issue_was_raised_for() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let rows = wait_for_events(&s, 1).await;
+    let evidence: Value = {
+        let id: Uuid = sqlx::query_scalar("SELECT id FROM events WHERE issue_id = $1")
+            .bind(rows[0].id)
+            .fetch_one(&s.db.pool)
+            .await
+            .unwrap();
+        crate::common::stored_json(&s.db.pool, "events", id).await["occurrence"]["evidence"].clone()
+    };
+
+    let (status, body) = waterfall_issues(&s, s.project.id).await;
+
+    assert_eq!(status, 200, "{body}");
+    let found = body.as_array().unwrap();
+    assert_eq!(found.len(), 1, "{body}");
+    assert_eq!(found[0]["issue_id"], json!(rows[0].id));
+    assert_eq!(found[0]["title"], "N+1 Query");
+    assert_eq!(found[0]["query"], VENUE_SHAPE);
+    assert_eq!(found[0]["repeats"], 6);
+    // Found again from the stored spans, they are the ones ingest found.
+    assert_eq!(found[0]["offender_span_ids"], evidence["offender_span_ids"]);
+    assert_eq!(found[0]["cause_span_ids"], evidence["cause_span_ids"]);
+    assert_eq!(found[0]["parent_span_id"], VIEW);
+}
+
+#[actix_web::test]
+async fn a_waterfall_without_an_n_plus_one_marks_nothing() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 3)).await;
+    let (status, body) = waterfall_issues(&s, s.project.id).await;
+    assert_eq!(status, 200);
+    assert_eq!(body, json!([]));
+}
+
+#[actix_web::test]
+async fn another_projects_transaction_is_not_found() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("EventsController#index", 6)).await;
+    let other = crate::common::create_test_project(&s.db.pool, "Other").await;
+    let (status, _) = waterfall_issues(&s, other.id).await;
+    assert_eq!(status, 404);
+}
