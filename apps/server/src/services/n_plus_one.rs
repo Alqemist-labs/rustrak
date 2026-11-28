@@ -34,6 +34,8 @@
 //!   entries, each served by the same query, is not a loop run three times.
 //! - Sentry's rule that a cycle never starts at a Prisma `serialize` span is
 //!   not applied.
+//! - Sentry's extra rules for MongoDB spans, which read the description
+//!   Relay rewrites (`sentry_tags`), are not applied.
 //!
 //! The cost is linear in the number of spans: each is fingerprinted once,
 //! and the cycle search compares integer keys within a window of
