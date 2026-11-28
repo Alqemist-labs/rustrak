@@ -1,5 +1,5 @@
 import type { IssueResponse } from '@rustrak/client';
-import { CopyIcon, cn, Tag, Text } from '@rustrak/ui';
+import { CopyIcon, cn, type MenuAction, Tag, Text } from '@rustrak/ui';
 import { type ReactNode, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { STATUS_TONE, statusDisplay } from '@/features/issue/model/status';
@@ -24,7 +24,7 @@ export function IssueHeader({
   me,
   titleType,
   message,
-  agent,
+  agentAction,
   github,
 }: {
   issue: IssueResponse;
@@ -32,8 +32,8 @@ export function IssueHeader({
   me: number;
   titleType: string;
   message: string;
-  /** Copies the issue for an AI agent. */
-  agent?: ReactNode;
+  /** The ⋯ row that copies the issue for an AI agent. */
+  agentAction?: MenuAction;
   github?: ReactNode;
 }) {
   const t = useTranslations('issues');
@@ -120,12 +120,8 @@ export function IssueHeader({
         issue={issue}
         projectId={projectId}
         me={me}
-        extra={
-          <>
-            {agent}
-            {github}
-          </>
-        }
+        extra={github}
+        moreActions={agentAction ? [agentAction] : []}
         chooseRelease={() => setChoosingRelease(true)}
       />
       <ResolveInReleaseDialog
