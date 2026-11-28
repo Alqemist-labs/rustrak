@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { parseEpochSeconds } from '@/shared/lib/protocol-timestamp';
 
 /**
- * A field the SDK may send as `null`, read as absent the way Relay does. One
- * refused field fails the whole `exception` parse and hides the stack trace:
- * sentry-ruby sends `"name": null` and `"stacktrace": null` on its threads.
+ * An optional field that also accepts `null`, read as absent the way Relay
+ * reads it. sentry-ruby writes the key with `null` instead of leaving it out:
+ * `name` and `stacktrace` on its thread, `level` and `type` on a breadcrumb.
  */
 function absent<T extends z.ZodType>(schema: T) {
   return z.preprocess(
@@ -14,8 +14,9 @@ function absent<T extends z.ZodType>(schema: T) {
 }
 
 /**
- * Source lines around a frame. An SDK reading past the end of the file sends
- * `null` for the missing lines (sentry-ruby under `bin/rails`): they are dropped.
+ * Source lines around a frame. sentry-ruby pads the window with `null` where
+ * it runs past either end of the file, and one `null` fails the whole
+ * `exception` parse. Those entries are dropped.
  */
 const contextLines = absent(
   z
@@ -41,7 +42,7 @@ const stackFrameSchema = z.object({
   vars: absent(z.record(z.string(), z.unknown())),
 });
 
-/** A stack trace: its frames, oldest first as the protocol orders them. */
+/** Schema for a stack trace, shared by exceptions and threads. */
 const stacktraceSchema = absent(
   z.object({
     frames: absent(z.array(stackFrameSchema)),
