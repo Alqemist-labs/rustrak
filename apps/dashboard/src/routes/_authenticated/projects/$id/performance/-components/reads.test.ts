@@ -55,6 +55,13 @@ describe('switchView', () => {
     expect(queries.q).not.toContain('checkout');
     expect(switchView(queries, 'overview').view).toBeUndefined();
   });
+
+  it('keeps the kind on the overview only, the one tab that reads it', () => {
+    const overview = validatePerformanceSearch({ kind: 'background' });
+    expect(switchView(overview, 'endpoints').kind).toBeUndefined();
+    const back = validatePerformanceSearch({ kind: 'web', view: 'queries' });
+    expect(switchView(back, 'overview').kind).toBe('web');
+  });
 });
 
 describe('withEnvironment', () => {

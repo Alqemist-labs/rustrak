@@ -130,7 +130,7 @@ export function isEndpointListAddress(search: PerformanceSearch): boolean {
 
 /**
  * Another tab, keeping the window and the environment: the search, the sort
- * and the page are the tab's own.
+ * and the page are the tab's own, and only the overview reads the kind.
  */
 export function switchView(
   search: PerformanceSearch,
@@ -144,7 +144,12 @@ export function switchView(
     ...empty,
     filters: environment ? [{ id: 'environment', value: [environment] }] : [],
   });
-  return { view: next, period: search.period, kind: search.kind, q };
+  return {
+    view: next,
+    period: search.period,
+    kind: next ? undefined : search.kind,
+    q,
+  };
 }
 
 /** The address with its environment set to `environment`, or cleared. */
