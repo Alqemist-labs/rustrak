@@ -18,6 +18,7 @@ import {
   readEventPayload,
   splitIssueTitle,
 } from '@/features/event/lib/event-payload';
+import { CopyForAgentButton } from '@/features/event/ui/components/copy-for-agent-button';
 import { EventLoading } from '@/features/event/ui/components/event-loading';
 import { githubQueries } from '@/features/github/api/queries';
 import { frameSourceUrl } from '@/features/github/lib/source-url';
@@ -185,6 +186,13 @@ function EventView() {
         me={me}
         titleType={titleType}
         message={message}
+        agent={
+          <CopyForAgentButton
+            issue={issue}
+            event={event}
+            projectId={projectId}
+          />
+        }
         github={
           githubLinks ? (
             <IssueGitHubButton

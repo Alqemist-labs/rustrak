@@ -64,6 +64,17 @@ Click an issue to open it. The page shows one event at a time, the latest first,
 - **Tags** and **Context**: user, browser, OS and whatever your code added
 - **Event Details** and the **Raw JSON** as the SDK sent it
 
+### Copy for an AI agent
+
+**Copy for AI agent**, in the header's action bar, puts the issue and the event on screen on your clipboard as one Markdown document, ready to paste into a coding agent such as Claude Code or Cursor. It holds, in this order and only when the event has them:
+
+- the title, short ID with a link to the issue, level, status, culprit, first and last seen, event count, environment, release and platform
+- each exception with its type, value and the full stack trace, most recent call first. In-app frames are marked and come with the source lines around the failing one; the failing line is flagged with `>`
+- for an event with no exception, the message
+- the request (method, URL, a few headers, query string and a truncated body), the user's ID, tags, runtime and OS, the trace ID, and the last 20 breadcrumbs, oldest first
+
+Nothing leaves the browser: the text is built from what the page already loaded. Cookies and authorization headers are never included, values under keys such as `password`, `token` or `api_key` become `[Filtered]`, and long values end in `…(truncated)`. The document is in English whatever the dashboard's language. Over plain HTTP the browser may refuse clipboard access; the dashboard then says so, and serving it over HTTPS fixes it.
+
 The sidebar holds what belongs to the issue rather than to one event: status, priority, assignee, event and user counts, the release where it was first and last seen, tag breakdowns, the linked [GitHub](/configuration/github) issue, and an **Activity** feed where your team can leave comments.
 
 <InteractiveDemo src="/demos/issues-triage.openshowcase" />

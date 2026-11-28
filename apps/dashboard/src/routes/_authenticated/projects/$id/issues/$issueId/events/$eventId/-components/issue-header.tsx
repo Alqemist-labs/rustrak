@@ -24,6 +24,7 @@ export function IssueHeader({
   me,
   titleType,
   message,
+  agent,
   github,
 }: {
   issue: IssueResponse;
@@ -31,6 +32,8 @@ export function IssueHeader({
   me: number;
   titleType: string;
   message: string;
+  /** Copies the issue for an AI agent. */
+  agent?: ReactNode;
   github?: ReactNode;
 }) {
   const t = useTranslations('issues');
@@ -117,7 +120,12 @@ export function IssueHeader({
         issue={issue}
         projectId={projectId}
         me={me}
-        extra={github}
+        extra={
+          <>
+            {agent}
+            {github}
+          </>
+        }
         chooseRelease={() => setChoosingRelease(true)}
       />
       <ResolveInReleaseDialog
