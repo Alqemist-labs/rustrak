@@ -93,11 +93,11 @@ fn group(op: &str, calls: i64, total_ms: f64, max_ms: f64) -> RawGroup {
 #[test]
 fn raw_statements_merge_into_their_shape() {
     let mut shapes = Shapes::default();
-    let by_id = "SELECT * FROM events WHERE id = ?";
+    let by_id = "SELECT * FROM posts WHERE id = ?";
     shapes.add(by_id, &group("db.sql.active_record", 3, 30.0, 20.0));
     shapes.add(by_id, &group("db.sql.active_record", 1, 50.0, 50.0));
     shapes.add(by_id, &group("db", 1, 5.0, 5.0));
-    shapes.add("SELECT COUNT(*) FROM events", &group("db", 10, 10.0, 2.0));
+    shapes.add("SELECT COUNT(*) FROM posts", &group("db", 10, 10.0, 2.0));
     shapes.add("", &group("db", 7, 7.0, 1.0));
     shapes.database_ms = 30.0 + 50.0 + 5.0 + 10.0 + 7.0 + 98.0;
 
@@ -115,7 +115,7 @@ fn raw_statements_merge_into_their_shape() {
     assert_eq!(first.per_minute, 5.0 / 60.0);
 
     let by_calls = shapes.ranked(SlowQuerySort::Throughput, 60.0);
-    assert_eq!(by_calls[0].query, "SELECT COUNT(*) FROM events");
+    assert_eq!(by_calls[0].query, "SELECT COUNT(*) FROM posts");
     let by_max = shapes.ranked(SlowQuerySort::Max, 60.0);
     assert_eq!(by_max[0].query, by_id);
 }

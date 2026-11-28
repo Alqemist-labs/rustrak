@@ -7,9 +7,9 @@ use chrono::Utc;
 use rustrak::services::performance::query_id;
 use serde_json::{json, Value};
 
-const BY_VENUE: &str = r#"SELECT "events".* FROM "events" WHERE "events"."venue_id" = 42 AND "events"."status" = 'published'"#;
-const BY_VENUE_SHAPE: &str =
-    r#"SELECT "events".* FROM "events" WHERE "events"."venue_id" = ? AND "events"."status" = ?"#;
+const BY_AUTHOR: &str = r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
+const BY_AUTHOR_SHAPE: &str =
+    r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = ? AND "posts"."state" = ?"#;
 
 /// A transaction that ended a minute ago and took 200 ms: a query, a
 /// template and the time around them.
@@ -56,27 +56,27 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
     let project = create_test_project(&db.pool, "Performance e2e").await;
     let token = create_test_token(&db.pool).await;
 
-    let other_value = BY_VENUE.replace("42", "-7");
+    let other_value = BY_AUTHOR.replace("42", "-7");
     for (name, op, environment, statement) in [
         (
-            "EventsController#index",
+            "GET /search",
             "http.server",
             "production",
-            BY_VENUE,
+            BY_AUTHOR,
         ),
         (
-            "EventsController#index",
+            "GET /search",
             "http.server",
             "production",
-            BY_VENUE,
+            BY_AUTHOR,
         ),
         (
-            "SitemapJob",
+            "ReportJob",
             "queue.active_job",
             "production",
             other_value.as_str(),
         ),
-        ("EventsController#index", "http.server", "staging", BY_VENUE),
+        ("GET /search", "http.server", "staging", BY_AUTHOR),
     ] {
         let status = post_items(
             &server,
@@ -135,10 +135,10 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
     )
     .await;
     assert_eq!(queries["total_count"], 1);
-    assert_eq!(queries["items"][0]["query"], BY_VENUE_SHAPE);
+    assert_eq!(queries["items"][0]["query"], BY_AUTHOR_SHAPE);
     assert_eq!(queries["items"][0]["calls"], 3);
 
-    let id = query_id(BY_VENUE_SHAPE);
+    let id = query_id(BY_AUTHOR_SHAPE);
     let query = read(
         &server,
         &token,
@@ -148,7 +148,7 @@ async fn the_overview_and_the_slow_queries_answer_from_what_was_sent() {
     assert_eq!(query["summary"]["calls"], 4);
     let endpoints = query["endpoints"].as_array().unwrap();
     assert_eq!(endpoints.len(), 2);
-    assert_eq!(endpoints[0]["transaction_name"], "EventsController#index");
+    assert_eq!(endpoints[0]["transaction_name"], "GET /search");
     assert_eq!(endpoints[0]["transactions"], 3);
     assert_eq!(query["samples"].as_array().unwrap().len(), 4);
 

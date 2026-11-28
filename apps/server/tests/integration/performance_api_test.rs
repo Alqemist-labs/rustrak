@@ -15,9 +15,9 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 /// Long enough to be stored apart from its span once seen twice.
-const BY_VENUE: &str = r#"SELECT "events".* FROM "events" WHERE "events"."venue_id" = 42 AND "events"."status" = 'published'"#;
-const BY_VENUE_SHAPE: &str =
-    r#"SELECT "events".* FROM "events" WHERE "events"."venue_id" = ? AND "events"."status" = ?"#;
+const BY_AUTHOR: &str = r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
+const BY_AUTHOR_SHAPE: &str =
+    r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = ? AND "posts"."state" = ?"#;
 
 /// A span of a transaction: (op, description, start and end in ms from the
 /// transaction's start).
@@ -85,16 +85,16 @@ async fn store(
 /// a staging page, and a page with no database at all.
 async fn seed(pool: &DbPool) -> i32 {
     let project = create_test_project(pool, "Performance").await.id;
-    let other_value = BY_VENUE.replace("42", "-7");
+    let other_value = BY_AUTHOR.replace("42", "-7");
     for (value, ms) in [
-        (BY_VENUE, 10.0),
-        (BY_VENUE, 30.0),
+        (BY_AUTHOR, 10.0),
+        (BY_AUTHOR, 30.0),
         (other_value.as_str(), 20.0),
     ] {
         store(
             pool,
             project,
-            "EventsController#index",
+            "GET /search",
             "http.server",
             "production",
             200.0,
@@ -115,13 +115,13 @@ async fn seed(pool: &DbPool) -> i32 {
     store(
         pool,
         project,
-        "SitemapJob",
+        "ReportJob",
         "queue.active_job",
         "production",
         1000.0,
         &[
-            ("db.sql.active_record", BY_VENUE, 0.0, 100.0),
-            ("db.sql.active_record", BY_VENUE, 200.0, 240.0),
+            ("db.sql.active_record", BY_AUTHOR, 0.0, 100.0),
+            ("db.sql.active_record", BY_AUTHOR, 200.0, 240.0),
             ("http.client", "GET https://example.com", 300.0, 800.0),
         ],
     )
@@ -129,17 +129,17 @@ async fn seed(pool: &DbPool) -> i32 {
     store(
         pool,
         project,
-        "EventsController#index",
+        "GET /search",
         "http.server",
         "staging",
         100.0,
-        &[("db.sql.active_record", BY_VENUE, 0.0, 5.0)],
+        &[("db.sql.active_record", BY_AUTHOR, 0.0, 5.0)],
     )
     .await;
     store(
         pool,
         project,
-        "PagesController#robots",
+        "GET /health",
         "http.server",
         "production",
         4.0,
@@ -197,8 +197,8 @@ async fn statements_with_other_values_are_one_query_however_they_are_stored() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["total_count"], 2);
     let top = &body["items"][0];
-    assert_eq!(top["query"], BY_VENUE_SHAPE);
-    assert_eq!(top["id"], query_id(BY_VENUE_SHAPE));
+    assert_eq!(top["query"], BY_AUTHOR_SHAPE);
+    assert_eq!(top["id"], query_id(BY_AUTHOR_SHAPE));
     assert_eq!(top["op"], "db.sql.active_record");
     // 3 page views, 2 calls in the job and 1 on staging.
     assert_eq!(top["calls"], 6);
@@ -214,11 +214,11 @@ async fn statements_with_other_values_are_one_query_however_they_are_stored() {
     // By calls, then the one search narrows to.
     let (_, by_calls) = get(
         &db.pool,
-        &format!("/api/projects/{p}/performance/queries?period=24h&sort=throughput&query=events"),
+        &format!("/api/projects/{p}/performance/queries?period=24h&sort=throughput&query=posts"),
     )
     .await;
     assert_eq!(by_calls["total_count"], 1);
-    assert_eq!(by_calls["items"][0]["query"], BY_VENUE_SHAPE);
+    assert_eq!(by_calls["items"][0]["query"], BY_AUTHOR_SHAPE);
 }
 
 #[actix_web::test]
@@ -240,7 +240,7 @@ async fn the_environment_narrows_queries_through_their_transaction() {
 async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     let db = TestDb::new().await;
     let p = seed(&db.pool).await;
-    let id = query_id(BY_VENUE_SHAPE);
+    let id = query_id(BY_AUTHOR_SHAPE);
 
     let (status, body) = get(
         &db.pool,
@@ -252,22 +252,22 @@ async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     assert!(close(&body["summary"]["total_ms"], 200.0));
     assert!(close(&body["p50_ms"], 30.0));
     // The slowest call's statement, values and all.
-    assert_eq!(body["sample"], BY_VENUE);
+    assert_eq!(body["sample"], BY_AUTHOR);
 
     let endpoints = body["endpoints"].as_array().unwrap();
     assert_eq!(endpoints.len(), 2);
-    assert_eq!(endpoints[0]["transaction_name"], "SitemapJob");
+    assert_eq!(endpoints[0]["transaction_name"], "ReportJob");
     assert_eq!(endpoints[0]["op"], "queue.active_job");
     assert_eq!(endpoints[0]["calls"], 2);
     assert_eq!(endpoints[0]["transactions"], 1);
     assert!(close(&endpoints[0]["share"], 140.0 / 200.0));
-    assert_eq!(endpoints[1]["transaction_name"], "EventsController#index");
+    assert_eq!(endpoints[1]["transaction_name"], "GET /search");
     assert_eq!(endpoints[1]["transactions"], 3);
 
     let samples = body["samples"].as_array().unwrap();
     assert_eq!(samples.len(), 5);
     assert!(close(&samples[0]["duration_ms"], 100.0));
-    assert_eq!(samples[0]["transaction_name"], "SitemapJob");
+    assert_eq!(samples[0]["transaction_name"], "ReportJob");
     assert!(samples[0]["transaction_id"].is_string());
 
     let calls: i64 = body["points"]
@@ -332,7 +332,7 @@ async fn the_overview_counts_the_window_and_splits_web_from_jobs() {
     )
     .await;
     assert_eq!(endpoints["total_count"], 1);
-    assert_eq!(endpoints["items"][0]["transaction_name"], "SitemapJob");
+    assert_eq!(endpoints["items"][0]["transaction_name"], "ReportJob");
     assert!(close(&endpoints["items"][0]["time_share"], 1.0));
 }
 
@@ -407,7 +407,7 @@ async fn the_pages_need_performance_read_on_the_project() {
         crate::common::seed_user(&db.pool, "stranger@example.com", UserRole::Member).await;
     let stranger = crate::common::token_for(&db.pool, stranger.id).await;
 
-    let id = query_id(BY_VENUE_SHAPE);
+    let id = query_id(BY_AUTHOR_SHAPE);
     for uri in [
         format!("/api/projects/{p}/performance"),
         format!("/api/projects/{p}/performance/breakdown"),
