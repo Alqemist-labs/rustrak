@@ -12,7 +12,8 @@
 //! transaction, with an id derived from both, so a replayed occurrence is
 //! the same event. At most [`NPlusOneConfig::max_events_per_hour`] of them
 //! are stored per issue and hour: a slow endpoint hit every second would
-//! otherwise fill the events table and the project's event quota.
+//! otherwise fill the events table and the project's event quota. The count
+//! is kept in memory, per process, and starts over when it restarts.
 //!
 //! The queue is in memory. A transaction the process stored and did not get
 //! to look at before it stopped is not looked at again: a missed occurrence
@@ -262,7 +263,9 @@ pub fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
 
 /// The occurrence event the digest stores for `problem`. Lean on purpose:
 /// the transaction's request, user and tags stay with the transaction, and
-/// the queries are their shapes, never a value one carried.
+/// the queries are their shapes. A shape keeps what is in double quotes or
+/// backticks, read as an identifier: a MySQL or SQLite string written
+/// `"value"` stays in it.
 ///
 /// `message` is what a server without performance issues makes of it: an
 /// event readable as what it is.

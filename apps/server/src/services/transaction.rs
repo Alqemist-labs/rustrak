@@ -505,9 +505,10 @@ impl TransactionService {
 
     /// The N+1 queries of a transaction, the slowest first, each with the
     /// performance issue it is grouped in. Found again from the stored spans
-    /// with the detector the performance stage runs, so a waterfall marks the
-    /// spans an issue was raised for, whether its occurrence was stored or
-    /// the hourly cap left it out.
+    /// with the detector the performance stage runs and the current
+    /// settings: the hourly cap does not change what is marked, but a
+    /// threshold changed since, or AI spans left out of storage, can mark
+    /// an N+1 no issue was raised for, or miss one.
     pub async fn performance_issues(
         pool: &DbPool,
         config: &NPlusOneConfig,

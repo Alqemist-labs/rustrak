@@ -19,11 +19,16 @@ Either one is reported only when the repeated spans took 50 ms or more together.
 
 Cached queries, the ones a span marks `cached`, never reached the database: they neither count nor break a run. Redis commands and connection spans are not queries.
 
-Three differences from Sentry:
+The main differences from Sentry:
 
+- Rustrak compares queries by shape. Sentry also wants a query repeated in a row to have the exact same text, so there a value written inline makes it a different query.
 - A loop straight under the transaction is reported: a background job has no other parent to run under.
 - A loop's count is the number of records it ran for.
+- A loop around a query repeated in a row is that same N+1: its spans count once, where Sentry raises an issue for each.
+- Cached queries are left out of loops too, not only of queries repeated in a row.
 - Two cache reads are the same step of a loop only when their keys have the same shape (`cache.key`, with ids, UUIDs and versions taken out). Reading `post/12`, then `post/13`, then `post/14` is a loop; reading three different entries, each served by the same database query, is not. Keys that change by a name rather than a number (`category/books`, `category/music`) are not seen as a loop.
+- Sentry's rule that a loop never starts at a Prisma `serialize` span is not applied.
+- Rustrak groups issues by transaction name and query (see below). Sentry groups by the parent span and the queries, whatever the transaction.
 
 The thresholds are Sentry's defaults and can be changed with [`N_PLUS_ONE_*`](/configuration/environment#n1-queries) variables.
 
@@ -40,7 +45,7 @@ The issue's page shows, for each occurrence:
 - the span it ran under,
 - a link to the trace it was found in.
 
-In that trace, a panel above the waterfall lists the transaction's N+1 queries with a link to their issue, and every repeated span carries an **N+1** tag.
+In that trace, a panel above the waterfall lists the transaction's N+1 queries with a link to their issue, and every repeated span carries an **N+1** tag. Rustrak works these marks out again from the stored spans with the current settings: after a threshold changes, an older trace can mark an N+1 no issue was raised for, or miss one that was.
 
 An N+1 issue resolves, archives, regresses and auto-resolves like an error issue. Its occurrences are stored at level `info` and the issue starts at **Low** priority, as in Sentry.
 
@@ -50,7 +55,7 @@ A new N+1 fires the project's **New issue** rules, and one that comes back after
 
 ## Volume
 
-Detection never runs while the SDK waits: ingest stores the transaction, answers, and hands the spans over to be looked at in the background. At most 60 occurrences are stored per issue and hour (`N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table or the project's event quota. The transactions themselves are always stored, and the trace still marks the repeated spans.
+Detection never runs while the SDK waits: ingest stores the transaction, answers, and hands the spans over to be looked at in the background. At most 60 occurrences are stored per issue and hour (`N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table or the project's event quota. Each server process keeps this count in memory, and it starts over when the process restarts. The transactions themselves are always stored, and the trace still marks the repeated spans.
 
 ## API
 
