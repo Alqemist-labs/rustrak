@@ -8,7 +8,6 @@ import {
   DataTableColumnsButton,
   type DataTableQuery,
   EnvironmentIcon,
-  formatSpanDuration,
   QueryBar,
   type QueryField,
   useDataTable,
@@ -21,6 +20,7 @@ import {
 } from '@/features/transaction/model/endpoints';
 import type { TransactionKind } from '@/features/transaction/model/performance';
 import { RelativeTime } from '@/shared/ui/components/relative-time';
+import { useDuration } from '@/shared/ui/hooks/use-duration';
 import { useStableFormatter } from '@/shared/ui/hooks/use-stable-formatter';
 
 const column = createDataTableColumnHelper<TransactionStatsResponse>();
@@ -69,12 +69,11 @@ export function EndpointsTable({
   const timeSpent = kind
     ? t('columns.timeSpentOf', { kind: t(`overview.kinds.${kind}`) })
     : t('columns.timeSpent');
+  const spanDuration = useDuration();
 
   const columns = useMemo(() => {
     const duration = (ms: number) => (
-      <span className="text-fg-secondary tabular-nums">
-        {formatSpanDuration(ms)}
-      </span>
+      <span className="text-fg-secondary tabular-nums">{spanDuration(ms)}</span>
     );
     const figure = { align: 'end' as const };
     // The server ranks from the most down; both directions read the same.
@@ -216,7 +215,7 @@ export function EndpointsTable({
         meta: { label: t('columns.lastSeen'), width: 128, ...figure },
       }),
     ]);
-  }, [t, format, timeSpent]);
+  }, [t, format, timeSpent, spanDuration]);
 
   const fields = useMemo<QueryField[]>(
     () => [

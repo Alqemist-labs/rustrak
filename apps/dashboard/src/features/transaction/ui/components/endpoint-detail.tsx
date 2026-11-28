@@ -9,7 +9,6 @@ import {
   FactList,
   Figure,
   FigureStrip,
-  formatSpanDuration,
   Tag,
   TimeSeriesChart,
 } from '@rustrak/ui';
@@ -21,11 +20,11 @@ import {
   perMinute,
 } from '@/features/transaction/model/endpoints';
 import { useRelativeTime } from '@/shared/i18n/use-now';
-import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
+import { bucketStarts, isDaily } from '@/shared/lib/chart-format';
 import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
-import { useDuration } from '@/shared/ui/hooks/use-duration';
+import { useAxisDuration, useDuration } from '@/shared/ui/hooks/use-duration';
 import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
@@ -141,6 +140,7 @@ export function LatencyChart({
   const t = useTranslations('performance.detail');
   const label = useBucketLabel(isDaily(points));
   const markers = useReleaseMarkers(bucketStarts(points), releases);
+  const axisDuration = useAxisDuration();
   return (
     <TimeSeriesChart
       data={points.map((p) => ({
@@ -207,6 +207,7 @@ export function SlowestSamples({
 }) {
   const t = useTranslations('performance.detail');
   const relativeTime = useRelativeTime();
+  const duration = useDuration();
   if (rows.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{t('noSamples')}</p>;
   }
@@ -242,9 +243,7 @@ export function SlowestSamples({
                   className="flex items-center gap-3 after:absolute after:inset-0"
                 >
                   <span className="w-16 shrink-0 text-right font-mono text-fg text-mono-sm tabular-nums">
-                    {row.duration_ms == null
-                      ? '–'
-                      : formatSpanDuration(row.duration_ms)}
+                    {row.duration_ms == null ? '–' : duration(row.duration_ms)}
                   </span>
                   <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-pill bg-surface-chip">
                     <span
