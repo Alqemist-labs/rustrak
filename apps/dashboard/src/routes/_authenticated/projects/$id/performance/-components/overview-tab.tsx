@@ -39,9 +39,8 @@ import {
 } from './reads';
 
 /**
- * Requests, jobs or both, as AppSignal splits its namespaces: a toggle in
- * sight, since a job's minutes and a page's milliseconds make one p95 that
- * describes neither.
+ * Requests, jobs or both: a toggle in sight, since a job's minutes and a
+ * page's milliseconds make one p95 that describes neither.
  */
 function KindToggle({
   kind,
