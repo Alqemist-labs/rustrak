@@ -2,12 +2,13 @@
 //! call to the next, so the same query run with different ids is counted as
 //! one.
 //!
-//! Like Relay's SQL scrubbing, it works on tokens rather than parsing: a
-//! string, a number or a bind parameter (`$1`, `?`, `:name`) becomes `?`,
-//! a list of them (`IN (?, ?, ?)`, multi-row `VALUES`) collapses to one,
-//! comments (Rails query log tags among them) are dropped and whitespace is
-//! squeezed. Quoted identifiers and keywords are kept as written, so
-//! `"events"."status"` stays readable.
+//! Like the regex fallback of Relay's SQL scrubbing
+//! (`relay-event-normalization`, `span/description/sql`), it works on tokens
+//! rather than parsing: a string, a number or a bind parameter (`$1`, `?`,
+//! `:name`) becomes `?`, a list of them (`IN (?, ?, ?)`, multi-row `VALUES`)
+//! collapses to one, comments (Rails query log tags among them) are dropped
+//! and whitespace is squeezed. Quoted identifiers and keywords are kept as
+//! written, so `"events"."status"` stays readable.
 
 /// Statements longer than this are cut before scrubbing: a description
 /// that long is an inlined bulk insert, and its head names it well enough.
