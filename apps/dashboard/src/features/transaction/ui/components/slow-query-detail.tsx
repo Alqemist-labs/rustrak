@@ -9,18 +9,17 @@ import {
   FactList,
   Figure,
   FigureStrip,
-  formatSpanDuration,
   TimeSeriesChart,
 } from '@rustrak/ui';
 import type { ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { endpointHref } from '@/features/transaction/model/endpoints';
 import { useRelativeTime } from '@/shared/i18n/use-now';
-import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
+import { bucketStarts, isDaily } from '@/shared/lib/chart-format';
 import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
-import { useDuration } from '@/shared/ui/hooks/use-duration';
+import { useAxisDuration, useDuration } from '@/shared/ui/hooks/use-duration';
 import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
@@ -82,6 +81,7 @@ export function QueryDurationChart({
 }) {
   const t = useTranslations('performance.queries.detail');
   const label = useBucketLabel(isDaily(points));
+  const axisDuration = useAxisDuration();
   const markers = useReleaseMarkers(bucketStarts(points), releases);
   return (
     <TimeSeriesChart
@@ -222,6 +222,7 @@ export function QuerySamples({
 }) {
   const t = useTranslations('performance.queries.detail');
   const relativeTime = useRelativeTime();
+  const duration = useDuration();
   const longest = Math.max(...rows.map((r) => r.duration_ms), 1);
   return (
     <table className="w-full table-fixed text-meta">
@@ -237,7 +238,7 @@ export function QuerySamples({
           const bar = (
             <>
               <span className="w-16 shrink-0 text-right font-mono text-fg text-mono-sm tabular-nums">
-                {formatSpanDuration(row.duration_ms)}
+                {duration(row.duration_ms)}
               </span>
               <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-pill bg-surface-chip">
                 <span

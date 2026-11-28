@@ -4,12 +4,7 @@ import type {
   TimeBreakdown,
   TransactionStatsResponse,
 } from '@rustrak/client';
-import {
-  BarsChart,
-  Figure,
-  FigureStrip,
-  formatSpanDuration,
-} from '@rustrak/ui';
+import { BarsChart, Figure, FigureStrip } from '@rustrak/ui';
 import type { ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import {
@@ -26,12 +21,12 @@ import {
   type TimeCategory,
 } from '@/features/transaction/model/performance';
 import { ShareBar } from '@/features/transaction/ui/components/share-bar';
-import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
+import { bucketStarts, isDaily } from '@/shared/lib/chart-format';
 import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { MetricDeltaText } from '@/shared/ui/components/metric-delta';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
-import { useDuration } from '@/shared/ui/hooks/use-duration';
+import { useAxisDuration, useDuration } from '@/shared/ui/hooks/use-duration';
 import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
@@ -150,6 +145,7 @@ export function TimeBreakdownChart({
   const t = useTranslations('performance.overview');
   const format = useFormatter();
   const label = useBucketLabel(isDaily(breakdown.points));
+  const axisDuration = useAxisDuration();
   const markers = useReleaseMarkers(bucketStarts(breakdown.points), releases);
   const shares = categoryShares(breakdown.time);
   return (
@@ -206,6 +202,7 @@ export function TopEndpoints({
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
+  const duration = useDuration();
   if (rows.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{empty}</p>;
   }
@@ -247,7 +244,7 @@ export function TopEndpoints({
               {format.number(row.count, 'compact')}
             </td>
             <td className="px-5 py-2.5 text-right text-fg-secondary tabular-nums">
-              {formatSpanDuration(row.p95_ms)}
+              {duration(row.p95_ms)}
             </td>
           </tr>
         ))}
@@ -271,6 +268,7 @@ export function TopQueries({
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
+  const duration = useDuration();
   if (rows.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{t('noQueries')}</p>;
   }
@@ -303,7 +301,7 @@ export function TopQueries({
               {format.number(row.calls, 'compact')}
             </td>
             <td className="px-5 py-2.5 text-right text-fg-secondary tabular-nums">
-              {formatSpanDuration(row.mean_ms)}
+              {duration(row.mean_ms)}
             </td>
           </tr>
         ))}
