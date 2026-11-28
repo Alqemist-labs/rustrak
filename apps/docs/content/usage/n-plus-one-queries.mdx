@@ -6,6 +6,8 @@ description: "Rustrak finds N+1 queries in the transactions Sentry SDKs send, th
 
 An N+1 is the same database query run once per record of a loop: the page loads twenty events, then the venue of each one, twenty-one queries where two would do. Rustrak looks for them in every transaction your SDK sends with tracing on (see [Performance](/usage/performance)) and raises each one as a **performance issue**, the way Sentry's "N+1 Query" issues work.
 
+An SDK that [streams its spans](/usage/performance#sdks-that-stream-spans) sends a request's spans in several pieces, so no single one holds the loop: its traces still mark the N+1 queries they contain, but no issue is raised for them yet.
+
 ## What counts as an N+1
 
 Rustrak walks a transaction's spans as Sentry does, depth first and siblings by start time, and reports two shapes:

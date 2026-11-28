@@ -401,8 +401,9 @@ fn covered_ms<'a>(spans: impl IntoIterator<Item = &'a Span>) -> f64 {
 
 /// The plain N+1 pass: Sentry's `NPlusOneDBSpanDetector`.
 fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
-    let mut parents: Vec<&str> = walk.trace.root_span_id.as_deref().into_iter().collect();
-    let is_parent = |parents: &[&str], span: &Span| {
+    let mut parents: std::collections::HashSet<&str> =
+        walk.trace.root_span_id.as_deref().into_iter().collect();
+    let is_parent = |parents: &std::collections::HashSet<&str>, span: &Span| {
         span.parent_span_id
             .as_deref()
             .is_some_and(|p| parents.contains(&p))
@@ -455,7 +456,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
             source = None;
             run.clear();
             if span.parent_span_id.is_some() {
-                parents.push(&span.span_id);
+                parents.insert(&span.span_id);
             }
             continue;
         }

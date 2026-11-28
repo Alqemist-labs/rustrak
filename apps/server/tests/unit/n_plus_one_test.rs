@@ -502,4 +502,25 @@ fn a_thousand_span_job_is_detected_in_linear_time() {
     };
     let ratio = time(&large) / time(&trace);
     assert!(ratio < 40.0, "10x the spans took {ratio:.1}x the time");
+
+    // Every query after a cache read: each read is a potential parent the
+    // repeat pass keeps, and looking one up must not grow with them.
+    let interleaved = |n: u32| {
+        let mut spans = Spans::new();
+        for i in 0..n {
+            let id = spans.add(ROOT, "cache.get", &format!("key {i}"), 0.5);
+            spans.add(
+                &id,
+                "db.sql.active_record",
+                &format!("SELECT * FROM t WHERE id = {i}"),
+                1.0,
+            );
+        }
+        spans.trace().unwrap()
+    };
+    let ratio = time(&interleaved(5000)) / time(&interleaved(500));
+    assert!(
+        ratio < 40.0,
+        "10x interleaved spans took {ratio:.1}x the time"
+    );
 }
