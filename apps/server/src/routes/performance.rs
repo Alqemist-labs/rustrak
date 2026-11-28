@@ -9,7 +9,7 @@ use crate::services::performance::{PerformanceFilter, PerformanceService, SlowQu
 use crate::services::transaction::TransactionKind;
 
 /// The slice the performance overview reads.
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct PerformanceQuery {
     /// Only this environment.
@@ -29,12 +29,13 @@ impl PerformanceQuery {
             environment: self.environment.clone().filter(|e| !e.is_empty()),
             kind: self.kind,
             period_hours: crate::routes::period::window_hours(self.period.as_deref()),
+            ..Default::default()
         }
     }
 }
 
 /// Query parameters for the slow queries list (offset-based).
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct SlowQueriesQuery {
     /// Page number (1-indexed, default: 1)
@@ -59,7 +60,7 @@ pub struct SlowQueriesQuery {
 }
 
 /// The slice one statement's page reads.
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct SlowQueryQuery {
     /// Only this environment.
@@ -172,16 +173,13 @@ pub async fn list_queries(
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
     let page = query.page.max(1);
     let per_page = crate::pagination::per_page(query.per_page)?;
-    let (queries, total) = PerformanceService::queries(
-        pool.get_ref(),
-        project_id,
-        &filter_of(&query.environment, &query.period),
-        query.query.as_deref(),
-        query.sort,
-        page,
-        per_page,
-    )
-    .await?;
+    let filter = PerformanceFilter {
+        query: query.query.clone(),
+        sort: query.sort,
+        ..filter_of(&query.environment, &query.period)
+    };
+    let (queries, total) =
+        PerformanceService::queries(pool.get_ref(), project_id, &filter, page, per_page).await?;
     Ok(HttpResponse::Ok().json(OffsetPaginatedResponse::new(queries, total, page, per_page)))
 }
 
