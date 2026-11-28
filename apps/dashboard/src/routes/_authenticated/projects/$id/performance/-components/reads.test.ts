@@ -4,6 +4,7 @@ import {
   isEndpointListAddress,
   switchView,
   validatePerformanceSearch,
+  viewOf,
   withEnvironment,
 } from './reads';
 
@@ -79,5 +80,14 @@ describe('isEndpointListAddress', () => {
     expect(isEndpointListAddress({ view: 'endpoints', sort: '-count' })).toBe(
       false,
     );
+  });
+});
+
+describe('viewOf', () => {
+  it('opens an address made for the endpoint list on the list', () => {
+    // The loader starts the open tab's reads: the list's, not the overview's.
+    expect(viewOf({ sort: '-count' })).toBe('endpoints');
+    expect(viewOf({})).toBe('overview');
+    expect(viewOf({ view: 'queries', sort: '-mean' })).toBe('queries');
   });
 });

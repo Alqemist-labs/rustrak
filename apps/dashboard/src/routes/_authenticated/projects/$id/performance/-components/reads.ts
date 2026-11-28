@@ -84,9 +84,10 @@ function codec<S extends string>(sorts: S[], defaultSort: S) {
 export const endpointsTable = codec(STATS_SORTS, 'time_spent');
 export const queriesTable = codec(QUERIES_SORTS, 'impact');
 
-/** The open tab. */
+/** The open tab; an address made for the endpoint list opens the list. */
 export function viewOf(search: PerformanceSearch): PerformanceView {
-  return search.view ?? 'overview';
+  if (search.view) return search.view;
+  return isEndpointListAddress(search) ? 'endpoints' : 'overview';
 }
 
 /** The table codec the open tab reads `q`, `sort` and `page` with. */
