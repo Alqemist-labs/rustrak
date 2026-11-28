@@ -64,6 +64,7 @@ export function OverviewFigures({
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
+  const duration = useDuration();
   const pairs = headline(overview);
   const percent = (value: number) =>
     format.number(value, { style: 'percent', maximumFractionDigits: 1 });
@@ -90,15 +91,15 @@ export function OverviewFigures({
     ],
     [
       'p50',
-      formatSpanDuration(pairs.p50.current),
+      duration(pairs.p50.current),
       <MetricDeltaText key="delta" metric={pairs.p50} />,
-      previous(pairs.p50.previous, formatSpanDuration),
+      previous(pairs.p50.previous, duration),
     ],
     [
       'p95',
-      formatSpanDuration(pairs.p95.current),
+      duration(pairs.p95.current),
       <MetricDeltaText key="delta" metric={pairs.p95} />,
-      previous(pairs.p95.previous, formatSpanDuration),
+      previous(pairs.p95.previous, duration),
     ],
     [
       t('failureRate'),

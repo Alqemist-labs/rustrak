@@ -33,6 +33,7 @@ export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
   const t = useTranslations('performance.queries.detail');
   const tDetail = useTranslations('performance.detail');
   const format = useFormatter();
+  const duration = useDuration();
   const { summary } = detail;
   const figures: [string, ReactNode, ReactNode][] = [
     [
@@ -44,13 +45,13 @@ export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
     ],
     [
       t('mean'),
-      formatSpanDuration(summary.mean_ms),
-      tDetail('p50', { time: formatSpanDuration(detail.p50_ms) }),
+      duration(summary.mean_ms),
+      tDetail('p50', { time: duration(detail.p50_ms) }),
     ],
     [
       'p95',
-      formatSpanDuration(detail.p95_ms),
-      t('max', { time: formatSpanDuration(summary.max_ms) }),
+      duration(detail.p95_ms),
+      t('max', { time: duration(summary.max_ms) }),
     ],
     [
       t('impact'),
@@ -58,7 +59,7 @@ export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
         style: 'percent',
         maximumFractionDigits: 1,
       }),
-      tDetail('totalTime', { time: formatSpanDuration(summary.total_ms) }),
+      tDetail('totalTime', { time: duration(summary.total_ms) }),
     ],
   ];
   return (
