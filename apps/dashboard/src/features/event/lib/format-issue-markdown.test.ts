@@ -25,7 +25,7 @@ function build(
     } as IssueResponse,
     {
       data,
-      event_id: '5f0c9a3e8d7b4c1a9e2f6b3d1a0c8e7f',
+      event_id: 'fedcba9876543210fedcba9876543210',
       timestamp: '2026-11-27T17:30:00Z',
       environment: 'production',
       release: 'v1.4.2',
@@ -71,7 +71,7 @@ const RAILS_EVENT = {
   tags: { handled: 'no' },
   contexts: {
     runtime: { name: 'ruby', version: '3.3.0' },
-    trace: { trace_id: '771a43a4192642f0b136d5159a501700' },
+    trace: { trace_id: '0123456789abcdef0123456789abcdef' },
   },
   breadcrumbs: {
     values: [{ category: 'sql', level: 'info', message: 'SELECT 1' }],
@@ -116,6 +116,11 @@ describe('formatIssueMarkdown', () => {
       'the fragment of a URL',
       { request: { url: 'https://a.example/cb#access_token=SEKRET&state=1' } },
       '**URL:** https://a.example/cb#access_token=[Filtered]&state=1',
+    ],
+    [
+      'a query string, not a name without a value',
+      { request: { url: 'https://a.example/?token=SEKRET#/auth/callback' } },
+      '**URL:** https://a.example/?token=[Filtered]#/auth/callback',
     ],
     [
       'a query string',
@@ -276,7 +281,7 @@ describe('formatIssueMarkdown', () => {
     expect(md).not.toContain('1.2.3.4');
     expect(md).toContain('- **handled:** no');
     expect(md).toContain('**Runtime:** ruby 3.3.0');
-    expect(md).toContain('**Trace ID:** `771a43a4192642f0b136d5159a501700`');
+    expect(md).toContain('**Trace ID:** `0123456789abcdef0123456789abcdef`');
   });
 
   it('keeps the sections in reading order', () => {

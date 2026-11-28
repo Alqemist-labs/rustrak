@@ -139,7 +139,10 @@ function filterQuery(query: string): string {
     .split('&')
     .map((pair) => {
       const [name = ''] = new URLSearchParams(pair).keys();
-      return isSensitive(name) ? `${pair.split('=', 1)[0]}=${FILTERED}` : pair;
+      const [raw, value] = pair.split('=', 2);
+      return value !== undefined && isSensitive(name)
+        ? `${raw}=${FILTERED}`
+        : pair;
     })
     .join('&');
 }
@@ -213,7 +216,7 @@ function frameLines(frame: StackFrame): string[] {
   if (!frame.in_app) return [header];
 
   const source = buildFrameContextLines(frame);
-  const width = String(source.at(-1)?.lineNumber).length;
+  const width = String(Math.max(...source.map((l) => l.lineNumber))).length;
   const vars = json(frame.vars);
   return [
     `${header}  [in app]`,
