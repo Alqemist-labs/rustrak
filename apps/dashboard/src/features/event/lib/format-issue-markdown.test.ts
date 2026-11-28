@@ -138,6 +138,7 @@ describe('formatIssueMarkdown', () => {
             message: 'GET https://api.example.com/x?api_key=MSG',
             data: {
               url: 'https://api.example.com/x?api_key=DATA',
+              to: '/reset?token=NAV',
               password: 'P',
             },
           },
@@ -152,7 +153,7 @@ describe('formatIssueMarkdown', () => {
     );
     expect(out).toContain('GET https://api.example.com/x?api_key=[Filtered]');
     expect(out).toContain('"password":"[Filtered]"');
-    expect(out).not.toMatch(/admin|hunter2|FRAG|REF\b|TAG|MSG|DATA|"P"/);
+    expect(out).not.toMatch(/admin|hunter2|FRAG|REF\b|TAG|MSG|DATA|NAV|"P"/);
     expect(build({ request: { url: '/orders?token=T' } })).toContain(
       '**URL:** /orders?token=[Filtered]',
     );

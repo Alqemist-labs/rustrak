@@ -87,9 +87,11 @@ function redactUrl(url: string): string {
     );
 }
 
-/** Every URL in a text redacted; the rest as it is. */
+/** A path, or every URL in a text, redacted; the rest as it is. */
 function redactUrls(text: string): string {
-  return text.replace(/\b[a-z][\w+.-]*:\/\/[^\s"'<>]+/gi, redactUrl);
+  return text.startsWith('/')
+    ? redactUrl(text)
+    : text.replace(/\b[a-z][\w+.-]*:\/\/[^\s"'<>]+/gi, redactUrl);
 }
 
 /** A line break would end the list item the value sits in. */
@@ -222,7 +224,6 @@ function exceptionSection(values: ExceptionValue[]): string[] {
 function requestSection(request: unknown): string[] {
   if (!isRecord(request)) return [];
   const { query_string: query } = request;
-  const url = str(request.url);
   const headers = pairs(request.headers);
   const kept = headers.flatMap(([name, value]) =>
     KEPT_HEADERS.has(name.toLowerCase()) &&
@@ -235,7 +236,7 @@ function requestSection(request: unknown): string[] {
   );
   const head = list(
     item('Method', str(request.method)),
-    item('URL', url && redactUrl(url)),
+    item('URL', str(request.url)),
     item('Headers', kept.join('; '), MAX_TEXT),
     item(
       'Query string',
@@ -297,9 +298,7 @@ function breadcrumbSection(breadcrumbs: Breadcrumb[]): string[] {
       Number.isNaN(time.getTime()) ? '' : time.toISOString(),
       label && `[${label}]`,
       crumb.message && oneLine(crumb.message, 300),
-      crumb.data && Object.keys(crumb.data).length > 0
-        ? json(crumb.data, 300)
-        : '',
+      crumb.data && json(crumb.data, 300),
     ];
     return `- ${parts.filter(Boolean).join(' ')}`;
   });
