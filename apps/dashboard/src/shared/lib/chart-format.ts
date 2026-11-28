@@ -23,8 +23,24 @@ export function isDaily(buckets: readonly { bucket: string }[]): boolean {
     : false;
 }
 
-/** A duration on a chart axis: whole milliseconds, or seconds to one place. */
-export function axisDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  return `${Number((ms / 1000).toFixed(1))} s`;
+/** Writes a number to at most so many places, in the reader's language. */
+export type PlacesFormat = (
+  value: number,
+  maximumFractionDigits: number,
+) => string;
+
+/** English digits, for a caller with no reader: Storybook, a test. */
+const plainPlaces: PlacesFormat = (value, places) =>
+  String(Number(value.toFixed(places)));
+
+/**
+ * A duration on a chart axis: whole milliseconds, or seconds to one place,
+ * its number written by `number` (`1,3 s` in French).
+ */
+export function axisDuration(
+  ms: number,
+  number: PlacesFormat = plainPlaces,
+): string {
+  if (ms < 1000) return `${number(Math.round(ms), 0)} ms`;
+  return `${number(ms / 1000, 1)} s`;
 }
