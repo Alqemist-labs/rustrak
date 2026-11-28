@@ -318,7 +318,9 @@
       "markSpam": "スパムとしてマーク",
       "moveToInbox": "受信トレイに移動",
       "resolveInCurrentRelease": "現在のリリースで解決済みにする",
-      "resolveInAnotherRelease": "別のリリースで解決済みにする…"
+      "resolveInAnotherRelease": "別のリリースで解決済みにする…",
+      "copyForAgent": "AI エージェント用にコピー",
+      "copyForAgentDone": "イシューを AI エージェント用にコピーしました"
     },
     "toasts": {
       "updateFailed": "イシューの更新に失敗しました",

@@ -18,12 +18,12 @@ export function useCopyForAgent({
   event: EventDetailResponse;
   projectId: number;
 }): MenuAction {
-  const t = useTranslations('projectPages');
+  const t = useTranslations('issues');
   const { copy } = useCopy();
 
   return {
     id: 'copy-for-agent',
-    label: t('event.copyForAgent'),
+    label: t('actions.copyForAgent'),
     icon: AgentsIcon,
     onSelect: () =>
       copy(
@@ -32,7 +32,7 @@ export function useCopyForAgent({
           event,
           issueUrl: `${window.location.origin}/projects/${projectId}/issues/${issue.id}`,
         }),
-        t('event.copyForAgentDone'),
+        t('actions.copyForAgentDone'),
       ),
   };
 }

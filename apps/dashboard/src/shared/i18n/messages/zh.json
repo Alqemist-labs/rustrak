@@ -318,7 +318,9 @@
       "markSpam": "标记为垃圾",
       "moveToInbox": "移回收件箱",
       "resolveInCurrentRelease": "在当前版本中解决",
-      "resolveInAnotherRelease": "在其他版本中解决…"
+      "resolveInAnotherRelease": "在其他版本中解决…",
+      "copyForAgent": "复制给 AI 智能体",
+      "copyForAgentDone": "已复制问题，可粘贴给 AI 智能体"
     },
     "toasts": {
       "updateFailed": "更新问题失败",
@@ -2069,8 +2071,6 @@
       "sectionTags": "标签",
       "formatPlainText": "纯文本",
       "formatJson": "JSON",
-      "copyForAgent": "复制给 AI 代理",
-      "copyForAgentDone": "已复制问题，可粘贴给 AI 代理",
       "noEventsYet": "暂无事件",
       "noEventsDescription": "此问题已创建，但尚未记录任何事件。一旦您的应用发送事件，它们就会显示在这里。",
       "sectionFeedback": "反馈",

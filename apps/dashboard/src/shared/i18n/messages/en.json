@@ -318,7 +318,9 @@
       "markSpam": "Mark as spam",
       "moveToInbox": "Move to inbox",
       "resolveInCurrentRelease": "Resolve in current release",
-      "resolveInAnotherRelease": "Resolve in another release…"
+      "resolveInAnotherRelease": "Resolve in another release…",
+      "copyForAgent": "Copy for AI agent",
+      "copyForAgentDone": "Issue copied for your AI agent"
     },
     "toasts": {
       "updateFailed": "Failed to update issues",
@@ -2069,8 +2071,6 @@
       "sectionTags": "Tags",
       "formatPlainText": "Plain Text",
       "formatJson": "JSON",
-      "copyForAgent": "Copy for AI agent",
-      "copyForAgentDone": "Issue copied for your AI agent",
       "noEventsYet": "No Events Yet",
       "noEventsDescription": "This issue has been created but no events have been recorded yet. Events will appear here once your application sends them.",
       "sectionFeedback": "Feedback",
