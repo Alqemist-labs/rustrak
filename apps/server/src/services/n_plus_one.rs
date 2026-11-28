@@ -585,6 +585,16 @@ fn cycle_problem(
     pattern: &[&Step],
     spans: &[&Step],
 ) -> Option<Problem> {
+    // A cycle followed again after a break starts from the last full
+    // pattern, which can be the loop two or three times over: counted in
+    // records, it is the loop once.
+    let period = (1..=pattern.len())
+        .find(|&p| {
+            pattern.len() % p == 0
+                && (p..pattern.len()).all(|i| pattern[i].key == pattern[i % p].key)
+        })
+        .unwrap_or(pattern.len());
+    let pattern = &pattern[..period];
     let repeats = spans.len() / pattern.len();
     if repeats < config.min_cycle_repeats {
         return None;

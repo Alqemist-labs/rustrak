@@ -145,7 +145,15 @@ impl PerformanceIssues {
         let config = processors.performance.config.clone();
         // Fingerprinting a thousand queries is CPU work: off the runtime.
         let (detection, problems) = tokio::task::spawn_blocking(move || {
+            let started = std::time::Instant::now();
             let problems = n_plus_one::detect(&detection.trace, &config);
+            log::debug!(
+                "N+1 detection: {} spans of {} in {:?}, {} found",
+                detection.trace.spans.len(),
+                detection.transaction,
+                started.elapsed(),
+                problems.len()
+            );
             (detection, problems)
         })
         .await

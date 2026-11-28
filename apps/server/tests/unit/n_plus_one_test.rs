@@ -353,6 +353,37 @@ fn a_loop_straight_under_the_transaction_is_reported() {
 }
 
 #[test]
+fn a_loop_that_skips_a_query_now_and_then_is_counted_in_records() {
+    // A sitemap job: an `exists?` per venue, and a `count` only for the
+    // venues that have events, so the two-query loop breaks now and then.
+    let mut spans = Spans::new();
+    for venue in 0..60 {
+        spans.add(
+            ROOT,
+            "db.sql.active_record",
+            &format!(
+                r#"SELECT 1 AS one FROM "events" WHERE "events"."venue_id" = {venue} LIMIT 1"#
+            ),
+            6.0,
+        );
+        if venue % 9 != 4 {
+            spans.add(
+                ROOT,
+                "db.sql.active_record",
+                &format!(r#"SELECT COUNT(*) FROM "events" WHERE "events"."venue_id" = {venue}"#),
+                6.0,
+            );
+        }
+    }
+    let problems = spans.detect();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let problem = &problems[0];
+    assert_eq!(problem.pattern.len(), 2, "{:?}", problem.pattern);
+    assert_eq!(problem.repeats * 2, problem.offender_span_ids.len());
+    assert!(problem.repeats >= 30, "{}", problem.repeats);
+}
+
+#[test]
 fn one_query_repeated_in_two_places_is_one_problem() {
     let mut spans = Spans::with_view();
     spans.query(EVENTS, 4.0);
