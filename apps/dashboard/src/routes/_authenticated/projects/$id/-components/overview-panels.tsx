@@ -16,7 +16,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import { IssueRow } from '@/features/issue/ui/components/issue-row';
 import { withPreviousPeriod } from '@/features/project/lib/overview-series';
 import { isDaily } from '@/shared/lib/chart-format';
-import { isReleasePeriod, overviewInterval } from '@/shared/lib/period';
+import { overviewInterval } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { LoadFailure } from '@/shared/ui/components/load-failure';
 import { MetricDeltaText } from '@/shared/ui/components/metric-delta';
@@ -208,11 +208,14 @@ export function ErrorVolumePanel({
   reads,
   filters,
   compare,
+  sinceDeploy,
   onCompareChange,
 }: {
   reads: OverviewReads;
   filters: OverviewFilters;
   compare: boolean;
+  /** The window starts at a release: the one before is before the deploy. */
+  sinceDeploy: boolean;
   onCompareChange: (compare: boolean) => void;
 }) {
   const t = useTranslations('projectPages.overview');
@@ -248,11 +251,8 @@ export function ErrorVolumePanel({
           size="sm"
           icon={CompareIcon}
           selected={compare}
-          // All time has no period before it to compare with. Since a
-          // release, the window before is as long as the time since the
-          // deploy, which the chart cannot ask for in hours; the figures
-          // above still compare with it.
-          disabled={!filters.period || isReleasePeriod(filters.period)}
+          // All time has no period before it to compare with.
+          disabled={!filters.period}
           onClick={() => onCompareChange(!compare)}
         >
           {t('compare')}
@@ -278,7 +278,7 @@ export function ErrorVolumePanel({
               series={[
                 {
                   key: 'total',
-                  label: t('thisPeriod'),
+                  label: t(sinceDeploy ? 'sinceDeploy' : 'thisPeriod'),
                   color: 'var(--sev-error)',
                 },
                 // No comparison means no line, rather than a line of zeros
@@ -287,7 +287,9 @@ export function ErrorVolumePanel({
                   ? [
                       {
                         key: 'previous',
-                        label: t('previousPeriod'),
+                        label: t(
+                          sinceDeploy ? 'beforeDeploy' : 'previousPeriod',
+                        ),
                         color: 'var(--chart-muted)',
                       },
                     ]

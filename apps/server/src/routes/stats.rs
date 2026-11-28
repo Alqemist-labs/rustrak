@@ -27,6 +27,9 @@ pub struct EventTimeseriesQuery {
     pub environment: Option<String>,
     /// Only events from this release.
     pub release: Option<String>,
+    /// The window of the same length just before this one instead (before
+    /// the deploy, for `release`), in the same buckets. Empty for all time.
+    pub previous: Option<bool>,
 }
 
 impl EventTimeseriesQuery {
@@ -57,6 +60,7 @@ impl EventTimeseriesQuery {
         ("interval" = Option<i64>, Query, description = "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release', down to a minute."),
         ("environment" = Option<String>, Query, description = "Only events from this environment. Omit for every environment."),
         ("release" = Option<String>, Query, description = "Only events from this release. Omit for every release."),
+        ("previous" = Option<bool>, Query, description = "Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time."),
     ),
     responses(
         (status = 200, description = "Time-bucketed error-event volume by severity", body = Vec<EventTimeseriesPoint>),
@@ -82,17 +86,29 @@ pub async fn get_event_timeseries(
         query.period.as_deref(),
     )
     .await?;
-    let points = StatsService::event_timeseries(
-        pool.get_ref(),
-        project_id,
-        window,
-        query.interval_secs(window.as_ref()),
-        Scope {
-            environment: query.environment.as_deref(),
-            release: query.release.as_deref(),
-        },
-    )
-    .await?;
+    let interval_secs = query.interval_secs(window.as_ref());
+    let scope = Scope {
+        environment: query.environment.as_deref(),
+        release: query.release.as_deref(),
+    };
+    let points = match (query.previous.unwrap_or(false), window) {
+        // Nothing comes before all time.
+        (true, None) => Vec::new(),
+        (true, Some(window)) => {
+            StatsService::previous_event_timeseries(
+                pool.get_ref(),
+                project_id,
+                window,
+                interval_secs,
+                scope,
+            )
+            .await?
+        }
+        (false, window) => {
+            StatsService::event_timeseries(pool.get_ref(), project_id, window, interval_secs, scope)
+                .await?
+        }
+    };
 
     Ok(HttpResponse::Ok().json(points))
 }

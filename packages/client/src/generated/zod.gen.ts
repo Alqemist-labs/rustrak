@@ -4010,7 +4010,8 @@ export const zStatsGetEventTimeseriesQuery = z.object({
     period: z.optional(z.string()),
     interval: z.optional(z.int()),
     environment: z.optional(z.string()),
-    release: z.optional(z.string())
+    release: z.optional(z.string()),
+    previous: z.optional(z.boolean())
 });
 
 /**

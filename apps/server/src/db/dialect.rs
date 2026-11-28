@@ -57,6 +57,17 @@ pub(crate) fn since_utc(column: &str, start: Option<DateTime<Utc>>) -> String {
     format!("{column} >= {}", utc_literal(start))
 }
 
+/// `column` is before `end`, for the same columns as [`since_utc`]; true
+/// without one. Cut to whole seconds as [`since_utc`] cuts its bound, so a
+/// window bounded here and the one [`since_utc`] starts at `end` share no
+/// row and miss none.
+pub(crate) fn before_utc(column: &str, end: Option<DateTime<Utc>>) -> String {
+    let Some(end) = end else {
+        return "1 = 1".to_string();
+    };
+    format!("{column} < {}", utc_literal(end))
+}
+
 /// [`compare_time`] for a column [`since_utc`] can compare as stored. Only
 /// `>=` and `<`: with the bound cut to whole seconds those two are the
 /// comparisons `datetime()` made.

@@ -1955,6 +1955,8 @@
       "eventsInWindow": "此时间范围内 {count} 个事件",
       "thisPeriod": "本期",
       "previousPeriod": "上期",
+      "sinceDeploy": "本次部署后",
+      "beforeDeploy": "本次部署前",
       "levelError": "错误",
       "levelWarning": "警告",
       "levelInfo": "信息",

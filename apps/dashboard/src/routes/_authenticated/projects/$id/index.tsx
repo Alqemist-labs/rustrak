@@ -6,6 +6,7 @@ import { PlatformIcon } from 'platformicons';
 import { useFormatter, useTranslations } from 'use-intl';
 import { PluginWidgets } from '@/features/plugin/ui/components/plugin-widgets';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { savedViewQueries } from '@/features/saved-view/api/queries';
 import { SavedViews } from '@/features/saved-view/ui/components/saved-views';
 import { useEntryView } from '@/features/saved-view/ui/hooks/use-entry-view';
@@ -49,10 +50,8 @@ function overviewFilters(projectId: number, search: OverviewSearch) {
     environment: search.environment,
     release: search.release,
   };
-  // Nothing comes before all time, so there is nothing to compare it with;
-  // the chart cannot ask for the window before a release (see the panel).
-  const compare =
-    !!search.compare && period !== undefined && !isReleasePeriod(period);
+  // Nothing comes before all time, so there is nothing to compare it with.
+  const compare = !!search.compare && period !== undefined;
   return { choice, filters, compare };
 }
 
@@ -144,6 +143,11 @@ function ProjectScreen({ project }: { project?: ProjectResponse }) {
   const { choice, filters, compare } = overviewFilters(projectId, search);
   const live = overviewReads(filters, compare);
   const reads = project ? live : heldReads(live);
+  // The read the filters already make: compared since a release, the window
+  // before is before that deploy, unless there is none to start from.
+  const latest = useLatestRelease(projectId, search.environment, {
+    enabled: !!project,
+  });
 
   return (
     // On a phone the header scrolls away with the page: held in place, the
@@ -227,6 +231,7 @@ function ProjectScreen({ project }: { project?: ProjectResponse }) {
           reads={reads}
           filters={filters}
           compare={compare}
+          sinceDeploy={isReleasePeriod(filters.period) && !!latest}
           onCompareChange={(next) =>
             navigate({
               search: (prev) => ({ ...prev, compare: next || undefined }),

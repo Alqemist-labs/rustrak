@@ -1955,6 +1955,8 @@
       "eventsInWindow": "{count} eventos en este periodo",
       "thisPeriod": "Este periodo",
       "previousPeriod": "Periodo anterior",
+      "sinceDeploy": "Desde este despliegue",
+      "beforeDeploy": "Antes de este despliegue",
       "levelError": "Error",
       "levelWarning": "Warning",
       "levelInfo": "Info",
