@@ -87,9 +87,9 @@ describe('categoryShares', () => {
 describe('queryHref', () => {
   it('keeps the window and the environment', () => {
     expect(
-      queryHref(3, 'c2f9fe0abc0efd02', { period: '7d', environment: 'prod' }),
+      queryHref(3, '0000000000000000', { period: '7d', environment: 'prod' }),
     ).toBe(
-      '/projects/3/performance/queries/c2f9fe0abc0efd02?period=7d&environment=prod',
+      '/projects/3/performance/queries/0000000000000000?period=7d&environment=prod',
     );
     expect(queryHref(3, 'ab')).toBe('/projects/3/performance/queries/ab');
   });
