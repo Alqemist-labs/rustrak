@@ -26,6 +26,7 @@ import { MonitorStatus } from '@/features/monitor/ui/components/monitor-status';
 import { ScheduleText } from '@/features/monitor/ui/components/schedule-text';
 import { TimelinePeriodFilter } from '@/features/monitor/ui/components/timeline-period';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { searchOneOf, searchPage } from '@/shared/lib/search-params';
 import {
   DetailBody,
@@ -97,6 +98,7 @@ function MonitorPage() {
   const navigate = Route.useNavigate();
   const projectId = params.id;
   const period = live.period ?? DEFAULT_PERIOD;
+  const latest = useLatestRelease(projectId, undefined);
   const reads = monitorReads(params, search);
   const { data: project } = useSuspenseQuery(projectQueries.detail(projectId));
   const { data: monitor } = useSuspenseQuery(reads.monitor);
@@ -137,6 +139,7 @@ function MonitorPage() {
           {waiting ? null : (
             <TimelinePeriodFilter
               period={period}
+              release={latest}
               onChange={(next) =>
                 navigate({
                   search: (prev) => ({

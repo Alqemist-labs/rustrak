@@ -12,6 +12,7 @@ import { useEntryView } from '@/features/saved-view/ui/hooks/use-entry-view';
 import {
   apiPeriod,
   DEFAULT_PERIOD,
+  isReleasePeriod,
   PERIOD_CHOICES,
   type PeriodChoice,
 } from '@/shared/lib/period';
@@ -48,8 +49,10 @@ function overviewFilters(projectId: number, search: OverviewSearch) {
     environment: search.environment,
     release: search.release,
   };
-  // Nothing comes before all time, so there is nothing to compare it with.
-  const compare = !!search.compare && period !== undefined;
+  // Nothing comes before all time, so there is nothing to compare it with;
+  // the chart cannot ask for the window before a release (see the panel).
+  const compare =
+    !!search.compare && period !== undefined && !isReleasePeriod(period);
   return { choice, filters, compare };
 }
 

@@ -38,19 +38,32 @@ pub struct ListLogsQuery {
     /// Only the logs whose message contains this, ignoring case.
     pub query: Option<String>,
 
-    /// Only this window (`24h`, `7d`, `14d`...); all time if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out); all time if absent.
     pub period: Option<String>,
 }
 
 impl ListLogsQuery {
-    pub fn filters(&self) -> crate::services::log::LogFilters {
-        crate::services::log::LogFilters {
+    pub async fn filters(
+        &self,
+        pool: &DbPool,
+        project_id: i32,
+    ) -> AppResult<crate::services::log::LogFilters> {
+        let environment = self.environment.clone().filter(|e| !e.is_empty());
+        let window = crate::routes::period::resolve(
+            pool,
+            project_id,
+            environment.as_deref(),
+            self.period.as_deref(),
+        )
+        .await?;
+        Ok(crate::services::log::LogFilters {
             level: self.level.clone().filter(|l| !l.is_empty()),
             trace_id: self.trace_id.clone().filter(|t| !t.is_empty()),
             query: self.query.clone(),
-            environment: self.environment.clone().filter(|e| !e.is_empty()),
-            period_hours: crate::routes::period::parse_period_hours(self.period.as_deref()),
-        }
+            environment,
+            window,
+        })
     }
 }
 
@@ -70,19 +83,32 @@ pub struct LogVolumeQuery {
     /// Only the logs whose message contains this, ignoring case.
     pub query: Option<String>,
 
-    /// Only this window (`24h`, `7d`, `14d`...); since the oldest log if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release`); since the
+    /// oldest log if absent.
     pub period: Option<String>,
 }
 
 impl LogVolumeQuery {
-    pub fn filters(&self) -> crate::services::log::LogFilters {
-        crate::services::log::LogFilters {
+    pub async fn filters(
+        &self,
+        pool: &DbPool,
+        project_id: i32,
+    ) -> AppResult<crate::services::log::LogFilters> {
+        let environment = self.environment.clone().filter(|e| !e.is_empty());
+        let window = crate::routes::period::resolve(
+            pool,
+            project_id,
+            environment.as_deref(),
+            self.period.as_deref(),
+        )
+        .await?;
+        Ok(crate::services::log::LogFilters {
             level: self.level.clone().filter(|l| !l.is_empty()),
             trace_id: self.trace_id.clone().filter(|t| !t.is_empty()),
             query: self.query.clone(),
-            environment: self.environment.clone().filter(|e| !e.is_empty()),
-            period_hours: crate::routes::period::parse_period_hours(self.period.as_deref()),
-        }
+            environment,
+            window,
+        })
     }
 }
 
@@ -117,7 +143,7 @@ pub async fn list_logs(
     let page = query.page.max(1);
     let per_page = crate::pagination::per_page(query.per_page)?;
 
-    let filters = query.filters();
+    let filters = query.filters(pool.get_ref(), project_id).await?;
 
     let (logs, total_count) =
         LogService::list_offset(pool.get_ref(), project_id, page, per_page, &filters).await?;
@@ -157,7 +183,12 @@ pub async fn get_log_volume(
 
     actor.require(Resource::Logs, Action::Read, Some(project_id))?;
 
-    let points = LogService::volume(pool.get_ref(), project_id, &query.filters()).await?;
+    let points = LogService::volume(
+        pool.get_ref(),
+        project_id,
+        &query.filters(pool.get_ref(), project_id).await?,
+    )
+    .await?;
     Ok(HttpResponse::Ok().json(points))
 }
 

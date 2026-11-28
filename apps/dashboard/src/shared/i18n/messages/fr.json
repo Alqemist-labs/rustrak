@@ -1977,6 +1977,12 @@
         "14d": "14 derniers jours",
         "30d": "30 derniers jours",
         "90d": "90 derniers jours",
+        "release": "Depuis la dernière version",
+        "releaseOf": "Depuis {version}",
+        "releaseNone": "Aucune version pour l’instant",
+        "releaseTooOld": "La dernière version a plus de 90 jours",
+        "releaseFallback": "90 j, aucune version",
+        "releaseDeployed": "Déployée le {day} à {time}",
         "all": "Tout l’historique",
         "allShort": "Tout"
       },
@@ -2851,11 +2857,6 @@
     "pageOf": "Page {page} sur {total}",
     "newer": "Check-ins plus récents",
     "older": "Check-ins plus anciens",
-    "periods": {
-      "24h": "Dernières 24 heures",
-      "7d": "7 derniers jours",
-      "30d": "30 derniers jours"
-    },
     "legend": {
       "timeout": "Délai dépassé (plus de {count} min)",
       "missed": "Manqué (aucun check-in en {count} min)"
@@ -2990,6 +2991,7 @@
       "throughput": "Débit",
       "perMinute": "{rate}/min",
       "previous": "Avant : {value}",
+      "previousRelease": "Avant ce déploiement : {value}",
       "failureRate": "Taux d'échec",
       "responseTime": "Temps de réponse",
       "breakdown": "Où passe le temps",

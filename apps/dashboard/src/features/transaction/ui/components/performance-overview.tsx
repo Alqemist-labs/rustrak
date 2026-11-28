@@ -58,8 +58,11 @@ interface OverviewScope {
  */
 export function OverviewFigures({
   overview,
+  sinceRelease = false,
 }: {
   overview: PerformanceOverview;
+  /** The window starts at a release: the one before is before the deploy. */
+  sinceRelease?: boolean;
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
@@ -68,7 +71,11 @@ export function OverviewFigures({
     format.number(value, { style: 'percent', maximumFractionDigits: 1 });
   const tone = failureTone(pairs.failureRate.current);
   const previous = (value: number | null, text: (v: number) => string) =>
-    value === null ? null : t('previous', { value: text(value) });
+    value === null
+      ? null
+      : t(sinceRelease ? 'previousRelease' : 'previous', {
+          value: text(value),
+        });
   const perMinute = (value: number) =>
     format.number(value, { maximumFractionDigits: value < 10 ? 2 : 0 });
 

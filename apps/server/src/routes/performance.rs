@@ -14,8 +14,8 @@ use crate::services::transaction::TransactionKind;
 pub struct PerformanceQuery {
     /// Only this environment.
     pub environment: Option<String>,
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
     /// Only web requests or only background jobs (`queue.*`); both when
     /// absent.
@@ -24,11 +24,11 @@ pub struct PerformanceQuery {
 }
 
 impl PerformanceQuery {
-    fn filter(&self) -> PerformanceFilter {
-        PerformanceFilter {
+    async fn filter(&self, pool: &DbPool, project_id: i32) -> AppResult<PerformanceFilter> {
+        Ok(PerformanceFilter {
             kind: self.kind,
-            ..filter_of(&self.environment, &self.period)
-        }
+            ..filter_of(pool, project_id, &self.environment, &self.period).await?
+        })
     }
 }
 
@@ -46,8 +46,8 @@ pub struct SlowQueriesQuery {
     pub per_page: i64,
     /// Only this environment.
     pub environment: Option<String>,
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
     /// Only the statements run by web requests or by background jobs
     /// (`queue.*`), through their transaction; both when absent.
@@ -67,18 +67,33 @@ pub struct SlowQueriesQuery {
 pub struct SlowQueryQuery {
     /// Only this environment.
     pub environment: Option<String>,
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
 }
 
 /// A window's filter from the parts every read takes.
-fn filter_of(environment: &Option<String>, period: &Option<String>) -> PerformanceFilter {
-    PerformanceFilter {
-        environment: environment.clone().filter(|e| !e.is_empty()),
-        period_hours: crate::routes::period::window_hours(period.as_deref()),
-        ..Default::default()
-    }
+async fn filter_of(
+    pool: &DbPool,
+    project_id: i32,
+    environment: &Option<String>,
+    period: &Option<String>,
+) -> AppResult<PerformanceFilter> {
+    let environment = environment.clone().filter(|e| !e.is_empty());
+    let window = crate::routes::period::resolve_window(
+        pool,
+        project_id,
+        environment.as_deref(),
+        period.as_deref(),
+    )
+    .await?;
+    Ok(PerformanceFilter {
+        environment,
+        window,
+        kind: None,
+        query: None,
+        sort: SlowQuerySort::default(),
+    })
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(
@@ -108,8 +123,8 @@ pub async fn get_overview(
 ) -> AppResult<HttpResponse> {
     let project_id = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let overview =
-        PerformanceService::overview(pool.get_ref(), project_id, &query.filter()).await?;
+    let filter = query.filter(pool.get_ref(), project_id).await?;
+    let overview = PerformanceService::overview(pool.get_ref(), project_id, &filter).await?;
     Ok(HttpResponse::Ok().json(overview))
 }
 
@@ -140,8 +155,8 @@ pub async fn get_breakdown(
 ) -> AppResult<HttpResponse> {
     let project_id = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let breakdown =
-        PerformanceService::breakdown(pool.get_ref(), project_id, &query.filter()).await?;
+    let filter = query.filter(pool.get_ref(), project_id).await?;
+    let breakdown = PerformanceService::breakdown(pool.get_ref(), project_id, &filter).await?;
     Ok(HttpResponse::Ok().json(breakdown))
 }
 
@@ -178,7 +193,7 @@ pub async fn list_queries(
         query: query.query.clone(),
         kind: query.kind,
         sort: query.sort,
-        ..filter_of(&query.environment, &query.period)
+        ..filter_of(pool.get_ref(), project_id, &query.environment, &query.period).await?
     };
     let (queries, total) =
         PerformanceService::queries(pool.get_ref(), project_id, &filter, page, per_page).await?;
@@ -213,14 +228,10 @@ pub async fn get_query(
 ) -> AppResult<HttpResponse> {
     let (project_id, query_id) = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let detail = PerformanceService::query(
-        pool.get_ref(),
-        project_id,
-        &query_id,
-        &filter_of(&query.environment, &query.period),
-    )
-    .await?
-    .ok_or_else(|| AppError::NotFound(format!("No call of query {query_id} in the window")))?;
+    let filter = filter_of(pool.get_ref(), project_id, &query.environment, &query.period).await?;
+    let detail = PerformanceService::query(pool.get_ref(), project_id, &query_id, &filter)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("No call of query {query_id} in the window")))?;
     Ok(HttpResponse::Ok().json(detail))
 }
 

@@ -9,6 +9,7 @@ import type {
   ReleaseHealthRow,
   ReleasesGetData,
   ReleasesListData,
+  ReleasesListStartsData,
   ReleasesNewIssuesData,
   SessionsGetSummaryData,
   SessionsGetTimeseriesData,
@@ -19,6 +20,7 @@ import { orThrow } from '@/shared/api/query';
 import { api } from '@/shared/api/rustrak';
 
 type ReleasesListQuery = NonNullable<ReleasesListData['query']>;
+type ReleaseStartsQuery = NonNullable<ReleasesListStartsData['query']>;
 type ReleaseQuery = NonNullable<ReleasesGetData['query']>;
 type NewIssuesQuery = NonNullable<ReleasesNewIssuesData['query']>;
 type SessionSummaryQuery = NonNullable<SessionsGetSummaryData['query']>;
@@ -33,6 +35,22 @@ const MAX_RELEASE_PAGES = 20;
 
 export const releaseQueries = {
   all: (projectId: number) => [...projectScope(projectId), 'releases'] as const,
+  /**
+   * When the releases went out: the latest, which a window since the latest
+   * release starts at, and the ones that went out in the window.
+   */
+  starts: (projectId: number, query: ReleaseStartsQuery) =>
+    queryOptions({
+      queryKey: [...releaseQueries.all(projectId), 'starts', query],
+      queryFn: ({ signal }) =>
+        orThrow(
+          api().releases.listStarts({
+            path: { project_id: projectId },
+            query,
+            signal,
+          }),
+        ),
+    }),
   /**
    * One page of a project's releases, newest first, each with its events, new
    * issues, environments and session health in the window.

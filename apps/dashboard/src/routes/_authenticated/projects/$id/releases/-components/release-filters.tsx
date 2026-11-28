@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import type { PeriodChoice } from '@/shared/lib/period';
 import {
   EnvironmentSegment,
@@ -31,6 +32,9 @@ export function ReleaseFilters({
       enabled: !held,
       subscribed: !held,
     }).data ?? [];
+  const latest = useLatestRelease(projectId, scope.environment, {
+    enabled: !held,
+  });
 
   return (
     <ScopeBar>
@@ -41,6 +45,7 @@ export function ReleaseFilters({
       />
       <PeriodSegment
         period={scope.period}
+        release={latest}
         onChange={(period) => onChange({ period })}
       />
     </ScopeBar>

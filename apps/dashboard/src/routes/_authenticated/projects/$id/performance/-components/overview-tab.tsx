@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import {
   TRANSACTION_KINDS,
   type TransactionKind,
@@ -24,7 +25,11 @@ import {
   TopEndpoints,
   TopQueries,
 } from '@/features/transaction/ui/components/performance-overview';
-import { DEFAULT_PERIOD, PERFORMANCE_PERIODS } from '@/shared/lib/period';
+import {
+  DEFAULT_PERIOD,
+  isReleasePeriod,
+  PERFORMANCE_PERIODS,
+} from '@/shared/lib/period';
 import {
   EnvironmentSegment,
   PeriodSegment,
@@ -92,6 +97,7 @@ export function OverviewScopeBar({
       enabled: !held,
       subscribed: !held,
     }).data ?? [];
+  const latest = useLatestRelease(projectId, environment, { enabled: !held });
   return (
     <div className="flex flex-wrap items-center gap-2">
       <KindToggle kind={search.kind} onChange={(kind) => onChange({ kind })} />
@@ -104,6 +110,7 @@ export function OverviewScopeBar({
         <PeriodSegment
           choices={PERFORMANCE_PERIODS}
           period={search.period ?? DEFAULT_PERIOD}
+          release={latest}
           onChange={(value) => onChange({ period: value })}
         />
       </ScopeBar>
@@ -152,7 +159,10 @@ export function OverviewTab({
     >
       {scopeBar}
       {overview ? (
-        <OverviewFigures overview={overview} />
+        <OverviewFigures
+          overview={overview}
+          sinceRelease={isReleasePeriod(search.period)}
+        />
       ) : (
         <PanelPlaceholder height={92} />
       )}

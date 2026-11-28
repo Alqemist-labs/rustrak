@@ -3,6 +3,7 @@
 //! into shapes, and the figures of a window and the one before it.
 
 use chrono::{Duration, TimeZone, Utc};
+use rustrak::routes::period::Window;
 use rustrak::services::performance::{
     attribute, overview_of, query_id, Category, RawGroup, Shapes, SlowQuerySort, TransactionSample,
 };
@@ -145,7 +146,8 @@ fn the_window_and_the_one_before_are_counted_apart() {
         at(30, 1000.0, false),
     ];
 
-    let overview = overview_of(&samples, now, 24, true);
+    let window = Window::since(now - Duration::hours(24), now);
+    let overview = overview_of(&samples, &window, true);
     assert_eq!(overview.current.count, 3);
     assert_eq!(overview.current.failures, 1);
     assert_eq!(overview.current.p50_ms, 200.0);
@@ -167,7 +169,8 @@ fn the_window_and_the_one_before_are_counted_apart() {
 #[test]
 fn an_empty_window_is_zeros_and_ninety_days_have_no_previous() {
     let now = Utc::now();
-    let overview = overview_of(&[], now, 90 * 24, false);
+    let window = Window::since(now - Duration::hours(90 * 24), now);
+    let overview = overview_of(&[], &window, false);
     assert!(overview.previous.is_none());
     let current = overview.current;
     assert_eq!(current.count, 0);

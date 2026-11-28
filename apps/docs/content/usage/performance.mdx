@@ -37,7 +37,7 @@ Three things differ from a transaction the SDK sends whole:
 
 The **Overview** tab answers how the project is doing over the window, with **All**, **Web** or **Jobs** at the top. A transaction whose operation starts with `queue.` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`) is a job; any other is a web request. Keep them apart when you read latency: a job's minutes and a page's milliseconds make one p95 that describes neither.
 
-- **Throughput, p50, p95 and failure rate**, each compared with the window of the same length just before. A window longer than 45 days, such as 90 days, has nothing before it to compare with.
+- **Throughput, p50, p95 and failure rate**, each compared with the window of the same length just before: [since the latest release](/usage/releases#since-the-latest-release), the same time before that release went out. A window longer than 45 days, such as 90 days, has nothing before it to compare with.
 - **Response time and throughput** over the window.
 - **Where the time goes**: the average transaction of each interval, stacked by what its time went to:
 
@@ -68,7 +68,7 @@ The **Endpoints** tab groups transactions by name and operation (`http.server`, 
 | **p95** | 95% of calls were faster than this |
 | **Failures** | Share of calls whose trace status is not `ok` |
 
-**All**, **Web** or **Jobs** beside the search keeps web requests or background jobs apart, as on the overview; with one of them, **Time spent** is a share of that kind's time only. The window button (`14d` by default, 90 days at most) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
+**All**, **Web** or **Jobs** beside the search keeps web requests or background jobs apart, as on the overview; with one of them, **Time spent** is a share of that kind's time only. The window button (`14d` by default, 90 days at most, or since the latest release) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
 
 ## An endpoint's page
 
@@ -108,7 +108,7 @@ curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \
 |---|---|
 | `name`, `op`, `status`, `environment`, `release` | Exact match on each |
 | `sort` | `slowest` for the longest first. Newest first otherwise |
-| `period` | Window such as `24h`, `7d`, `14d`. 90 days when absent, and at most |
+| `period` | Window such as `24h`, `7d`, `14d`, or `release` for since the latest release. 90 days when absent, and at most |
 | `page`, `per_page` | Pagination. `per_page` is 20 by default, at most 100 |
 
 `GET /api/projects/{id}/transactions/stats` returns the endpoint list (`kind=web` or `kind=background` for one of the two), and `GET /api/projects/{id}/spans` lists spans, filtered by `op`, `status`, `trace_id` or `operation_type` over the same kind of window. With a `trace_id` and no `period`, it returns every span of that trace, whatever its age.

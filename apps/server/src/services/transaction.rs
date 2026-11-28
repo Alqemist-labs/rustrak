@@ -12,7 +12,8 @@ use crate::models::{
     SpanResponse, TransactionDetailResponse, TransactionResponse, TransactionStatsResponse,
     TransactionTimeseriesPoint,
 };
-use crate::services::scope::bucket_hours;
+use crate::routes::period::Window;
+use crate::services::scope::bucket_secs;
 use crate::services::span::{span_data, span_object};
 use crate::services::span_description::hex_id;
 use sqlx::FromRow;
@@ -94,8 +95,8 @@ pub struct TransactionFilters {
     pub status: Option<String>,
     pub environment: Option<String>,
     pub release: Option<String>,
-    /// Only the last this many hours; all time when `None`.
-    pub period_hours: Option<i64>,
+    /// Only this window; all time when `None`.
+    pub window: Option<Window>,
     /// Longest first instead of newest first.
     pub slowest: bool,
 }
@@ -118,7 +119,7 @@ impl TransactionFilters {
             }
         }
         qb.push(" AND ")
-            .push(since_utc("timestamp", self.period_hours));
+            .push(since_utc("timestamp", self.window.map(|w| w.start)));
     }
 }
 
@@ -696,8 +697,7 @@ impl TransactionService {
         Ok(rows.into_iter().map(|(d,)| d).collect())
     }
 
-    /// One endpoint over the last `period_hours`, or since its oldest call
-    /// when `None`, bucket by bucket with no gaps: how often it ran and
+    /// One endpoint over the window, or since its oldest call when `None`, bucket by bucket with no gaps: how often it ran and
     /// failed, and its p50 and p95.
     // ponytail: reads every sample of one endpoint in the window and buckets
     // them here, which is portable; move the bucketing into SQL if an
@@ -708,14 +708,14 @@ impl TransactionService {
         name: &str,
         op: Option<&str>,
         environment: Option<&str>,
-        period_hours: Option<i64>,
+        window: Option<Window>,
     ) -> AppResult<Vec<TransactionTimeseriesPoint>> {
         let sql = format!(
             "SELECT timestamp, duration_ms, status FROM transactions \
              WHERE project_id = $1 AND transaction_name = $2 \
                AND (op = $3 OR (op IS NULL AND $4 IS NULL)) \
                AND duration_ms IS NOT NULL AND ($5 IS NULL OR environment = $6) AND {}",
-            since_utc("timestamp", period_hours)
+            since_utc("timestamp", window.map(|w| w.start))
         );
         let rows: Vec<(DateTime<Utc>, f64, Option<String>)> =
             sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
@@ -728,16 +728,17 @@ impl TransactionService {
                 .fetch_all(pool)
                 .await?;
 
-        let now = Utc::now().timestamp();
         // All time: back to the oldest call, and never under a day.
-        let period_hours = period_hours.unwrap_or_else(|| {
+        let window = window.unwrap_or_else(|| {
+            let now = Utc::now();
             let oldest = rows.iter().map(|(ts, ..)| ts.timestamp()).min();
-            oldest.map_or(24, |ts| ((now - ts) / 3600 + 1).max(24))
+            Window::last_hours(oldest.map_or(24, |ts| ((now.timestamp() - ts) / 3600 + 1).max(24)))
         });
-        let interval = bucket_hours(period_hours) * 3600;
+        let now = window.end.timestamp();
+        let interval = bucket_secs(window.seconds());
         let align = |ts: i64| ts.div_euclid(interval) * interval;
         let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = BTreeMap::new();
-        let mut at = align(now - period_hours * 3600);
+        let mut at = align(window.start.timestamp());
         while at <= align(now) {
             buckets.insert(at, (Vec::new(), 0));
             at += interval;
@@ -835,7 +836,8 @@ impl TransactionKind {
 #[derive(Debug, Default, Clone)]
 pub struct StatsFilter {
     pub environment: Option<String>,
-    pub period_hours: Option<i64>,
+    /// Only this window; all time when `None`.
+    pub window: Option<Window>,
     /// Keeps the endpoints whose name contains it, ignoring case.
     pub query: Option<String>,
     /// Only web requests or only background jobs.
@@ -850,7 +852,7 @@ impl StatsFilter {
         format!(
             "duration_ms IS NOT NULL AND ($2 IS NULL OR environment = $3) \
              AND ($4 IS NULL OR LOWER(transaction_name) LIKE $5 ESCAPE '\\') AND {}{}",
-            since_utc("timestamp", self.period_hours),
+            since_utc("timestamp", self.window.map(|w| w.start)),
             match self.kind {
                 Some(kind) => format!(" AND {}", kind.condition()),
                 None => String::new(),

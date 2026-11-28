@@ -13,6 +13,7 @@ import { useTranslations } from 'use-intl';
 import { projectQueries } from '@/features/project/api/queries';
 import { releaseQueries } from '@/features/release/api/queries';
 import { ReleasesTable } from '@/features/release/ui/components/releases-table';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { savedViewQueries } from '@/features/saved-view/api/queries';
 import { SavedViews } from '@/features/saved-view/ui/components/saved-views';
 import { useEntryView } from '@/features/saved-view/ui/hooks/use-entry-view';
@@ -164,6 +165,13 @@ function ReleasesScreen({
   const navigate = Route.useNavigate();
   const query = table.read(search);
   const period = search.period ?? DEFAULT_PERIOD;
+  const latest = useLatestRelease(
+    projectId,
+    filterValue(query, 'environment'),
+    {
+      enabled: !!project,
+    },
+  );
 
   // What the bar can suggest; not the list, so the list does not wait for
   // it, and no suggestions while it loads or when it fails.
@@ -231,6 +239,7 @@ function ReleasesScreen({
             period={
               <PeriodFilter
                 period={period}
+                release={latest}
                 onChange={(next) =>
                   navigate({
                     search: (prev) => ({

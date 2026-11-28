@@ -2,8 +2,8 @@ import { Panel, PanelPlaceholder, RailBlock } from '@rustrak/ui';
 import { noop, useQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { useTranslations } from 'use-intl';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { transactionQueries } from '@/features/transaction/api/queries';
-import { windowHours } from '@/features/transaction/model/endpoints';
 import {
   CallsChart,
   EndpointFacts,
@@ -17,6 +17,7 @@ import {
   type PerformancePeriod,
   performancePeriod,
   periodParam,
+  windowHoursOf,
 } from '@/shared/lib/period';
 import { searchString } from '@/shared/lib/search-params';
 import {
@@ -106,6 +107,7 @@ function EndpointPage() {
   const stats = useQuery(reads.stats);
   const trend = useQuery(reads.trend);
   const samples = useQuery(reads.samples);
+  const latest = useLatestRelease(projectId, search.environment);
 
   return (
     <div className="flex h-full flex-col">
@@ -124,6 +126,7 @@ function EndpointPage() {
         <PeriodFilter
           choices={PERFORMANCE_PERIODS}
           period={period}
+          release={latest}
           onChange={(next) =>
             navigate({
               search: (prev) => ({
@@ -147,7 +150,7 @@ function EndpointPage() {
               group ? (
                 <EndpointFigures
                   group={group}
-                  windowHours={windowHours(period)}
+                  windowHours={windowHoursOf(period, latest, Date.now())}
                 />
               ) : (
                 <p className="text-fg-subtle text-meta">{t('noSamples')}</p>

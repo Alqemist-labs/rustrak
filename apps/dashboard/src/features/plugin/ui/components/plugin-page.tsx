@@ -7,7 +7,7 @@ import {
 import { EmptyState, Skeleton } from '@rustrak/ui';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
-import type { PeriodChoice } from '@/shared/lib/period';
+import { type PeriodChoice, PLUGIN_PERIOD_CHOICES } from '@/shared/lib/period';
 import { LoadFailure } from '@/shared/ui/components/load-failure';
 import { NotAuthorized } from '@/shared/ui/components/not-authorized';
 import { PeriodFilter } from '@/shared/ui/components/period-filter';
@@ -133,13 +133,20 @@ export function PluginPageSkeleton() {
   );
 }
 
-/** The dashboard's window control, lent to plugin pages. */
+/**
+ * The dashboard's window control, lent to plugin pages. Without the window
+ * since the latest release: a plugin reads `24h` or `7d` itself and has no
+ * way to know when a release went out.
+ */
 function HostPeriod({ value, onChange, choices }: PeriodFilterProps) {
   return (
     <PeriodFilter
       period={value as PeriodChoice}
       onChange={onChange}
-      choices={choices as readonly PeriodChoice[] | undefined}
+      choices={
+        (choices as readonly PeriodChoice[] | undefined) ??
+        PLUGIN_PERIOD_CHOICES
+      }
     />
   );
 }

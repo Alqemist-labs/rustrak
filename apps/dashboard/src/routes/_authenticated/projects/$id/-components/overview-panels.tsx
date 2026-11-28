@@ -15,7 +15,8 @@ import { type ReactNode, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { IssueRow } from '@/features/issue/ui/components/issue-row';
 import { withPreviousPeriod } from '@/features/project/lib/overview-series';
-import { overviewInterval } from '@/shared/lib/period';
+import { isDaily } from '@/shared/lib/chart-format';
+import { isReleasePeriod, overviewInterval } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { LoadFailure } from '@/shared/ui/components/load-failure';
 import { MetricDeltaText } from '@/shared/ui/components/metric-delta';
@@ -216,9 +217,11 @@ export function ErrorVolumePanel({
 }) {
   const t = useTranslations('projectPages.overview');
   const format = useFormatter();
-  const interval = overviewInterval(filters.period);
-  const label = useBucketLabel(interval >= 24);
   const events = useQuery(reads.events);
+  const interval = overviewInterval(filters.period);
+  const label = useBucketLabel(
+    interval === undefined ? isDaily(events.data ?? []) : interval >= 24,
+  );
   // Not asked for unless comparing: without the window before, the
   // observer stands on the current series and stays disabled.
   const previous = useQuery({
@@ -245,8 +248,11 @@ export function ErrorVolumePanel({
           size="sm"
           icon={CompareIcon}
           selected={compare}
-          // All time has no period before it to compare with.
-          disabled={!filters.period}
+          // All time has no period before it to compare with. Since a
+          // release, the window before is as long as the time since the
+          // deploy, which the chart cannot ask for in hours; the figures
+          // above still compare with it.
+          disabled={!filters.period || isReleasePeriod(filters.period)}
           onClick={() => onCompareChange(!compare)}
         >
           {t('compare')}
@@ -405,9 +411,12 @@ export function SessionsPanel({
 }) {
   const t = useTranslations('projectPages.overview');
   const format = useFormatter();
-  const label = useBucketLabel(overviewInterval(filters.period) >= 24);
   const health = useQuery(reads.sessionSummary);
   const trend = useQuery(reads.sessionTrend);
+  const interval = overviewInterval(filters.period);
+  const label = useBucketLabel(
+    interval === undefined ? isDaily(trend.data ?? []) : interval >= 24,
+  );
   const placeholder = <PanelPlaceholder height={288} />;
 
   return (

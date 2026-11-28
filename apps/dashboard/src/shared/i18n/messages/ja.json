@@ -1977,6 +1977,12 @@
         "14d": "過去 14 日間",
         "30d": "過去 30 日間",
         "90d": "過去 90 日間",
+        "release": "最新リリース以降",
+        "releaseOf": "{version} 以降",
+        "releaseNone": "リリースはまだありません",
+        "releaseTooOld": "最新リリースは 90 日以上前のものです",
+        "releaseFallback": "90d、リリースなし",
+        "releaseDeployed": "{day} {time} にデプロイ",
         "all": "全期間",
         "allShort": "すべて"
       },
@@ -2851,11 +2857,6 @@
     "pageOf": "{total} ページ中 {page} ページ",
     "newer": "新しいチェックイン",
     "older": "古いチェックイン",
-    "periods": {
-      "24h": "過去24時間",
-      "7d": "過去7日間",
-      "30d": "過去30日間"
-    },
     "legend": {
       "timeout": "タイムアウト（{count} 分を超えています）",
       "missed": "実行漏れ（{count} 分以内にチェックインがありません）"
@@ -2990,6 +2991,7 @@
       "throughput": "スループット",
       "perMinute": "{rate}/分",
       "previous": "前期：{value}",
+      "previousRelease": "このデプロイ前：{value}",
       "failureRate": "失敗率",
       "responseTime": "応答時間",
       "breakdown": "時間の内訳",

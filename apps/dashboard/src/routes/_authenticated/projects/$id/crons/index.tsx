@@ -31,6 +31,7 @@ import { CronsEmpty } from '@/features/monitor/ui/components/crons-empty';
 import { MonitorList } from '@/features/monitor/ui/components/monitor-list';
 import { TimelinePeriodFilter } from '@/features/monitor/ui/components/timeline-period';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import { searchOneOf, searchString } from '@/shared/lib/search-params';
 import { Link } from '@/shared/ui/components/link';
 import { PageLoading } from '@/shared/ui/components/page-loading';
@@ -135,6 +136,7 @@ function CronsScreen({
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const period = search.period ?? DEFAULT_PERIOD;
+  const latest = useLatestRelease(projectId, undefined);
   const newHref = usePermissionsLater().can('monitors', 'create', projectId)
     ? newMonitorHref(projectId)
     : undefined;
@@ -218,6 +220,7 @@ function CronsScreen({
             />
             <TimelinePeriodFilter
               period={period}
+              release={latest}
               onChange={(next) =>
                 navigate({
                   search: (prev) => ({

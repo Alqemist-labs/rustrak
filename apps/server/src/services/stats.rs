@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
 use crate::db::dialect::{bucket, bucket_time, compare_time, compare_utc, epoch, since_utc};
 use crate::db::DbPool;
@@ -15,6 +15,7 @@ use crate::error::AppResult;
 use crate::models::stats::{
     EventTimeseriesPoint, MetricDelta, ProjectListStats, ProjectStatsSummary,
 };
+use crate::routes::period::Window;
 use crate::services::scope::Scope;
 
 /// Levels the timeseries breaks out by name. Anything else (`debug`, or a
@@ -38,27 +39,32 @@ impl StatsService {
     ///
     /// Buckets are zero-filled across the whole window, so a quiet hour renders
     /// as a bar of height zero rather than a gap the chart would interpolate
-    /// across. All-time requests (`period_hours` is `None`) fill from the
-    /// first event's bucket.
+    /// across. All-time requests (`window` is `None`) fill from the first
+    /// event's bucket.
     pub async fn event_timeseries(
         pool: &DbPool,
         project_id: i32,
-        period_hours: Option<i64>,
-        interval_hours: i64,
+        window: Option<Window>,
+        interval_secs: i64,
         scope: Scope<'_>,
     ) -> AppResult<Vec<EventTimeseriesPoint>> {
-        let interval_secs = interval_hours.max(1) * 3600;
-        let points =
-            query_event_timeseries(pool, project_id, period_hours, interval_secs, scope).await?;
+        let interval_secs = interval_secs.max(60);
+        let points = query_event_timeseries(
+            pool,
+            project_id,
+            window.map(|w| w.start),
+            interval_secs,
+            scope,
+        )
+        .await?;
 
-        let now = Utc::now();
+        let now = window.map_or_else(Utc::now, |w| w.end);
         // Points come back oldest first; the first is the all-time lower bound.
-        let first = points.first().map(|p| (now - p.bucket).num_hours());
-        let Some(hours) = period_hours.or(first) else {
+        let Some(start) = window.map(|w| w.start).or(points.first().map(|p| p.bucket)) else {
             return Ok(points);
         };
 
-        Ok(zero_fill(points, hours, interval_secs, now))
+        Ok(zero_fill(points, start, interval_secs, now))
     }
 
     /// Project-wide counters for the window, each paired with the same counter
@@ -70,26 +76,21 @@ impl StatsService {
     pub async fn project_summary(
         pool: &DbPool,
         project_id: i32,
-        period_hours: Option<i64>,
+        window: Option<Window>,
         scope: Scope<'_>,
     ) -> AppResult<ProjectStatsSummary> {
         // The comparison window is the same length, immediately before the
-        // current one, so every query below scans `[previous_start, now]` once
-        // and splits the two halves with a CASE rather than running twice.
-        let bounds = period_hours.map(|hours| {
-            let now = Utc::now();
-            (
-                now - Duration::hours(hours * 2),
-                now - Duration::hours(hours),
-            )
-        });
+        // current one (before the deploy, for a window since a release), so
+        // every query below scans `[previous_start, now]` once and splits the
+        // two halves with a CASE rather than running twice.
+        let bounds = window.map(|window| (window.previous().start, window.start));
 
         let events = count_events(pool, project_id, bounds, scope).await?;
         let new_issues = count_new_issues(pool, project_id, bounds, scope).await?;
         let open_issues = count_open_issues(pool, project_id, scope).await?;
 
         Ok(ProjectStatsSummary {
-            period_hours,
+            period_hours: window.map(|w| w.hours()),
             events,
             new_issues,
             open_issues,
@@ -295,16 +296,16 @@ async fn query_list_issue_counts(
         .collect())
 }
 
-/// Expand sparse buckets to every bucket in `[now - hours, now]`.
+/// Expand sparse buckets to every bucket in `[start, now]`.
 fn zero_fill(
     points: Vec<EventTimeseriesPoint>,
-    hours: i64,
+    start: DateTime<Utc>,
     interval_secs: i64,
     now: DateTime<Utc>,
 ) -> Vec<EventTimeseriesPoint> {
     let align = |ts: i64| ts.div_euclid(interval_secs) * interval_secs;
     let last = align(now.timestamp());
-    let first = align(now.timestamp() - hours * 3600);
+    let first = align(start.timestamp());
 
     let mut by_bucket: HashMap<i64, EventTimeseriesPoint> = points
         .into_iter()
@@ -343,7 +344,7 @@ fn zero_fill(
 async fn query_event_timeseries(
     pool: &DbPool,
     project_id: i32,
-    period_hours: Option<i64>,
+    start: Option<DateTime<Utc>>,
     interval_secs: i64,
     scope: Scope<'_>,
 ) -> AppResult<Vec<EventTimeseriesPoint>> {
@@ -371,7 +372,7 @@ async fn query_event_timeseries(
         ORDER BY 1 ASC
         "#,
         bucket = bucket("ingested_at", interval_secs),
-        window = since_utc("ingested_at", period_hours),
+        window = since_utc("ingested_at", start),
     );
     let rows: Vec<(i64, i64, i64, i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(project_id)
@@ -520,6 +521,7 @@ async fn count_open_issues(pool: &DbPool, project_id: i32, scope: Scope<'_>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Duration;
 
     fn point(ts: i64, total: i64) -> EventTimeseriesPoint {
         EventTimeseriesPoint {
@@ -541,7 +543,7 @@ mod tests {
     #[test]
     fn zero_fill_covers_every_bucket_in_the_window() {
         let hour = 3600;
-        let filled = zero_fill(vec![], 6, hour, now());
+        let filled = zero_fill(vec![], now() - Duration::hours(6), hour, now());
         // Six hours back through the current bucket, inclusive at both ends.
         assert_eq!(filled.len(), 7);
         assert!(filled.iter().all(|p| p.total == 0));
@@ -551,7 +553,12 @@ mod tests {
     fn zero_fill_keeps_existing_buckets_in_place() {
         let hour = 3600;
         let base = now().timestamp().div_euclid(hour) * hour;
-        let filled = zero_fill(vec![point(base - 2 * hour, 5)], 6, hour, now());
+        let filled = zero_fill(
+            vec![point(base - 2 * hour, 5)],
+            now() - Duration::hours(6),
+            hour,
+            now(),
+        );
 
         let hit: Vec<_> = filled.iter().filter(|p| p.total > 0).collect();
         assert_eq!(hit.len(), 1);
@@ -562,7 +569,7 @@ mod tests {
     #[test]
     fn zero_fill_emits_buckets_in_ascending_order() {
         let hour = 3600;
-        let filled = zero_fill(vec![], 12, hour, now());
+        let filled = zero_fill(vec![], now() - Duration::hours(12), hour, now());
         let mut sorted = filled.iter().map(|p| p.bucket).collect::<Vec<_>>();
         sorted.sort();
         assert_eq!(sorted, filled.iter().map(|p| p.bucket).collect::<Vec<_>>());
@@ -573,7 +580,12 @@ mod tests {
         // An event ingested with a future timestamp still has to appear.
         let hour = 3600;
         let base = now().timestamp().div_euclid(hour) * hour;
-        let filled = zero_fill(vec![point(base + 5 * hour, 3)], 6, hour, now());
+        let filled = zero_fill(
+            vec![point(base + 5 * hour, 3)],
+            now() - Duration::hours(6),
+            hour,
+            now(),
+        );
 
         assert!(filled.iter().any(|p| p.total == 3));
         let mut sorted = filled.iter().map(|p| p.bucket).collect::<Vec<_>>();
@@ -584,7 +596,7 @@ mod tests {
     #[test]
     fn zero_fill_respects_a_multi_hour_interval() {
         let six_hours = 6 * 3600;
-        let filled = zero_fill(vec![], 24, six_hours, now());
+        let filled = zero_fill(vec![], now() - Duration::hours(24), six_hours, now());
         assert_eq!(filled.len(), 5);
         for pair in filled.windows(2) {
             assert_eq!(

@@ -1,32 +1,30 @@
-import { TimeIcon } from '@rustrak/ui';
-import { useTranslations } from 'use-intl';
 import {
   TIMELINE_PERIODS,
   type TimelinePeriod,
 } from '@/features/monitor/lib/timeline';
-import { ScopeBar, ScopeSegment } from '@/shared/ui/components/scope-bar';
+import type { PeriodRelease } from '@/shared/lib/period';
+import { PeriodFilter } from '@/shared/ui/components/period-filter';
 
-/** The window the strips span: a day, a week or a month back to now. */
+/**
+ * The window the strips span: a day, a week or a month back to now, or
+ * since the latest release went out.
+ */
 export function TimelinePeriodFilter({
   period,
   onChange,
+  release,
 }: {
   period: TimelinePeriod;
   onChange: (period: TimelinePeriod) => void;
+  /** The release the window since the latest release starts at. */
+  release?: PeriodRelease | null;
 }) {
-  const t = useTranslations('crons');
   return (
-    <ScopeBar>
-      <ScopeSegment
-        icon={TimeIcon}
-        label={period}
-        actions={TIMELINE_PERIODS.map((value) => ({
-          id: value,
-          label: t(`periods.${value}`),
-          selected: value === period,
-          onSelect: () => onChange(value),
-        }))}
-      />
-    </ScopeBar>
+    <PeriodFilter
+      choices={TIMELINE_PERIODS}
+      period={period}
+      onChange={onChange}
+      release={release}
+    />
   );
 }

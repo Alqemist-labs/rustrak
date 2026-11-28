@@ -480,10 +480,14 @@ async fn feedback_is_not_counted_as_an_issue() {
         .await
         .unwrap();
 
-    let summary =
-        StatsService::project_summary(&s.db.pool, s.project.id, Some(24), Scope::default())
-            .await
-            .unwrap();
+    let summary = StatsService::project_summary(
+        &s.db.pool,
+        s.project.id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(summary.open_issues, 1);
     assert_eq!(summary.new_issues.current, 1);
     let all_time = StatsService::project_summary(&s.db.pool, s.project.id, None, Scope::default())
@@ -507,18 +511,23 @@ async fn feedback_is_not_counted_as_an_error_event() {
         .await
         .unwrap();
 
-    let summary =
-        StatsService::project_summary(&s.db.pool, s.project.id, Some(24), Scope::default())
-            .await
-            .unwrap();
+    let summary = StatsService::project_summary(
+        &s.db.pool,
+        s.project.id,
+        crate::common::last_hours(24),
+        Scope::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(summary.events.current, 1);
     let list = StatsService::list_stats(&s.db.pool, &[s.project.id], 24)
         .await
         .unwrap();
     assert_eq!(list[&s.project.id].events.current, 1);
-    let chart = StatsService::event_timeseries(&s.db.pool, s.project.id, None, 1, Scope::default())
-        .await
-        .unwrap();
+    let chart =
+        StatsService::event_timeseries(&s.db.pool, s.project.id, None, 3600, Scope::default())
+            .await
+            .unwrap();
     assert_eq!(chart.iter().map(|p| p.total).sum::<i64>(), 1);
 }
 

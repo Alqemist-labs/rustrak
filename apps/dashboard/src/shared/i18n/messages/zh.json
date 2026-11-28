@@ -1977,6 +1977,12 @@
         "14d": "最近 14 天",
         "30d": "最近 30 天",
         "90d": "最近 90 天",
+        "release": "自最新版本以来",
+        "releaseOf": "自 {version} 以来",
+        "releaseNone": "还没有版本",
+        "releaseTooOld": "最新版本已超过 90 天",
+        "releaseFallback": "90 天，无版本",
+        "releaseDeployed": "部署于 {day} {time}",
         "all": "全部时间",
         "allShort": "全部"
       },
@@ -2851,11 +2857,6 @@
     "pageOf": "第 {page} 页，共 {total} 页",
     "newer": "较新的签到",
     "older": "较早的签到",
-    "periods": {
-      "24h": "最近 24 小时",
-      "7d": "最近 7 天",
-      "30d": "最近 30 天"
-    },
     "legend": {
       "timeout": "超时（超过 {count} 分钟）",
       "missed": "错过（{count} 分钟内无签到）"
@@ -2990,6 +2991,7 @@
       "throughput": "吞吐量",
       "perMinute": "{rate}/分钟",
       "previous": "之前：{value}",
+      "previousRelease": "本次部署前：{value}",
       "failureRate": "失败率",
       "responseTime": "响应时间",
       "breakdown": "时间花在哪里",
