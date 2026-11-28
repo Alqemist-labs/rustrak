@@ -55,7 +55,7 @@ A new N+1 fires the project's **New issue** rules, and one that comes back after
 
 ## Volume
 
-Detection never runs while the SDK waits: ingest stores the transaction, answers, and hands the spans over to be looked at in the background. At most 60 occurrences are stored per issue and hour (`N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table or the project's event quota. Each server process keeps this count in memory, and it starts over when the process restarts. The transactions themselves are always stored, and the trace still marks the repeated spans.
+Detection never runs while the SDK waits: ingest stores the transaction, puts a copy of its spans on a queue and answers, and a background task reads the queue. The queue holds 256 transactions, and one that arrives while it is full is stored without being looked at. At most 60 occurrences are stored per issue and hour (`N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table or the project's event quota. Each server process keeps this count in memory, and it starts over when the process restarts. The transactions themselves are always stored, and the trace still marks the repeated spans.
 
 ## API
 
