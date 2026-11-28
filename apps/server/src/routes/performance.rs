@@ -26,10 +26,8 @@ pub struct PerformanceQuery {
 impl PerformanceQuery {
     fn filter(&self) -> PerformanceFilter {
         PerformanceFilter {
-            environment: self.environment.clone().filter(|e| !e.is_empty()),
             kind: self.kind,
-            period_hours: crate::routes::period::window_hours(self.period.as_deref()),
-            ..Default::default()
+            ..filter_of(&self.environment, &self.period)
         }
     }
 }
@@ -72,12 +70,11 @@ pub struct SlowQueryQuery {
 
 /// A window's filter from the parts every read takes.
 fn filter_of(environment: &Option<String>, period: &Option<String>) -> PerformanceFilter {
-    PerformanceQuery {
-        environment: environment.clone(),
-        period: period.clone(),
-        kind: None,
+    PerformanceFilter {
+        environment: environment.clone().filter(|e| !e.is_empty()),
+        period_hours: crate::routes::period::window_hours(period.as_deref()),
+        ..Default::default()
     }
-    .filter()
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(

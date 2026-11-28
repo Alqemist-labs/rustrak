@@ -17,7 +17,6 @@
 //!   grows with the window's database spans.
 
 use std::collections::HashMap;
-use std::hash::{BuildHasher, RandomState};
 
 use chrono::{DateTime, Duration, Utc};
 use futures_util::TryStreamExt;
@@ -46,9 +45,6 @@ pub struct PerformanceService;
 
 /// The most transactions the time breakdown reads span by span.
 const SAMPLED: i64 = 2000;
-
-/// The fewest it reads per bucket, however many buckets there are.
-const SAMPLED_PER_BUCKET: i64 = 20;
 
 /// Transactions or descriptions asked for in one `IN (...)`.
 const CHUNK: usize = 500;
@@ -255,7 +251,7 @@ impl PerformanceService {
         let now = Utc::now();
         let hours = filter.period_hours;
         let buckets = Buckets::new(now, hours);
-        let per_bucket = (SAMPLED / buckets.starts().len().max(1) as i64).max(SAMPLED_PER_BUCKET);
+        let per_bucket = SAMPLED / buckets.starts().len().max(1) as i64;
 
         let b = buckets.sql();
         let mut qb = QueryBuilder::new(format!(
@@ -297,10 +293,11 @@ impl PerformanceService {
             &format!(
                 "SELECT transaction_id, op, start_timestamp, timestamp{SPANS_OF_TRANSACTIONS}"
             ),
-            &format!(
-                "start_timestamp IS NOT NULL AND timestamp IS NOT NULL AND {} AND transaction_id",
+            Some(&format!(
+                "start_timestamp IS NOT NULL AND timestamp IS NOT NULL AND {}",
                 ops_of(&Category::ORDER)
-            ),
+            )),
+            "transaction_id",
             &ids,
             |row| {
                 let op: Option<String> = row.get("op");
@@ -429,6 +426,7 @@ impl PerformanceService {
             pool,
             project_id,
             "SELECT id, text FROM span_descriptions",
+            None,
             "id",
             &ids,
             |row| {
@@ -485,18 +483,13 @@ impl PerformanceService {
         filter.push_spans(&mut qb, project_id);
 
         let mut calls = QueryCalls::default();
-        // Inline statements, by a hash of their text: most are seen once.
-        let hasher = RandomState::new();
-        let mut inline: HashMap<u64, bool> = HashMap::new();
         let mut rows = qb.build().fetch(pool);
         while let Some(row) = rows.try_next().await? {
             let duration_ms: f64 = row.get("duration_ms");
             calls.database_ms += duration_ms;
             let text: Option<String> = row.get("description");
             let matches = match (&text, row.get::<Option<i64>, _>("description_id")) {
-                (Some(text), _) => *inline
-                    .entry(hasher.hash_one(text))
-                    .or_insert_with(|| of_shape(text)),
+                (Some(text), _) => of_shape(text),
                 (None, Some(stored_id)) => stored.get(&stored_id).is_some_and(Option::is_some),
                 (None, None) => false,
             };
@@ -525,6 +518,7 @@ impl PerformanceService {
             pool,
             project_id,
             "SELECT id, transaction_name, op FROM transactions",
+            None,
             "id",
             &transaction_ids,
             |row| {
@@ -544,13 +538,14 @@ impl PerformanceService {
     }
 }
 
-/// Each row of `select` for `ids`, asked for [`CHUNK`] of them at a time.
-/// `select` reads up to its `WHERE`; `column` follows the project's
-/// condition and ends in the column `ids` are of.
+/// Each row of `select` in the project, where `condition` holds, whose
+/// `column` is one of `ids`, asked for [`CHUNK`] of them at a time. `select`
+/// reads up to its `WHERE`.
 async fn each_in<T>(
     pool: &DbPool,
     project_id: i32,
     select: &str,
+    condition: Option<&str>,
     column: &str,
     ids: &[T],
     mut each: impl FnMut(<Db as sqlx::Database>::Row),
@@ -560,11 +555,11 @@ where
 {
     for chunk in ids.chunks(CHUNK) {
         let mut qb = QueryBuilder::new(select);
-        qb.push(" WHERE project_id = ")
-            .push_bind(project_id)
-            .push(" AND ")
-            .push(column)
-            .push(" IN (");
+        qb.push(" WHERE project_id = ").push_bind(project_id);
+        if let Some(condition) = condition {
+            qb.push(" AND ").push(condition);
+        }
+        qb.push(" AND ").push(column).push(" IN (");
         let mut list = qb.separated(", ");
         for id in chunk {
             list.push_bind(*id);
@@ -862,7 +857,6 @@ struct QueryCalls {
     database_ms: f64,
     durations: Vec<f64>,
     ops: HashMap<String, i64>,
-    by_bucket: HashMap<i64, Vec<f64>>,
     /// (calls, time) per transaction; spans streamed on their own have none.
     by_transaction: HashMap<Uuid, (i64, f64)>,
     slowest: Vec<SlowQuerySample>,
@@ -920,14 +914,15 @@ impl QueryCalls {
         let mut sorted = self.durations.clone();
         sorted.sort_by(f64::total_cmp);
 
+        let mut by_bucket: HashMap<i64, Vec<f64>> = HashMap::new();
         for (at, duration) in self.starts.iter().zip(&self.durations) {
-            self.by_bucket
+            by_bucket
                 .entry(buckets.of(*at))
                 .or_default()
                 .push(*duration);
         }
         let points = buckets.points(|at, bucket| {
-            let mut durations = self.by_bucket.remove(&at).unwrap_or_default();
+            let mut durations = by_bucket.remove(&at).unwrap_or_default();
             durations.sort_by(f64::total_cmp);
             let calls = durations.len() as i64;
             SlowQueryPoint {
