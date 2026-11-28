@@ -308,7 +308,8 @@ pub struct Occurrence {
 }
 
 impl Occurrence {
-    /// The occurrence `event` carries, if it is one.
+    /// The occurrence `event` carries, if it is one. Only this stage writes
+    /// one: ingest takes it out of an SDK's event.
     pub fn from_event(event: &Value) -> Option<Self> {
         let occurrence = event.get("occurrence")?;
         if occurrence.get("type")?.as_str()? != ISSUE_TYPE {

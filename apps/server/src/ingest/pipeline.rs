@@ -35,6 +35,28 @@ fn validate_event_json(payload: &[u8]) -> AppResult<()> {
     Ok(())
 }
 
+/// The event without the `occurrence` it carries: only the server's own N+1
+/// detection writes one ([`crate::digest::performance`]), so an event sent
+/// to the DSN never becomes a performance issue. Rewritten only when there
+/// may be one to take out.
+fn without_occurrence(payload: Bytes) -> Bytes {
+    #[derive(serde::Deserialize)]
+    struct Probe {
+        occurrence: Option<serde::de::IgnoredAny>,
+    }
+    // A probe that fails (a duplicated key, say) is not proof there is none.
+    if let Ok(Probe { occurrence: None }) = serde_json::from_slice(&payload) {
+        return payload;
+    }
+    match serde_json::from_slice::<serde_json::Value>(&payload) {
+        Ok(serde_json::Value::Object(mut event)) => {
+            event.remove("occurrence");
+            serde_json::to_vec(&event).map_or(payload, Bytes::from)
+        }
+        _ => payload,
+    }
+}
+
 /// Relay parity for item payloads: a malformed item is dropped and its
 /// siblings continue (relay-server/src/processing/relay.rs run_one — "This is
 /// not a fatal error case ... other items from the same original envelope must
@@ -323,6 +345,7 @@ pub async fn process_envelope(
     };
 
     validate_event_json(&event_item)?;
+    let event_item = without_occurrence(event_item);
 
     // Store metadata beside the raw event so a failed digest can be recovered.
     let metadata = EventMetadata {
@@ -1221,7 +1244,10 @@ pub fn shed_by(table: &str) -> &'static [&'static str] {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_recovery_delay, resolve_event_id, stable_delivery_id, validate_event_json};
+    use super::{
+        next_recovery_delay, resolve_event_id, stable_delivery_id, validate_event_json,
+        without_occurrence,
+    };
     use std::time::Duration;
 
     /// A streamed span batch writes its segment roots into `transactions`
@@ -1336,6 +1362,23 @@ mod tests {
     fn valid_event_json_passes() {
         let payload = br#"{"event_id":"abc","exception":{"values":[{"type":"Error"}]}}"#;
         assert!(validate_event_json(payload).is_ok());
+    }
+
+    #[test]
+    fn an_sdk_event_loses_its_occurrence_however_it_is_written() {
+        let parsed = |payload: &'static [u8]| -> serde_json::Value {
+            serde_json::from_slice(&without_occurrence(bytes::Bytes::from_static(payload))).unwrap()
+        };
+        let event = parsed(br#"{"message":"m","occurrence":{"type":"n_plus_one_db"}}"#);
+        assert_eq!(event, serde_json::json!({ "message": "m" }));
+        // The last of two keys is the one a parser keeps.
+        let event = parsed(br#"{"occurrence":null,"occurrence":{"type":"n_plus_one_db"}}"#);
+        assert_eq!(event, serde_json::json!({}));
+        let untouched = br#"{"message":"m"}"#;
+        assert_eq!(
+            without_occurrence(bytes::Bytes::from_static(untouched)),
+            &untouched[..]
+        );
     }
 
     #[test]

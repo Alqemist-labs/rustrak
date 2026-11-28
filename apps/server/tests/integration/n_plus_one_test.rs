@@ -426,6 +426,64 @@ async fn an_n_plus_one_back_after_its_fix_is_a_regression() {
     assert_eq!(alerts, [("regression".to_string(), Some(rows[0].id))]);
 }
 
+/// Posts `body` to the project's ingest `path` with its DSN key.
+async fn post_to(s: &Setup, path: &str, body: String) {
+    let app = crate::common::app_with(&s.state).await;
+    let request = test::TestRequest::post()
+        .uri(&format!("/api/{}/{path}/", s.project.id))
+        .insert_header((
+            "X-Sentry-Auth",
+            format!(
+                "Sentry sentry_key={}, sentry_version=7",
+                s.project.sentry_key.simple()
+            ),
+        ))
+        .set_payload(body)
+        .to_request();
+    assert_eq!(test::call_service(&app, request).await.status(), 200);
+}
+
+#[actix_web::test]
+async fn an_occurrence_sent_by_an_sdk_is_an_error() {
+    let s = setup().await;
+    let event = |event_id: &str| {
+        json!({
+            "event_id": event_id,
+            "message": "N+1 Query",
+            "transaction": "PostsController#index",
+            "occurrence": { "type": "n_plus_one_db", "subtitle": AUTHOR_SHAPE },
+        })
+        .to_string()
+    };
+    let id = new_id();
+    let body = event(&id);
+    post_to(
+        &s,
+        "envelope",
+        format!(
+            "{{\"event_id\":\"{id}\"}}\n{{\"type\":\"event\",\"length\":{}}}\n{body}",
+            body.len()
+        ),
+    )
+    .await;
+    // The key spelled with an escape is the same key once parsed.
+    post_to(
+        &s,
+        "store",
+        event(&new_id()).replace("occurrence", r"occ\u0075rrence"),
+    )
+    .await;
+
+    let rows = wait_for_events(&s, 2).await;
+    assert!(!rows.is_empty());
+    for row in &rows {
+        assert_eq!(
+            (row.issue_type.as_str(), row.issue_category.as_str()),
+            ("error", "error")
+        );
+    }
+}
+
 #[actix_web::test]
 async fn performance_issues_have_their_own_list_and_stay_out_of_error_counts() {
     let s = setup().await;
