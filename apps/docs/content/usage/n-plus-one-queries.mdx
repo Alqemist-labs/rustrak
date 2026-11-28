@@ -4,7 +4,7 @@ description: "Rustrak finds N+1 queries in the transactions Sentry SDKs send, th
 
 # N+1 queries
 
-An N+1 is the same database query run once per record of a loop: the page loads twenty events, then the venue of each one, twenty-one queries where two would do. Rustrak looks for them in every transaction your SDK sends with tracing on (see [Performance](/usage/performance)) and raises each one as a **performance issue**, the way Sentry's "N+1 Query" issues work.
+An N+1 is the same database query run once per record of a loop: the page loads twenty posts, then the author of each one, twenty-one queries where two would do. Rustrak looks for them in every transaction your SDK sends with tracing on (see [Performance](/usage/performance)) and raises each one as a **performance issue**, the way Sentry's "N+1 Query" issues work.
 
 An SDK that [streams its spans](/usage/performance#sdks-that-stream-spans) sends a request's spans in several pieces, so no single one holds the loop: its traces still mark the N+1 queries they contain, but no issue is raised for them yet.
 
@@ -19,13 +19,17 @@ Either one is reported only when the repeated spans took 50 ms or more together.
 
 Cached queries, the ones a span marks `cached`, never reached the database: they neither count nor break a run. Redis commands and connection spans are not queries.
 
-Three differences from Sentry: a loop straight under the transaction is reported (a background job has no other parent to run under), a loop is counted in records whichever record the detection caught it at, and two cache reads are the same step of a loop only when their keys have the same shape (`cache.key`, with ids, UUIDs and versions taken out). A page that reads three different cache entries, each served by the same database query, is not a loop; a read of `event/12`, then `event/13`, then `event/14` is. A loop whose keys change by a name rather than a number (`city/nogent`, `city/belleme`) is not seen.
+Three differences from Sentry:
+
+- A loop straight under the transaction is reported: a background job has no other parent to run under.
+- A loop's count is the number of records it ran for.
+- Two cache reads are the same step of a loop only when their keys have the same shape (`cache.key`, with ids, UUIDs and versions taken out). Reading `post/12`, then `post/13`, then `post/14` is a loop; reading three different entries, each served by the same database query, is not. Keys that change by a name rather than a number (`category/books`, `category/music`) are not seen as a loop.
 
 The thresholds are Sentry's defaults and can be changed with [`N_PLUS_ONE_*`](/configuration/environment#n1-queries) variables.
 
 ## Performance issues
 
-Each N+1 becomes one issue per transaction name and query: `EventsController#index` loading venues one by one is one issue however many requests do it. Its title is **N+1 Query** and the query's shape, its culprit is the transaction.
+Each N+1 becomes one issue per transaction name and query: `PostsController#index` loading authors one by one is one issue however many requests do it. Its title is **N+1 Query** and the query's shape, its culprit is the transaction.
 
 Open **Issues** and switch the list from **Errors** to **Performance**. The error list, its counts and the project overview leave performance issues out.
 
@@ -50,11 +54,11 @@ Detection never runs while the SDK waits: ingest stores the transaction, answers
 
 ## API
 
-List a project's performance issues with `category=performance`:
+List a project's performance issues with an [API token](/usage/tokens) and `category=performance`:
 
 ```bash
 curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \
   "$RUSTRAK_URL/api/projects/3/issues?category=performance"
 ```
 
-`GET /api/projects/{id}/transactions/{transaction_id}/performance-issues` returns a transaction's N+1 queries: the query, the loop's queries, the parent span, the repeated span ids, how many times it ran, the time it took and the issue it belongs to. The Sentry-compatible API reports these issues with `issueCategory: "performance"` and `issueType: "performance_n_plus_one_db_queries"`, and its issue search reads `issue.category:performance`.
+`GET /api/projects/{id}/transactions/{transaction_id}/performance-issues` returns a transaction's N+1 queries, each with the issue it belongs to. The Sentry-compatible API reports these issues with `issueCategory: "performance"` and `issueType: "performance_n_plus_one_db_queries"`, and its issue search reads `issue.category:performance`.
