@@ -124,14 +124,20 @@ fn transaction(name: &str, repeats: u32) -> Value {
 /// Posts `payload` as a transaction envelope with `event_id`, and waits
 /// until the performance stage has spooled whatever it found.
 async fn send(s: &Setup, event_id: &str, payload: &Value) {
-    let app = crate::common::app_with(&s.state).await;
     let body = payload.to_string();
     let envelope = format!(
         "{{\"event_id\":\"{event_id}\"}}\n{{\"type\":\"transaction\",\"length\":{}}}\n{body}",
         body.len()
     );
+    post_to(s, "envelope", envelope).await;
+    s.state.processors.performance.idle_for_test().await;
+}
+
+/// Posts `body` to the project's ingest `path` with its DSN key.
+async fn post_to(s: &Setup, path: &str, body: String) {
+    let app = crate::common::app_with(&s.state).await;
     let request = test::TestRequest::post()
-        .uri(&format!("/api/{}/envelope/", s.project.id))
+        .uri(&format!("/api/{}/{path}/", s.project.id))
         .insert_header((
             "X-Sentry-Auth",
             format!(
@@ -139,11 +145,9 @@ async fn send(s: &Setup, event_id: &str, payload: &Value) {
                 s.project.sentry_key.simple()
             ),
         ))
-        .set_payload(envelope)
+        .set_payload(body)
         .to_request();
-    let response = test::call_service(&app, request).await;
-    assert_eq!(response.status(), 200);
-    s.state.processors.performance.idle_for_test().await;
+    assert_eq!(test::call_service(&app, request).await.status(), 200);
 }
 
 fn new_id() -> String {
@@ -210,28 +214,14 @@ async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
     assert_eq!(issue.priority.as_deref(), Some("low"));
 
     // The occurrence leads back to the transaction it was found in.
-    let (data, transaction): (Value, String) = {
-        let id: Uuid = sqlx::query_scalar("SELECT id FROM events WHERE issue_id = $1")
+    let (id, transaction, event_type): (Uuid, String, String) =
+        sqlx::query_as(r#"SELECT id, "transaction", event_type FROM events WHERE issue_id = $1"#)
             .bind(issue.id)
             .fetch_one(&s.db.pool)
             .await
             .unwrap();
-        let data = crate::common::stored_json(&s.db.pool, "events", id).await;
-        let transaction: String =
-            sqlx::query_scalar(r#"SELECT "transaction" FROM events WHERE id = $1"#)
-                .bind(id)
-                .fetch_one(&s.db.pool)
-                .await
-                .unwrap();
-        (data, transaction)
-    };
+    let data = crate::common::stored_json(&s.db.pool, "events", id).await;
     assert_eq!(transaction, "PostsController#index");
-    let event_type: String =
-        sqlx::query_scalar("SELECT event_type FROM events WHERE issue_id = $1")
-            .bind(issue.id)
-            .fetch_one(&s.db.pool)
-            .await
-            .unwrap();
     assert_eq!(event_type, "transaction", "kept out of the error counts");
     let evidence = &data["occurrence"]["evidence"];
     let stored: Uuid = sqlx::query_scalar("SELECT id FROM transactions WHERE project_id = $1")
@@ -476,23 +466,6 @@ async fn an_n_plus_one_back_after_its_fix_is_a_regression() {
     assert_eq!(alerts, [("regression".to_string(), Some(rows[0].id))]);
 }
 
-/// Posts `body` to the project's ingest `path` with its DSN key.
-async fn post_to(s: &Setup, path: &str, body: String) {
-    let app = crate::common::app_with(&s.state).await;
-    let request = test::TestRequest::post()
-        .uri(&format!("/api/{}/{path}/", s.project.id))
-        .insert_header((
-            "X-Sentry-Auth",
-            format!(
-                "Sentry sentry_key={}, sentry_version=7",
-                s.project.sentry_key.simple()
-            ),
-        ))
-        .set_payload(body)
-        .to_request();
-    assert_eq!(test::call_service(&app, request).await.status(), 200);
-}
-
 #[actix_web::test]
 async fn an_occurrence_sent_by_an_sdk_is_an_error() {
     let s = setup().await;
@@ -503,10 +476,9 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
             "transaction": "PostsController#index",
             "occurrence": { "type": "n_plus_one_db", "subtitle": AUTHOR_SHAPE },
         })
-        .to_string()
     };
     let id = new_id();
-    let body = event(&id);
+    let body = event(&id).to_string();
     post_to(
         &s,
         "envelope",
@@ -520,7 +492,9 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
     post_to(
         &s,
         "store",
-        event(&new_id()).replace("occurrence", r"occ\u0075rrence"),
+        event(&new_id())
+            .to_string()
+            .replace("occurrence", r"occ\u0075rrence"),
     )
     .await;
 
@@ -584,7 +558,7 @@ async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
             "/api/0/projects/rustrak/{}/issues/?query=issue.category:performance",
             s.project.slug
         ))
-        .insert_header(("Authorization", format!("Bearer {token}")))
+        .insert_header(crate::common::bearer(&token))
         .to_request();
     let response = test::call_service(&app, request).await;
     assert_eq!(response.status(), 200);
@@ -613,7 +587,7 @@ async fn waterfall_issues_as(s: &Setup, project_id: i32, token: &str) -> (u16, V
         .uri(&format!(
             "/api/projects/{project_id}/transactions/{transaction}/performance-issues"
         ))
-        .insert_header(("Authorization", format!("Bearer {token}")))
+        .insert_header(crate::common::bearer(token))
         .to_request();
     let response = test::call_service(&app, request).await;
     let status = response.status().as_u16();
