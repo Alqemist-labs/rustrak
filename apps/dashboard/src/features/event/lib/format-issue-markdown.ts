@@ -178,8 +178,8 @@ function frameLines(frame: StackFrame): string[] {
   if (!frame.in_app) return [header];
 
   const source = buildFrameContextLines(frame);
-  // Lines come in ascending order, so the last one is the widest.
-  const width = String(source.at(-1)?.lineNumber ?? 0).length;
+  const last = source.reduce((max, l) => Math.max(max, l.lineNumber), 0);
+  const width = String(last).length;
   const vars = json(frame.vars);
   return [
     `${header}  [in app]`,
