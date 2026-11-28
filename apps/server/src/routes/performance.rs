@@ -49,6 +49,10 @@ pub struct SlowQueriesQuery {
     /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
     /// if absent.
     pub period: Option<String>,
+    /// Only the statements run by web requests or by background jobs
+    /// (`queue.*`), through their transaction; both when absent.
+    #[cfg_attr(feature = "openapi", param(inline))]
+    pub kind: Option<TransactionKind>,
     /// Only the statements whose shape contains this, ignoring case.
     pub query: Option<String>,
     /// How to rank them; most database time in all by default.
@@ -172,6 +176,7 @@ pub async fn list_queries(
     let per_page = crate::pagination::per_page(query.per_page)?;
     let filter = PerformanceFilter {
         query: query.query.clone(),
+        kind: query.kind,
         sort: query.sort,
         ..filter_of(&query.environment, &query.period)
     };

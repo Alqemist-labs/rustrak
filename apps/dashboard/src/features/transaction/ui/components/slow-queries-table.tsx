@@ -14,6 +14,7 @@ import {
 } from '@rustrak/ui';
 import { type ReactNode, useMemo } from 'react';
 import { useTranslations } from 'use-intl';
+import type { TransactionKind } from '@/features/transaction/model/performance';
 import { ShareBar } from '@/features/transaction/ui/components/share-bar';
 import { useStableFormatter } from '@/shared/ui/hooks/use-stable-formatter';
 
@@ -35,6 +36,7 @@ export function SlowQueriesTable({
   onOpen,
   environments,
   period,
+  kind,
 }: {
   /** Absent while the first page loads: the table draws skeleton rows. */
   page?: PerformanceListQueriesResponse;
@@ -48,9 +50,14 @@ export function SlowQueriesTable({
   environments: string[];
   /** The window, beside the query bar. */
   period: ReactNode;
+  /** Requests or jobs only: the shares are of that kind's database time. */
+  kind?: TransactionKind;
 }) {
   const t = useTranslations('performance');
   const format = useStableFormatter();
+  const impact = kind
+    ? t('queries.columns.impactOf', { kind: t(`overview.kinds.${kind}`) })
+    : t('queries.columns.impact');
 
   const columns = useMemo(() => {
     const duration = (ms: number) => (
@@ -80,14 +87,11 @@ export function SlowQueriesTable({
       }),
       column.accessor('impact', {
         id: 'impact',
-        header: t('queries.columns.impact'),
+        header: impact,
         sortDescFirst: true,
         cell: ({ getValue }) => <ShareBar share={getValue()} />,
-        meta: {
-          label: t('queries.columns.impact'),
-          width: 168,
-          sortLabels: desc,
-        },
+        // Wider with a kind, so its name fits beside the column's.
+        meta: { label: impact, width: kind ? 200 : 168, sortLabels: desc },
       }),
       column.accessor('calls', {
         id: 'throughput',
@@ -139,7 +143,7 @@ export function SlowQueriesTable({
         },
       }),
     ]);
-  }, [t, format]);
+  }, [t, format, impact, kind]);
 
   const fields = useMemo<QueryField[]>(
     () => [

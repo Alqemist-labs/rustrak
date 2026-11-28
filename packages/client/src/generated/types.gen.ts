@@ -9714,6 +9714,11 @@ export type PerformanceListQueriesData = {
          */
         period?: string | null;
         /**
+         * Only the statements run by web requests or by background jobs
+         * (`queue.*`), through their transaction; both when absent.
+         */
+        kind?: 'web' | 'background' | null;
+        /**
          * Only the statements whose shape contains this, ignoring case.
          */
         query?: string | null;

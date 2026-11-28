@@ -2923,6 +2923,7 @@
     "columns": {
       "endpoint": "端点",
       "timeSpent": "总耗时",
+      "timeSpentOf": "总耗时（{kind}）",
       "calls": "调用",
       "avg": "平均",
       "failures": "失败",
@@ -3028,6 +3029,7 @@
       "columns": {
         "query": "查询",
         "impact": "数据库时间",
+        "impactOf": "数据库时间（{kind}）",
         "mean": "平均",
         "max": "最慢"
       },

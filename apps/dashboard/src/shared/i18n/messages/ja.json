@@ -2923,6 +2923,7 @@
     "columns": {
       "endpoint": "エンドポイント",
       "timeSpent": "所要時間",
+      "timeSpentOf": "所要時間（{kind}）",
       "calls": "呼び出し",
       "avg": "平均",
       "failures": "失敗",
@@ -3028,6 +3029,7 @@
       "columns": {
         "query": "クエリ",
         "impact": "データベース時間",
+        "impactOf": "データベース時間（{kind}）",
         "mean": "平均",
         "max": "最大"
       },

@@ -104,6 +104,17 @@ impl PerformanceFilter {
                 .push_bind(environment.clone())
                 .push(")))");
         }
+        // A span is of its transaction's kind; one streamed on its own has
+        // none, so it is in neither.
+        if let Some(kind) = self.kind {
+            qb.push(" AND transaction_id IN (SELECT id FROM transactions WHERE project_id = ")
+                .push_bind(project_id)
+                .push(" AND ")
+                .push(kind.condition())
+                .push(" AND ")
+                .push(since_utc("timestamp", Some(self.period_hours)))
+                .push(")");
+        }
     }
 }
 

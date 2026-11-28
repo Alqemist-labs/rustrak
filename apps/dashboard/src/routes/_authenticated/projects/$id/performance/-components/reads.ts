@@ -50,7 +50,7 @@ export type PerformanceView = 'overview' | (typeof NAMED_VIEWS)[number];
 export interface PerformanceSearch extends TableSearch {
   view?: (typeof NAMED_VIEWS)[number];
   period?: PerformancePeriod;
-  /** The overview's requests or jobs; both when absent. */
+  /** Requests or jobs only; both when absent. */
   kind?: TransactionKind;
 }
 
@@ -130,8 +130,8 @@ export function isEndpointListAddress(search: PerformanceSearch): boolean {
 }
 
 /**
- * Another tab, keeping the window and the environment: the search, the sort
- * and the page are the tab's own, and only the overview reads the kind.
+ * Another tab, keeping the window, the environment and the kind: the search,
+ * the sort and the page are the tab's own.
  */
 export function switchView(
   search: PerformanceSearch,
@@ -148,7 +148,7 @@ export function switchView(
   return {
     view: next,
     period: search.period,
-    kind: next ? undefined : search.kind,
+    kind: search.kind,
     q,
   };
 }
@@ -226,6 +226,7 @@ export function performanceReads(projectId: number, search: PerformanceSearch) {
     }),
     endpoints: transactionQueries.stats(projectId, {
       ...scope,
+      kind: search.kind,
       query: endpoints.search || undefined,
       sort: endpoints.sorting[0]?.id as StatsSort,
       page: endpoints.pagination.pageIndex + 1,
@@ -233,6 +234,7 @@ export function performanceReads(projectId: number, search: PerformanceSearch) {
     }),
     queries: transactionQueries.slowQueries(projectId, {
       ...scope,
+      kind: search.kind,
       query: queries.search || undefined,
       sort: queries.sorting[0]?.id as QueriesSort,
       page: queries.pagination.pageIndex + 1,

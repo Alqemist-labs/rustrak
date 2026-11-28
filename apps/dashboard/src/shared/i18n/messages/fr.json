@@ -2923,6 +2923,7 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Temps total",
+      "timeSpentOf": "Temps total ({kind})",
       "calls": "Appels",
       "avg": "Moyenne",
       "failures": "Échecs",
@@ -3028,6 +3029,7 @@
       "columns": {
         "query": "Requête",
         "impact": "Temps en base",
+        "impactOf": "Temps en base ({kind})",
         "mean": "Moyenne",
         "max": "La plus lente"
       },

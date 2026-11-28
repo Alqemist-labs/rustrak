@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   environmentOf,
   isEndpointListAddress,
+  performanceReads,
   scopeChange,
   switchView,
   validatePerformanceSearch,
@@ -57,11 +58,18 @@ describe('switchView', () => {
     expect(switchView(queries, 'overview').view).toBeUndefined();
   });
 
-  it('keeps the kind on the overview only, the one tab that reads it', () => {
-    const overview = validatePerformanceSearch({ kind: 'background' });
-    expect(switchView(overview, 'endpoints').kind).toBeUndefined();
-    const back = validatePerformanceSearch({ kind: 'web', view: 'queries' });
-    expect(switchView(back, 'overview').kind).toBe('web');
+  it('carries the kind, which the endpoints and the queries read too', () => {
+    const jobs = switchView(
+      validatePerformanceSearch({ kind: 'background' }),
+      'queries',
+    );
+    expect(jobs.kind).toBe('background');
+    const reads = performanceReads(1, jobs);
+    for (const read of [reads.endpoints, reads.queries]) {
+      expect(read.queryKey).toContainEqual(
+        expect.objectContaining({ kind: 'background' }),
+      );
+    }
   });
 });
 

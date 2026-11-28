@@ -4,7 +4,7 @@ description: "Track throughput, latency and failure rate in Rustrak, see where r
 
 # Performance
 
-Performance shows how the whole project is doing, where its time goes, how long each endpoint, page load or job takes, and which database queries cost the most, from the transactions your SDK sends. It has three tabs: **Overview**, **Endpoints** and **Queries**. The environment and the window follow you from one tab to the next.
+Performance shows how the whole project is doing, where its time goes, how long each endpoint, page load or job takes, and which database queries cost the most, from the transactions your SDK sends. It has three tabs: **Overview**, **Endpoints** and **Queries**. The environment, the window and **All**, **Web** or **Jobs** follow you from one tab to the next.
 
 ## Turn on tracing
 
@@ -68,7 +68,7 @@ The **Endpoints** tab groups transactions by name and operation (`http.server`, 
 | **p95** | 95% of calls were faster than this |
 | **Failures** | Share of calls whose trace status is not `ok` |
 
-The window button (`14d` by default, 90 days at most) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
+**All**, **Web** or **Jobs** beside the search keeps web requests or background jobs apart, as on the overview; with one of them, **Time spent** is a share of that kind's time only. The window button (`14d` by default, 90 days at most) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
 
 ## An endpoint's page
 
@@ -90,6 +90,8 @@ The **Queries** tab groups database spans by the shape of their statement: value
 | **Slowest** | The slowest call |
 
 Click a query to see its p50 and p95, its duration and calls over time, the endpoints and jobs it runs in, and its slowest calls, each opening its trace. **Per transaction** is how often it runs in a transaction of that endpoint, counting only the transactions that run it: more than one is usually the same query in a loop. The rail shows the slowest call's statement as it ran, values included.
+
+**Web** or **Jobs** keeps the queries run by web requests or by background jobs, through the transaction each one ran in, and **Database time** becomes a share of that kind's database time. A span sent on its own, outside a transaction, is in neither. A query's page always counts all of its calls.
 
 Slow queries read every database span of the window, so a long window on a busy project takes longer to load than the other tabs.
 
@@ -117,7 +119,7 @@ The overview and the queries have their own reads, each taking `environment` and
 |---|---|
 | `GET /api/projects/{id}/performance` | Throughput, p50, p95 and failures for the window and the one before it, and their trend. Takes `kind` |
 | `GET /api/projects/{id}/performance/breakdown` | Time by layer over the window and per interval. Takes `kind` |
-| `GET /api/projects/{id}/performance/queries` | Queries by shape. `sort` is `impact` (default), `throughput`, `mean` or `max`; `query` searches the statements |
+| `GET /api/projects/{id}/performance/queries` | Queries by shape. `sort` is `impact` (default), `throughput`, `mean` or `max`; `query` searches the statements. Takes `kind` |
 | `GET /api/projects/{id}/performance/queries/{query_id}` | One query: figures, trend, endpoints and slowest calls |
 
 ### Totals stop at 1000
