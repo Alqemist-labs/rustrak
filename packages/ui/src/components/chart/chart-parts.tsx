@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import { tv } from '../../lib/tv';
-import { type ChartSeries, seriesColor } from './chart-series';
+import {
+  type ChartMarker,
+  type ChartSeries,
+  seriesColor,
+} from './chart-series';
 
 /**
  * What every chart shares: the tooltip card, the legend row and the axis
@@ -70,6 +74,11 @@ const tooltipCard = tv({
     dot: 'size-dot shrink-0 rounded-pill',
     name: 'min-w-0 flex-1 truncate text-fg-muted text-meta',
     value: 'shrink-0 font-mono text-fg text-mono-sm tabular-nums',
+    marker: [
+      'mt-1.5 flex items-center gap-2 border-border-subtle border-t pt-1.5',
+      'text-fg-subtle text-meta',
+    ],
+    markerRule: 'h-3 w-0 shrink-0 border-border-strong border-l border-dashed',
   },
 });
 
@@ -87,6 +96,8 @@ export interface ChartTooltipProps {
   series: ChartSeries[];
   formatLabel?: (value: string | number) => string;
   formatValue?: (value: number) => string;
+  /** The markers on the chart: those on the hovered bucket are named. */
+  markers?: ChartMarker[];
 }
 
 /**
@@ -100,8 +111,10 @@ export function ChartTooltip({
   series,
   formatLabel,
   formatValue,
+  markers,
 }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
+  const here = markers?.filter((marker) => marker.x === label) ?? [];
 
   return (
     <div role="status" className={tipStyles.card()}>
@@ -132,6 +145,12 @@ export function ChartTooltip({
           </div>
         );
       })}
+      {here.map((marker) => (
+        <div key={marker.label} className={tipStyles.marker()}>
+          <span aria-hidden="true" className={tipStyles.markerRule()} />
+          <span>{marker.label}</span>
+        </div>
+      ))}
     </div>
   );
 }

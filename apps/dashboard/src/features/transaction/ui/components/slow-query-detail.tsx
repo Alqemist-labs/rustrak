@@ -16,9 +16,11 @@ import type { ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { endpointHref } from '@/features/transaction/model/endpoints';
 import { useRelativeTime } from '@/shared/i18n/use-now';
-import { axisDuration, isDaily } from '@/shared/lib/chart-format';
+import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
+import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
+import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
  * The pieces of one statement's page, laid out as an endpoint's: its figures
@@ -69,10 +71,18 @@ export function QueryFigures({ detail }: { detail: SlowQueryDetail }) {
 }
 
 /** Its mean and p95 per bucket; an empty bucket is a gap, not a zero. */
-export function QueryDurationChart({ points }: { points: SlowQueryPoint[] }) {
+export function QueryDurationChart({
+  points,
+  releases,
+}: {
+  points: SlowQueryPoint[];
+  /** The releases that went out in the window, marked where they did. */
+  releases?: PeriodRelease[];
+}) {
   const t = useTranslations('performance.queries.detail');
   const tDetail = useTranslations('performance.detail');
   const label = useBucketLabel(isDaily(points));
+  const markers = useReleaseMarkers(bucketStarts(points), releases);
   return (
     <TimeSeriesChart
       data={points.map((p) => ({
@@ -89,15 +99,24 @@ export function QueryDurationChart({ points }: { points: SlowQueryPoint[] }) {
       formatX={label}
       formatY={axisDuration}
       label={tDetail('duration')}
+      markers={markers}
     />
   );
 }
 
 /** Its calls per bucket. */
-export function QueryCallsChart({ points }: { points: SlowQueryPoint[] }) {
+export function QueryCallsChart({
+  points,
+  releases,
+}: {
+  points: SlowQueryPoint[];
+  /** The releases that went out in the window, marked where they did. */
+  releases?: PeriodRelease[];
+}) {
   const tDetail = useTranslations('performance.detail');
   const format = useFormatter();
   const label = useBucketLabel(isDaily(points));
+  const markers = useReleaseMarkers(bucketStarts(points), releases);
   return (
     <BarsChart
       data={points.map((p) => ({
@@ -113,6 +132,7 @@ export function QueryCallsChart({ points }: { points: SlowQueryPoint[] }) {
       formatX={label}
       formatY={(v) => format.number(v, 'compact')}
       label={tDetail('calls')}
+      markers={markers}
     />
   );
 }

@@ -46,7 +46,7 @@ describe('performancePeriod', () => {
 describe('the window since the latest release', () => {
   const now = Date.parse('2026-11-28T15:41:00Z');
   const release = {
-    version: 'agenda-perche@8419fe06',
+    version: 'backend@2.4.1',
     startedAt: '2026-11-28T15:31:00Z',
   };
 

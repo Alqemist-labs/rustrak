@@ -26,10 +26,12 @@ import {
   type TimeCategory,
 } from '@/features/transaction/model/performance';
 import { ShareBar } from '@/features/transaction/ui/components/share-bar';
-import { axisDuration, isDaily } from '@/shared/lib/chart-format';
+import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
+import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { MetricDeltaText } from '@/shared/ui/components/metric-delta';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
+import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
  * The overview tab of the performance page: how the whole project did over
@@ -137,12 +139,16 @@ export function OverviewFigures({
  */
 export function TimeBreakdownChart({
   breakdown,
+  releases,
 }: {
   breakdown: TimeBreakdown;
+  /** The releases that went out in the window, marked where they did. */
+  releases?: PeriodRelease[];
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
   const label = useBucketLabel(isDaily(breakdown.points));
+  const markers = useReleaseMarkers(bucketStarts(breakdown.points), releases);
   const shares = categoryShares(breakdown.time);
   return (
     <div className="flex flex-col gap-3">
@@ -159,6 +165,7 @@ export function TimeBreakdownChart({
         formatX={label}
         formatY={axisDuration}
         label={t('breakdown')}
+        markers={markers}
       />
       {/* The chart's legend names the layers; this says how the window split. */}
       <p className="text-fg-subtle text-meta">

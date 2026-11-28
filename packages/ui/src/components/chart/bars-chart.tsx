@@ -12,9 +12,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { markerLines } from './chart-markers';
 import { ChartLegend, ChartTooltip, XTick, YTick } from './chart-parts';
 import { dataMax, integerTicks } from './chart-scale';
-import { type ChartSeries, seriesColor } from './chart-series';
+import {
+  type ChartMarker,
+  type ChartSeries,
+  seriesColor,
+} from './chart-series';
 
 /**
  * Bucketed bars over time: the events-by-severity chart, a log volume.
@@ -43,6 +48,11 @@ export interface BarsChartProps<TDatum extends Record<string, unknown>> {
   integer?: boolean;
   /** Names the figure for screen readers; the drawing stays explorable. */
   label: string;
+  /**
+   * Moments to mark with a thin vertical line, such as releases going out;
+   * the tooltip of their bucket names them.
+   */
+  markers?: ChartMarker[];
   className?: string;
 }
 
@@ -57,6 +67,7 @@ export function BarsChart<TDatum extends Record<string, unknown>>({
   yDomain,
   integer = false,
   label,
+  markers,
   className,
 }: BarsChartProps<TDatum>) {
   // Counts get their own evenly spaced whole ticks (see `integerTicks`).
@@ -114,6 +125,7 @@ export function BarsChart<TDatum extends Record<string, unknown>>({
                 series={series}
                 formatLabel={formatX}
                 formatValue={formatY}
+                markers={markers}
               />
             }
           />
@@ -135,6 +147,7 @@ export function BarsChart<TDatum extends Record<string, unknown>>({
               />
             );
           })}
+          {markerLines(markers)}
         </BarChart>
       </ResponsiveContainer>
 

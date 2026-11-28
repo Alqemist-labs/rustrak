@@ -2125,7 +2125,8 @@
       "meta": {
         "title": "查询 | 性能 | Rustrak"
       }
-    }
+    },
+    "releaseMarker": "{version} · 部署于 {day} {time}"
   },
   "settings": {
     "nav": {

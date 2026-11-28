@@ -2125,7 +2125,8 @@
       "meta": {
         "title": "Consulta | Rendimiento | Rustrak"
       }
-    }
+    },
+    "releaseMarker": "{version} · desplegada el {day} a las {time}"
   },
   "settings": {
     "nav": {

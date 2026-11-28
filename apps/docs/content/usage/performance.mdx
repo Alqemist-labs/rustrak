@@ -39,6 +39,8 @@ The **Overview** tab answers how the project is doing over the window, with **Al
 
 - **Throughput, p50, p95 and failure rate**, each compared with the window of the same length just before: [since the latest release](/usage/releases#since-the-latest-release), the same time before that release went out. A window longer than 45 days, such as 90 days, has nothing before it to compare with.
 - **Response time and throughput** over the window.
+
+On these charts, on the time breakdown and on an endpoint's or a query's charts, a thin dashed line marks each release that went out in the window, on the bar it went out in, in the environment you filter on. Hover that bar to read which release and when: its release date, else when it was first seen, as for [since the latest release](/usage/releases#since-the-latest-release).
 - **Where the time goes**: the average transaction of each interval, stacked by what its time went to:
 
 | Layer | Spans |

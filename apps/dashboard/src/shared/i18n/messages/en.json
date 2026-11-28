@@ -2125,7 +2125,8 @@
       "meta": {
         "title": "Query | Performance | Rustrak"
       }
-    }
+    },
+    "releaseMarker": "{version} · deployed {day} at {time}"
   },
   "settings": {
     "nav": {

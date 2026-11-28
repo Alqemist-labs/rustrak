@@ -21,9 +21,11 @@ import {
   perMinute,
 } from '@/features/transaction/model/endpoints';
 import { useRelativeTime } from '@/shared/i18n/use-now';
-import { axisDuration, isDaily } from '@/shared/lib/chart-format';
+import { axisDuration, bucketStarts, isDaily } from '@/shared/lib/chart-format';
+import type { PeriodRelease } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { useBucketLabel } from '@/shared/ui/hooks/use-bucket-label';
+import { useReleaseMarkers } from '@/shared/ui/hooks/use-release-markers';
 
 /*
  * The pieces of an endpoint's page. The page lays them out the way the
@@ -131,11 +133,15 @@ export function EndpointFacts({
 /** p50 and p95 over the window; an empty bucket is a gap, not a zero. */
 export function LatencyChart({
   points,
+  releases,
 }: {
   points: TransactionsGetStatGroupTimeseriesResponse;
+  /** The releases that went out in the window, marked where they did. */
+  releases?: PeriodRelease[];
 }) {
   const t = useTranslations('performance.detail');
   const label = useBucketLabel(isDaily(points));
+  const markers = useReleaseMarkers(bucketStarts(points), releases);
   return (
     <TimeSeriesChart
       data={points.map((p) => ({
@@ -152,6 +158,7 @@ export function LatencyChart({
       formatX={label}
       formatY={axisDuration}
       label={t('latency')}
+      markers={markers}
     />
   );
 }
@@ -159,12 +166,16 @@ export function LatencyChart({
 /** Calls per bucket, the failed ones on top. */
 export function CallsChart({
   points,
+  releases,
 }: {
   points: TransactionsGetStatGroupTimeseriesResponse;
+  /** The releases that went out in the window, marked where they did. */
+  releases?: PeriodRelease[];
 }) {
   const t = useTranslations('performance.detail');
   const format = useFormatter();
   const label = useBucketLabel(isDaily(points));
+  const markers = useReleaseMarkers(bucketStarts(points), releases);
   return (
     <BarsChart
       data={points.map((p) => ({
@@ -182,6 +193,7 @@ export function CallsChart({
       formatX={label}
       formatY={(v) => format.number(v, 'compact')}
       label={t('calls')}
+      markers={markers}
     />
   );
 }

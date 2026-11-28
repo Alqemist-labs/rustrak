@@ -3,6 +3,7 @@ import { noop, useQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { useTranslations } from 'use-intl';
 import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
+import { useReleaseStarts } from '@/features/release/ui/hooks/use-release-starts';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
   CallsChart,
@@ -108,6 +109,10 @@ function EndpointPage() {
   const trend = useQuery(reads.trend);
   const samples = useQuery(reads.samples);
   const latest = useLatestRelease(projectId, search.environment);
+  const releases = useReleaseStarts(projectId, {
+    period,
+    environment: search.environment,
+  });
 
   return (
     <div className="flex h-full flex-col">
@@ -163,7 +168,7 @@ function EndpointPage() {
               placeholder={<PanelPlaceholder height={220} />}
               title={t('latency')}
             >
-              {(points) => <LatencyChart points={points} />}
+              {(points) => <LatencyChart points={points} releases={releases} />}
             </QueryState>
           </Panel>
           <Panel title={t('calls')} hint={t('callsHint')}>
@@ -172,7 +177,7 @@ function EndpointPage() {
               placeholder={<PanelPlaceholder height={220} />}
               title={t('calls')}
             >
-              {(points) => <CallsChart points={points} />}
+              {(points) => <CallsChart points={points} releases={releases} />}
             </QueryState>
           </Panel>
           <Panel flush title={t('slowest')} hint={t('slowestHint')}>

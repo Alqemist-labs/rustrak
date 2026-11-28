@@ -2125,7 +2125,8 @@
       "meta": {
         "title": "クエリ | パフォーマンス | Rustrak"
       }
-    }
+    },
+    "releaseMarker": "{version} · {day} {time} にデプロイ"
   },
   "settings": {
     "nav": {
