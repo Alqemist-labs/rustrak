@@ -23467,7 +23467,7 @@
           "duration_ms": {
             "type": "number",
             "format": "double",
-            "description": "Time taken by the repeated spans, overlaps counted once, to the\ntenth of a millisecond."
+            "description": "Time taken by the repeated spans, overlaps within a run counted once\nand the runs of one query added up, to the tenth of a millisecond."
           },
           "offender_span_ids": {
             "type": "array",

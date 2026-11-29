@@ -1839,8 +1839,8 @@ export type NPlusOneQuery = {
      */
     cause_span_ids: Array<string>;
     /**
-     * Time taken by the repeated spans, overlaps counted once, to the
-     * tenth of a millisecond.
+     * Time taken by the repeated spans, overlaps within a run counted once
+     * and the runs of one query added up, to the tenth of a millisecond.
      */
     duration_ms: number;
     /**

@@ -15,9 +15,9 @@ use crate::models::{
     TransactionStatsResponse, TransactionTimeseriesPoint,
 };
 use crate::routes::period::Window;
-use crate::services::scope::bucket_secs;
 use crate::services::hash_grouping_key;
 use crate::services::n_plus_one::{self, Trace};
+use crate::services::scope::bucket_secs;
 use crate::services::span::{span_data, span_object};
 use crate::services::span_description::hex_id;
 use sqlx::FromRow;
