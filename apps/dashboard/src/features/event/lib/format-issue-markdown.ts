@@ -289,15 +289,12 @@ function failureSection(
   fallback: string,
 ): string[] {
   const thread = findBestThread(threads);
-  // An exception without frames takes its thread's, as the page shows them.
-  const raised = matchExceptionForThread(exception, thread);
-  const values = (exception?.values ?? [])
-    .map((exc) =>
-      exc === raised && !exc.stacktrace?.frames?.length
-        ? { ...exc, stacktrace: thread?.stacktrace }
-        : exc,
-    )
-    .filter((exc) => exc.type || exc.value || exc.stacktrace?.frames?.length);
+  // The chain as the page shows it for that thread: a lone exception without
+  // a stack trace takes its thread's.
+  const chain = matchExceptionForThread(exception, thread) ?? exception;
+  const values = (chain?.values ?? []).filter(
+    (exc) => exc.type || exc.value || exc.stacktrace?.frames?.length,
+  );
   if (values.length) return exceptionSection(values);
   if (thread?.stacktrace?.frames?.length) {
     return section(thread.crashed ? 'Crashed thread' : 'Thread', [
