@@ -20,6 +20,16 @@ describe('issueListParams', () => {
     });
   });
 
+  it('asks for performance issues by category and leaves errors the default', () => {
+    expect(issueListParams(base, 'open', 'performance')).toMatchObject({
+      category: 'performance',
+      filter: 'open',
+    });
+    expect(issueListParams(base, 'open', 'error')).not.toHaveProperty(
+      'category',
+    );
+  });
+
   it('turns each view into its status', () => {
     expect(issueListParams(base, 'muted')).toMatchObject({ filter: 'muted' });
     expect(issueListParams(base, 'all')).toMatchObject({ filter: 'all' });

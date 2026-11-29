@@ -659,3 +659,67 @@ export const DurationsInTheReadersLocale: Story = {
     await expect(canvas.getByText('4,3 ms')).toBeInTheDocument();
   },
 };
+
+/**
+ * Spans the app flagged carry their mark: here the five lookups of an N+1,
+ * folded into one group that says so, each one still marked once opened,
+ * and the loading query left unmarked.
+ */
+export const MarkedSpans: Story = {
+  render: () => (
+    <Waterfall
+      {...LABELS}
+      spans={[
+        {
+          id: 'root',
+          op: 'http.server',
+          description: 'GET /posts',
+          startMs: 0,
+          endMs: 120,
+        },
+        {
+          id: 'posts',
+          parentId: 'root',
+          op: 'db.query',
+          description: 'SELECT * FROM posts',
+          startMs: 4,
+          endMs: 14,
+        },
+        ...Array.from({ length: 5 }, (_, index) => ({
+          id: `author-${index}`,
+          parentId: 'root',
+          op: 'db.query',
+          description: 'SELECT * FROM authors WHERE id = ?',
+          startMs: 16 + index * 18,
+          endMs: 30 + index * 18,
+          mark: 'N+1',
+        })),
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const rows = canvas.getAllByRole('treeitem');
+    const group = rows.find((row) => row.textContent?.includes('×5'));
+    if (!group) throw new Error('group not found');
+    await expect(group).toHaveTextContent('N+1');
+    const source = rows.find((row) =>
+      row.textContent?.includes('SELECT * FROM posts'),
+    );
+    await expect(source).not.toHaveTextContent('N+1');
+
+    await userEvent.click(group);
+    await waitFor(() =>
+      expect(canvas.queryByText('db.query ×5')).not.toBeInTheDocument(),
+    );
+    const members = canvas
+      .getAllByRole('treeitem')
+      .filter((row) =>
+        row.textContent?.includes('SELECT * FROM authors WHERE id = ?'),
+      );
+    await expect(members).toHaveLength(5);
+    for (const member of members) {
+      await expect(member).toHaveTextContent('N+1');
+    }
+  },
+};
