@@ -5,6 +5,7 @@ use crate::config::SmtpSettings;
 use crate::config::{Config, RateLimitConfig};
 use crate::db::payload::{Column, Encoder};
 use crate::db::DbPool;
+use crate::digest::performance;
 use crate::error::{AppError, AppResult};
 use crate::ingest::storage::{
     delete_event, delete_paths, pending_event_path, read_pending, PendingRead,
@@ -958,7 +959,7 @@ impl ErrorProcessor {
             );
         }
         // An N+1 found in a transaction, spooled by the performance stage.
-        let occurrence = crate::digest::performance::Occurrence::from_event(&event_data);
+        let occurrence = performance::Occurrence::from_event(&event_data);
         // A feedback occurrence defaults to `info`, and the event, its issue
         // and its alert rules all read that level from here.
         if feedback.is_some() && event_data.get("level").and_then(relay_level).is_none() {
@@ -1062,7 +1063,7 @@ impl ErrorProcessor {
         if let Some(occurrence) = &occurrence {
             // Sentry's occurrence: title "N+1 Query", the query as its
             // subtitle; the culprit stays the transaction.
-            denormalized.calculated_type = crate::digest::performance::TITLE.to_string();
+            denormalized.calculated_type = performance::TITLE.to_string();
             denormalized.calculated_value = occurrence.query.clone();
         }
         let facts = event_facts(&event_data);

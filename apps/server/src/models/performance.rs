@@ -72,14 +72,18 @@ pub struct TimeBreakdownPoint {
 
 /// Where the transactions' time goes, over the window and bucket by bucket.
 ///
-/// Measured on at most a few hundred transactions per bucket, picked at
-/// random, and scaled to all of them: `sampled` of `count`.
+/// Measured on up to 2000 transactions in all, spread over the buckets and
+/// picked at random, and scaled to all of them: `sampled` of `count`. A
+/// transaction made from a streamed segment's root has no spans of its own,
+/// so its time counts as `other_ms`.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TimeBreakdown {
     /// Transactions in the window.
     pub count: i64,
-    /// How many of them were read span by span; all of them up to the limit.
+    /// How many of them were read span by span. Each bucket reads up to its
+    /// share of the 2000 (80 an hour over 24 hours), so a busy bucket is
+    /// sampled even when the window holds fewer.
     pub sampled: i64,
     /// The window's time, split by category.
     pub time: TimeByCategory,
@@ -164,7 +168,8 @@ pub struct SlowQueryDetail {
     pub sample: String,
     /// Every bucket of the window, oldest first, empty ones included.
     pub points: Vec<SlowQueryPoint>,
-    /// The endpoints and jobs it runs in, the most time first.
+    /// The endpoints and jobs it runs in, the most time first. A call
+    /// streamed in a segment has no transaction and counts in none.
     pub endpoints: Vec<SlowQueryEndpoint>,
     /// Its slowest calls, the slowest first.
     pub samples: Vec<SlowQuerySample>,

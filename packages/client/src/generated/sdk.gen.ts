@@ -2900,7 +2900,7 @@ export class Performance extends HeyApiClient {
     /**
      * Returns the database statements of the window grouped by shape (the same
      * SQL with different values is one), with their calls, time, mean, slowest
-     * call and share of all database time, the largest share first.
+     * call and share of all database time, ranked by `sort`.
      */
     public listQueries<ThrowOnError extends boolean = false>(options: Options<PerformanceListQueriesData, ThrowOnError>): RequestResult<PerformanceListQueriesResponses, PerformanceListQueriesErrors, ThrowOnError> {
         return (options.client ?? this.client).get<PerformanceListQueriesResponses, PerformanceListQueriesErrors, ThrowOnError>({

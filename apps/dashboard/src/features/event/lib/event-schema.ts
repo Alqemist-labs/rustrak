@@ -2,11 +2,9 @@ import { z } from 'zod';
 import { parseEpochSeconds } from '@/shared/lib/protocol-timestamp';
 
 /**
- * A field the SDK may send as `null`. Relay reads a null field as absent, and
- * so does this: a `z.string().optional()` refuses `null`, and one refused
- * field fails the whole `exception` parse, which took the stack trace section
- * off the page for every event that had one. sentry-ruby sends `"name": null`
- * on its threads and `"stacktrace": null` on threads that have none.
+ * An optional field that also accepts `null`, read as absent the way Relay
+ * reads it. sentry-ruby writes the key with `null` instead of leaving it out:
+ * `name` and `stacktrace` on its thread, `level` and `type` on a breadcrumb.
  */
 function absent<T extends z.ZodType>(schema: T) {
   return z.preprocess(
@@ -16,25 +14,15 @@ function absent<T extends z.ZodType>(schema: T) {
 }
 
 /**
- * Source lines around a frame. An SDK reading past either end of the file
- * sends `null` in their place: sentry-ruby does for a line near the end of a
- * file (`"post_context": [null, null, null]` under `bin/rails`). Nulls at the
- * far end are lines that do not exist and are dropped; one in between, which
- * no SDK is known to send, becomes an empty line so the numbering holds.
+ * Source lines around a frame. sentry-ruby pads the window with `null` where
+ * it runs past either end of the file, and one `null` made the whole
+ * `exception` parse fail. Those entries are dropped.
  */
-function contextLines(side: 'pre' | 'post') {
-  return absent(
-    z.array(z.string().nullable()).transform((lines) => {
-      const kept = [...lines];
-      if (side === 'pre') {
-        while (kept.length > 0 && kept[0] === null) kept.shift();
-      } else {
-        while (kept.length > 0 && kept[kept.length - 1] === null) kept.pop();
-      }
-      return kept.map((line) => line ?? '');
-    }),
-  );
-}
+const contextLines = absent(
+  z
+    .array(z.string().nullable())
+    .transform((lines) => lines.filter((line) => line !== null)),
+);
 
 /**
  * Schema for a stack frame in an exception.
@@ -49,12 +37,12 @@ const stackFrameSchema = z.object({
   colno: absent(z.number()),
   in_app: absent(z.boolean()),
   context_line: absent(z.string()),
-  pre_context: contextLines('pre'),
-  post_context: contextLines('post'),
+  pre_context: contextLines,
+  post_context: contextLines,
   vars: absent(z.record(z.string(), z.unknown())),
 });
 
-/** A stack trace: its frames, oldest first as the protocol orders them. */
+/** Schema for a stack trace, shared by exceptions and threads. */
 const stacktraceSchema = absent(
   z.object({
     frames: absent(z.array(stackFrameSchema)),
@@ -117,11 +105,11 @@ const threadsSchema = z.union([
  */
 const breadcrumbSchema = z.object({
   timestamp: z.unknown().optional(),
-  type: z.string().optional(),
-  category: z.string().optional(),
-  message: z.string().optional(),
-  level: z.string().optional(),
-  data: z.record(z.string(), z.unknown()).optional(),
+  type: absent(z.string()),
+  category: absent(z.string()),
+  message: absent(z.string()),
+  level: absent(z.string()),
+  data: absent(z.record(z.string(), z.unknown())),
 });
 
 /**

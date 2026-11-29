@@ -70,6 +70,7 @@ export const Route = createFileRoute(
 
 function QueryPage() {
   const t = useTranslations('performance.queries.detail');
+  const tDetail = useTranslations('performance.detail');
   const tPages = useTranslations('projectPages');
   const { id: projectId, queryId } = Route.useParams();
   const search = Route.useSearch();
@@ -92,7 +93,7 @@ function QueryPage() {
           <span className="text-fg-meta text-meta">
             {detail.data?.summary.op ?? t('crumb')}
           </span>
-          <h1 className="line-clamp-3 break-all font-mono text-fg text-mono">
+          <h1 className="line-clamp-3 break-all font-mono text-fg text-page-title">
             {shape ?? queryId}
           </h1>
         </div>
@@ -120,15 +121,15 @@ function QueryPage() {
             <QueryState
               query={detail}
               placeholder={<PanelPlaceholder height={104} />}
-              title={t('figures')}
+              title={tDetail('figures')}
             >
               {(data) => data && <QueryFigures detail={data} />}
             </QueryState>
-            <Panel title={t('duration')} hint={t('durationHint')}>
+            <Panel title={tDetail('duration')} hint={t('durationHint')}>
               <QueryState
                 query={detail}
                 placeholder={<PanelPlaceholder height={220} />}
-                title={t('duration')}
+                title={tDetail('duration')}
               >
                 {(data) =>
                   data && (
@@ -140,11 +141,11 @@ function QueryPage() {
                 }
               </QueryState>
             </Panel>
-            <Panel title={t('throughput')} hint={t('throughputHint')}>
+            <Panel title={tDetail('calls')} hint={t('throughputHint')}>
               <QueryState
                 query={detail}
                 placeholder={<PanelPlaceholder height={220} />}
-                title={t('throughput')}
+                title={tDetail('calls')}
               >
                 {(data) =>
                   data && (
@@ -173,7 +174,7 @@ function QueryPage() {
                 }
               </QueryState>
             </Panel>
-            <Panel flush title={t('slowest')} hint={t('slowestHint')}>
+            <Panel flush title={t('slowest')} hint={tDetail('slowestHint')}>
               <QueryState
                 query={detail}
                 placeholder={<PanelPlaceholder height={240} />}

@@ -3,8 +3,10 @@ import {
   environmentOf,
   isEndpointListAddress,
   performanceReads,
+  scopeChange,
   switchView,
   validatePerformanceSearch,
+  viewOf,
   withEnvironment,
 } from './reads';
 
@@ -56,19 +58,29 @@ describe('switchView', () => {
     expect(switchView(queries, 'overview').view).toBeUndefined();
   });
 
-  it('carries web or jobs, which the endpoints and the queries read', () => {
+  it('carries the kind, which the endpoints and the queries read too', () => {
     const jobs = switchView(
       validatePerformanceSearch({ kind: 'background' }),
-      'endpoints',
+      'queries',
     );
     expect(jobs.kind).toBe('background');
-    const reads = performanceReads(1, switchView(jobs, 'queries'));
-    expect(reads.endpoints.queryKey).toContainEqual(
-      expect.objectContaining({ kind: 'background' }),
-    );
-    expect(reads.queries.queryKey).toContainEqual(
-      expect.objectContaining({ kind: 'background' }),
-    );
+    const reads = performanceReads(1, jobs);
+    for (const read of [reads.endpoints, reads.queries]) {
+      expect(read.queryKey).toContainEqual(
+        expect.objectContaining({ kind: 'background' }),
+      );
+    }
+  });
+});
+
+describe('scopeChange', () => {
+  it('changes one control and writes no default', () => {
+    const search = validatePerformanceSearch({ period: '7d', kind: 'web' });
+    expect(scopeChange(search, { kind: undefined }).kind).toBeUndefined();
+    expect(scopeChange(search, { period: '14d' }).period).toBeUndefined();
+    const staging = scopeChange(search, { environment: 'staging' });
+    expect(environmentOf(staging)).toBe('staging');
+    expect(staging.kind).toBe('web');
   });
 });
 
@@ -95,5 +107,14 @@ describe('isEndpointListAddress', () => {
     expect(isEndpointListAddress({ view: 'endpoints', sort: '-count' })).toBe(
       false,
     );
+  });
+});
+
+describe('viewOf', () => {
+  it('opens an address made for the endpoint list on the list', () => {
+    // The loader starts the open tab's reads: the list's, not the overview's.
+    expect(viewOf({ sort: '-count' })).toBe('endpoints');
+    expect(viewOf({})).toBe('overview');
+    expect(viewOf({ view: 'queries', sort: '-mean' })).toBe('queries');
   });
 });

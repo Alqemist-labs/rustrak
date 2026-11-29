@@ -104,7 +104,7 @@ function EventView() {
   const { data: event } = useSuspenseQuery(reads.event);
   const { data: navigation } = useSuspenseQuery(reads.navigation);
   const permissions = usePermissions();
-  const agentAction = useCopyForAgent({ issue, event, projectId });
+  const agentAction = useCopyForAgent({ issue, event });
   // Links to the source and assignees are extras: an issue opens without them.
   const repository =
     useQuery({

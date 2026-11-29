@@ -3,15 +3,12 @@
  * the time goes, and the database statements grouped by shape.
  */
 import type {
+  MetricDelta,
   PerformanceFigures,
   PerformanceOverview,
   TimeBreakdownPoint,
   TimeByCategory,
 } from '@rustrak/client';
-
-/** The tabs of the performance page, the overview first. */
-export const PERFORMANCE_VIEWS = ['overview', 'endpoints', 'queries'] as const;
-export type PerformanceView = (typeof PERFORMANCE_VIEWS)[number];
 
 /** Requests or jobs, by the transaction's op; both when absent. */
 export const TRANSACTION_KINDS = ['web', 'background'] as const;
@@ -27,24 +24,17 @@ export const TIME_CATEGORIES = [
 ] as const satisfies readonly (keyof TimeByCategory)[];
 export type TimeCategory = (typeof TIME_CATEGORIES)[number];
 
-/** A figure now and in the window of the same length before. */
-export interface FigurePair {
-  current: number;
-  /** None when there is no window before to compare with. */
-  previous: number | null;
-}
-
 /** A window's failed share of its transactions; 0 for none. */
-export function failureRate(figures: PerformanceFigures): number {
+function failureRate(figures: PerformanceFigures): number {
   return figures.count > 0 ? figures.failures / figures.count : 0;
 }
 
 /** The overview's four headline figures, each with its previous value. */
 export function headline(overview: PerformanceOverview): {
-  throughput: FigurePair;
-  p50: FigurePair;
-  p95: FigurePair;
-  failureRate: FigurePair;
+  throughput: MetricDelta;
+  p50: MetricDelta;
+  p95: MetricDelta;
+  failureRate: MetricDelta;
 } {
   const { current, previous } = overview;
   // A previous window with nothing in it has no percentile to compare with.

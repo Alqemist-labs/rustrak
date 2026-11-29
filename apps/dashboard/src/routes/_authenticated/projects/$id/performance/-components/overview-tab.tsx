@@ -37,14 +37,16 @@ import {
 } from '@/shared/ui/components/period-filter';
 import { QueryState } from '@/shared/ui/components/query-state';
 import { ScopeBar } from '@/shared/ui/components/scope-bar';
-import type { PerformanceSearch, performanceReads } from './reads';
-
-type Reads = ReturnType<typeof performanceReads>;
+import {
+  environmentOf,
+  type PerformanceSearch,
+  performanceReads,
+  type ScopeChange,
+} from './reads';
 
 /**
- * Requests, jobs or both, as AppSignal splits its namespaces: a toggle in
- * sight, since a job's minutes and a page's milliseconds make one p95 that
- * describes neither.
+ * Requests, jobs or both: a toggle in sight, since a job's minutes and a
+ * page's milliseconds make one p95 that describes neither.
  */
 export function KindToggle({
   kind,
@@ -88,12 +90,7 @@ export function OverviewScopeBar({
   environment?: string;
   /** In the skeleton: its choices are not asked for. */
   held?: boolean;
-  onChange: (change: {
-    kind?: TransactionKind;
-    environment?: string;
-    period?: PerformanceSearch['period'];
-    which: 'kind' | 'environment' | 'period';
-  }) => void;
+  onChange: (change: ScopeChange) => void;
 }) {
   const environments =
     useQuery({
@@ -104,23 +101,18 @@ export function OverviewScopeBar({
   const latest = useLatestRelease(projectId, environment, { enabled: !held });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <KindToggle
-        kind={search.kind}
-        onChange={(kind) => onChange({ kind, which: 'kind' })}
-      />
+      <KindToggle kind={search.kind} onChange={(kind) => onChange({ kind })} />
       <ScopeBar>
         <EnvironmentSegment
           environments={environments}
           environment={environment}
-          onChange={(value) =>
-            onChange({ environment: value, which: 'environment' })
-          }
+          onChange={(value) => onChange({ environment: value })}
         />
         <PeriodSegment
           choices={PERFORMANCE_PERIODS}
           period={search.period ?? DEFAULT_PERIOD}
           release={latest}
-          onChange={(value) => onChange({ period: value, which: 'period' })}
+          onChange={(value) => onChange({ period: value })}
         />
       </ScopeBar>
     </div>
@@ -134,14 +126,14 @@ export function OverviewScopeBar({
  */
 export function OverviewTab({
   projectId,
-  reads,
+  search,
   overview,
   scopeBar,
   onAllQueries,
   loading = false,
 }: {
   projectId: number;
-  reads: Reads;
+  search: PerformanceSearch;
   /** Absent while it loads: the figures and the trend are placeholders. */
   overview?: PerformanceOverview;
   scopeBar: ReactNode;
@@ -152,33 +144,17 @@ export function OverviewTab({
 }) {
   const t = useTranslations('performance.overview');
   const tDetail = useTranslations('performance.detail');
-  const held = !overview;
-  const breakdown = useQuery({
-    ...reads.breakdown,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const topWeb = useQuery({
-    ...reads.topWeb,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const topJobs = useQuery({
-    ...reads.topJobs,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const topQueries = useQuery({
-    ...reads.topQueries,
-    enabled: !held,
-    subscribed: !held,
-  });
-  const scope = {
-    period: reads.scope.period,
-    environment: reads.scope.environment,
-  };
+  const reads = performanceReads(projectId, search);
+  const idle = { enabled: !!overview, subscribed: !!overview };
+  const breakdown = useQuery({ ...reads.breakdown, ...idle });
+  const topWeb = useQuery({ ...reads.topWeb, ...idle });
+  const topJobs = useQuery({ ...reads.topJobs, ...idle });
+  const topQueries = useQuery({ ...reads.topQueries, ...idle });
+  // The page's own period: the pages a row opens read a missing one as the
+  // default.
+  const scope = { period: search.period, environment: environmentOf(search) };
   // The releases of the window, a thin line each on the charts.
-  const releases = useReleaseStarts(projectId, scope, { enabled: !held });
+  const releases = useReleaseStarts(projectId, scope, idle);
 
   return (
     <div
@@ -188,7 +164,7 @@ export function OverviewTab({
       {overview ? (
         <OverviewFigures
           overview={overview}
-          sinceRelease={isReleasePeriod(reads.scope.period)}
+          sinceRelease={isReleasePeriod(search.period)}
         />
       ) : (
         <PanelPlaceholder height={92} />
@@ -201,7 +177,7 @@ export function OverviewTab({
             <PanelPlaceholder height={220} />
           )}
         </Panel>
-        <Panel title={t('throughputChart')} hint={tDetail('callsHint')}>
+        <Panel title={t('throughput')} hint={tDetail('callsHint')}>
           {overview ? (
             <CallsChart points={overview.points} releases={releases} />
           ) : (

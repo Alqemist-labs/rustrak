@@ -5,7 +5,7 @@ import { releasesOnChart } from '@/shared/lib/release-markers';
 
 /**
  * The releases that went out over a chart's buckets (epoch milliseconds,
- * oldest first), as markers its tooltip names: "agenda-perche@8419fe06 ·
+ * oldest first), as markers its tooltip names: "backend@2.4.1 ·
  * deployed Nov 28 at 3:31 PM". None while the releases are not known.
  */
 export function useReleaseMarkers(

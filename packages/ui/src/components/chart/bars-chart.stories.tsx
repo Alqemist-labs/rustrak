@@ -111,3 +111,31 @@ export const SingleSeries: Story = {
     </div>
   ),
 };
+
+/** Releases going out: one dashed line per marked bar, named in its tooltip. */
+export const ReleaseMarkers: Story = {
+  render: () => (
+    <div className="w-160 rounded-xl border border-border-subtle bg-surface p-4">
+      <BarsChart
+        data={DATA}
+        series={[{ key: 'info', label: 'Entries' }]}
+        xKey="day"
+        height={140}
+        stacked={false}
+        formatX={(value) => `d${value}`}
+        label="Log entries per day, with two releases"
+        markers={[
+          { x: 9, label: 'storefront@2.15.0 · deployed Nov 9 at 6:12 AM' },
+          { x: 21, label: 'storefront@2.16.0 · deployed Nov 21 at 3:31 PM' },
+        ]}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelectorAll('.recharts-reference-line'),
+      ).toHaveLength(2),
+    );
+  },
+};

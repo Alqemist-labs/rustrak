@@ -5,6 +5,7 @@
     "fr": "Français",
     "es": "Español",
     "ro": "Română",
+    "ja": "日本語",
     "label": "Langue",
     "storedOnAccount": "Enregistré sur votre compte.",
     "saveFailed": "Impossible d’enregistrer votre langue.",
@@ -317,7 +318,9 @@
       "markSpam": "Marquer comme spam",
       "moveToInbox": "Remettre dans la boîte de réception",
       "resolveInCurrentRelease": "Résoudre dans la version actuelle",
-      "resolveInAnotherRelease": "Résoudre dans une autre version…"
+      "resolveInAnotherRelease": "Résoudre dans une autre version…",
+      "copyForAgent": "Copier pour un agent IA",
+      "copyForAgentDone": "Problème copié pour votre agent IA"
     },
     "toasts": {
       "updateFailed": "Échec de la mise à jour des problèmes",
@@ -954,6 +957,7 @@
       "presets": {
         "minimal": "Une ligne de texte et un lien",
         "slack": "Webhooks entrants Slack, Mattermost ou Rocket.Chat",
+        "mattermost": "Une carte Mattermost : titre, lien et couleur",
         "discord": "Un webhook de salon Discord",
         "teams": "Une Adaptive Card pour un flux Teams",
         "wecom": "Bot de groupe WeCom, texte brut",
@@ -2081,8 +2085,6 @@
       "sectionTags": "Tags",
       "formatPlainText": "Texte brut",
       "formatJson": "JSON",
-      "copyForAgent": "Copier pour un agent IA",
-      "copyForAgentDone": "Problème copié pour votre agent IA",
       "noEventsYet": "Aucun événement pour le moment",
       "noEventsDescription": "Ce problème a été créé mais aucun événement n’a encore été enregistré. Les événements apparaîtront ici dès que votre application en enverra.",
       "sectionFeedback": "Retour",
@@ -3025,7 +3027,6 @@
       "previousRelease": "Avant ce déploiement : {value}",
       "failureRate": "Taux d'échec",
       "responseTime": "Temps de réponse",
-      "throughputChart": "Débit",
       "breakdown": "Où passe le temps",
       "breakdownHint": "La transaction moyenne de chaque intervalle, selon ce qui a pris son temps",
       "breakdownSampled": "La transaction moyenne de chaque intervalle, mesurée sur {sampled, number} des {count, number} transactions",
@@ -3037,8 +3038,6 @@
         "other_ms": "Code de l'application"
       },
       "endpoint": "Nom",
-      "timeShare": "Temps total",
-      "calls": "Appels",
       "query": "Requête",
       "impact": "Temps en base",
       "mean": "Moyenne",
@@ -3060,32 +3059,21 @@
       "windowSplit": "Sur la période :"
     },
     "queries": {
-      "most": "Les plus d'abord",
-      "perMinute": "{rate} par minute",
-      "environment": "Environnement",
       "search": "Rechercher une requête…",
       "empty": "Aucune requête en base",
       "columns": {
         "query": "Requête",
         "impact": "Temps en base",
         "impactOf": "Temps en base ({kind})",
-        "calls": "Appels",
         "mean": "Moyenne",
         "max": "La plus lente"
       },
       "detail": {
         "crumb": "Requête",
-        "figures": "Chiffres",
-        "calls": "Appels",
-        "perMinute": "{rate} par minute",
         "mean": "Moyenne",
-        "p50": "p50 {time}",
         "max": "La plus lente {time}",
         "impact": "Temps en base",
-        "totalTime": "{time} au total",
-        "duration": "Durée",
         "durationHint": "Moyenne et p95 sur la période",
-        "throughput": "Appels",
         "throughputHint": "Combien de fois elle a tourné",
         "endpoints": "Où elle tourne",
         "endpointsHint": "Plus d'un appel par transaction, c'est la même requête dans une boucle",
@@ -3094,12 +3082,9 @@
         "share": "Part",
         "perTransaction": "Par transaction",
         "slowest": "Appels les plus lents",
-        "slowestHint": "Ouvrez-en un pour voir sa trace",
         "transaction": "Transaction",
-        "when": "Quand",
         "streamed": "Span envoyé seul",
         "statement": "Requête",
-        "operation": "Opération",
         "slowestStatement": "L'appel le plus lent, tel qu'il a tourné",
         "noCalls": "Aucun appel sur cette période",
         "noCallsDescription": "Cette requête n'a pas tourné sur la période. Choisissez-en une plus longue."

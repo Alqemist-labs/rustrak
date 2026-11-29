@@ -5,6 +5,7 @@
     "fr": "Français",
     "es": "Español",
     "ro": "Română",
+    "ja": "日本語",
     "label": "语言",
     "storedOnAccount": "已保存到您的账户。",
     "saveFailed": "无法保存您的语言设置。",
@@ -317,7 +318,9 @@
       "markSpam": "标记为垃圾",
       "moveToInbox": "移回收件箱",
       "resolveInCurrentRelease": "在当前版本中解决",
-      "resolveInAnotherRelease": "在其他版本中解决…"
+      "resolveInAnotherRelease": "在其他版本中解决…",
+      "copyForAgent": "复制给 AI 智能体",
+      "copyForAgentDone": "已复制问题，可粘贴给 AI 智能体"
     },
     "toasts": {
       "updateFailed": "更新问题失败",
@@ -954,6 +957,7 @@
       "presets": {
         "minimal": "一行文本和一个链接",
         "slack": "Slack、Mattermost、Rocket.Chat 的传入 Webhook",
+        "mattermost": "Mattermost 卡片：标题、链接和颜色",
         "discord": "Discord 频道 Webhook",
         "teams": "Teams 工作流的 Adaptive Card",
         "wecom": "企业微信群机器人，纯文本",
@@ -2081,8 +2085,6 @@
       "sectionTags": "标签",
       "formatPlainText": "纯文本",
       "formatJson": "JSON",
-      "copyForAgent": "复制给 AI 代理",
-      "copyForAgentDone": "已复制问题，可粘贴给 AI 代理",
       "noEventsYet": "暂无事件",
       "noEventsDescription": "此问题已创建，但尚未记录任何事件。一旦您的应用发送事件，它们就会显示在这里。",
       "sectionFeedback": "反馈",
@@ -3025,7 +3027,6 @@
       "previousRelease": "本次部署前：{value}",
       "failureRate": "失败率",
       "responseTime": "响应时间",
-      "throughputChart": "吞吐量",
       "breakdown": "时间花在哪里",
       "breakdownHint": "每个时段的平均事务，按其时间的去向划分",
       "breakdownSampled": "每个时段的平均事务，基于 {count, number} 个事务中的 {sampled, number} 个测得",
@@ -3037,8 +3038,6 @@
         "other_ms": "应用代码"
       },
       "endpoint": "名称",
-      "timeShare": "总耗时",
-      "calls": "调用",
       "query": "查询",
       "impact": "数据库时间",
       "mean": "平均",
@@ -3060,32 +3059,21 @@
       "windowSplit": "整个时段："
     },
     "queries": {
-      "most": "从多到少",
-      "perMinute": "每分钟 {rate} 次",
-      "environment": "环境",
       "search": "搜索查询…",
       "empty": "没有数据库查询",
       "columns": {
         "query": "查询",
         "impact": "数据库时间",
         "impactOf": "数据库时间（{kind}）",
-        "calls": "调用",
         "mean": "平均",
         "max": "最慢"
       },
       "detail": {
         "crumb": "查询",
-        "figures": "数据",
-        "calls": "调用",
-        "perMinute": "每分钟 {rate} 次",
         "mean": "平均",
-        "p50": "p50 {time}",
         "max": "最慢 {time}",
         "impact": "数据库时间",
-        "totalTime": "共 {time}",
-        "duration": "耗时",
         "durationHint": "时段内的平均值和 p95",
-        "throughput": "调用",
         "throughputHint": "运行的次数",
         "endpoints": "在哪里运行",
         "endpointsHint": "每个事务超过一次调用，就是同一查询在循环中执行",
@@ -3094,12 +3082,9 @@
         "share": "占比",
         "perTransaction": "每个事务",
         "slowest": "最慢的调用",
-        "slowestHint": "打开一个查看其追踪",
         "transaction": "事务",
-        "when": "时间",
         "streamed": "单独发送的 span",
         "statement": "查询语句",
-        "operation": "操作",
         "slowestStatement": "最慢的一次调用，原样显示",
         "noCalls": "此时段内没有调用",
         "noCallsDescription": "此查询在该时段内没有运行。请选择更长的时段。"

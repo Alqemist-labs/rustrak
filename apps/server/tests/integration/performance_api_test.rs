@@ -4,7 +4,7 @@
 
 use crate::common::{create_test_project, create_test_token, TestDb};
 use actix_web::test;
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use rustrak::db::DbPool;
 use rustrak::digest::processors::{ProcessorCtx, TransactionProcessor};
 use rustrak::models::rbac::{Action, Resource};
@@ -15,9 +15,10 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 /// Long enough to be stored apart from its span once seen twice.
-const BY_VENUE: &str = r#"SELECT "events".* FROM "events" WHERE "events"."venue_id" = 42 AND "events"."status" = 'published'"#;
-const BY_VENUE_SHAPE: &str =
-    r#"SELECT "events".* FROM "events" WHERE "events"."venue_id" = ? AND "events"."status" = ?"#;
+const BY_AUTHOR: &str =
+    r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 42 AND "posts"."state" = 'draft'"#;
+const BY_AUTHOR_SHAPE: &str =
+    r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = ? AND "posts"."state" = ?"#;
 
 /// A span of a transaction: (op, description, start and end in ms from the
 /// transaction's start).
@@ -85,16 +86,16 @@ async fn store(
 /// a staging page, and a page with no database at all.
 async fn seed(pool: &DbPool) -> i32 {
     let project = create_test_project(pool, "Performance").await.id;
-    let other_value = BY_VENUE.replace("42", "-7");
+    let other_value = BY_AUTHOR.replace("42", "-7");
     for (value, ms) in [
-        (BY_VENUE, 10.0),
-        (BY_VENUE, 30.0),
+        (BY_AUTHOR, 10.0),
+        (BY_AUTHOR, 30.0),
         (other_value.as_str(), 20.0),
     ] {
         store(
             pool,
             project,
-            "EventsController#index",
+            "GET /search",
             "http.server",
             "production",
             200.0,
@@ -115,13 +116,13 @@ async fn seed(pool: &DbPool) -> i32 {
     store(
         pool,
         project,
-        "SitemapJob",
+        "ReportJob",
         "queue.active_job",
         "production",
         1000.0,
         &[
-            ("db.sql.active_record", BY_VENUE, 0.0, 100.0),
-            ("db.sql.active_record", BY_VENUE, 200.0, 240.0),
+            ("db.sql.active_record", BY_AUTHOR, 0.0, 100.0),
+            ("db.sql.active_record", BY_AUTHOR, 200.0, 240.0),
             ("http.client", "GET https://example.com", 300.0, 800.0),
         ],
     )
@@ -129,17 +130,17 @@ async fn seed(pool: &DbPool) -> i32 {
     store(
         pool,
         project,
-        "EventsController#index",
+        "GET /search",
         "http.server",
         "staging",
         100.0,
-        &[("db.sql.active_record", BY_VENUE, 0.0, 5.0)],
+        &[("db.sql.active_record", BY_AUTHOR, 0.0, 5.0)],
     )
     .await;
     store(
         pool,
         project,
-        "PagesController#robots",
+        "GET /health",
         "http.server",
         "production",
         4.0,
@@ -197,8 +198,8 @@ async fn statements_with_other_values_are_one_query_however_they_are_stored() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["total_count"], 2);
     let top = &body["items"][0];
-    assert_eq!(top["query"], BY_VENUE_SHAPE);
-    assert_eq!(top["id"], query_id(BY_VENUE_SHAPE));
+    assert_eq!(top["query"], BY_AUTHOR_SHAPE);
+    assert_eq!(top["id"], query_id(BY_AUTHOR_SHAPE));
     assert_eq!(top["op"], "db.sql.active_record");
     // 3 page views, 2 calls in the job and 1 on staging.
     assert_eq!(top["calls"], 6);
@@ -214,11 +215,11 @@ async fn statements_with_other_values_are_one_query_however_they_are_stored() {
     // By calls, then the one search narrows to.
     let (_, by_calls) = get(
         &db.pool,
-        &format!("/api/projects/{p}/performance/queries?period=24h&sort=throughput&query=events"),
+        &format!("/api/projects/{p}/performance/queries?period=24h&sort=throughput&query=posts"),
     )
     .await;
     assert_eq!(by_calls["total_count"], 1);
-    assert_eq!(by_calls["items"][0]["query"], BY_VENUE_SHAPE);
+    assert_eq!(by_calls["items"][0]["query"], BY_AUTHOR_SHAPE);
 }
 
 #[actix_web::test]
@@ -249,7 +250,7 @@ async fn the_kind_narrows_queries_through_their_transaction() {
     .await;
     assert_eq!(status, 200, "{jobs}");
     assert_eq!(jobs["total_count"], 1);
-    assert_eq!(jobs["items"][0]["query"], BY_VENUE_SHAPE);
+    assert_eq!(jobs["items"][0]["query"], BY_AUTHOR_SHAPE);
     assert_eq!(jobs["items"][0]["calls"], 2);
     assert!(close(&jobs["items"][0]["impact"], 1.0));
 
@@ -277,7 +278,7 @@ async fn the_kind_narrows_queries_through_their_transaction() {
 async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     let db = TestDb::new().await;
     let p = seed(&db.pool).await;
-    let id = query_id(BY_VENUE_SHAPE);
+    let id = query_id(BY_AUTHOR_SHAPE);
 
     let (status, body) = get(
         &db.pool,
@@ -289,22 +290,22 @@ async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     assert!(close(&body["summary"]["total_ms"], 200.0));
     assert!(close(&body["p50_ms"], 30.0));
     // The slowest call's statement, values and all.
-    assert_eq!(body["sample"], BY_VENUE);
+    assert_eq!(body["sample"], BY_AUTHOR);
 
     let endpoints = body["endpoints"].as_array().unwrap();
     assert_eq!(endpoints.len(), 2);
-    assert_eq!(endpoints[0]["transaction_name"], "SitemapJob");
+    assert_eq!(endpoints[0]["transaction_name"], "ReportJob");
     assert_eq!(endpoints[0]["op"], "queue.active_job");
     assert_eq!(endpoints[0]["calls"], 2);
     assert_eq!(endpoints[0]["transactions"], 1);
     assert!(close(&endpoints[0]["share"], 140.0 / 200.0));
-    assert_eq!(endpoints[1]["transaction_name"], "EventsController#index");
+    assert_eq!(endpoints[1]["transaction_name"], "GET /search");
     assert_eq!(endpoints[1]["transactions"], 3);
 
     let samples = body["samples"].as_array().unwrap();
     assert_eq!(samples.len(), 5);
     assert!(close(&samples[0]["duration_ms"], 100.0));
-    assert_eq!(samples[0]["transaction_name"], "SitemapJob");
+    assert_eq!(samples[0]["transaction_name"], "ReportJob");
     assert!(samples[0]["transaction_id"].is_string());
 
     let calls: i64 = body["points"]
@@ -318,6 +319,27 @@ async fn a_query_page_shows_where_it_runs_and_its_slowest_calls() {
     let (status, _) = get(
         &db.pool,
         &format!("/api/projects/{p}/performance/queries/0000000000000000?period=24h"),
+    )
+    .await;
+    assert_eq!(status, 404);
+
+    // A statement that is only a comment has no shape: the list leaves it
+    // out, and it has no page.
+    let comment = [("db.sql.active_record", "/* ping */", 0.0, 10.0)];
+    store(
+        &db.pool,
+        p,
+        "GET /up",
+        "http.server",
+        "staging",
+        20.0,
+        &comment,
+    )
+    .await;
+    let id = query_id("");
+    let (status, _) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/queries/{id}?period=24h"),
     )
     .await;
     assert_eq!(status, 404);
@@ -369,7 +391,7 @@ async fn the_overview_counts_the_window_and_splits_web_from_jobs() {
     )
     .await;
     assert_eq!(endpoints["total_count"], 1);
-    assert_eq!(endpoints["items"][0]["transaction_name"], "SitemapJob");
+    assert_eq!(endpoints["items"][0]["transaction_name"], "ReportJob");
     assert!(close(&endpoints["items"][0]["time_share"], 1.0));
 }
 
@@ -416,6 +438,85 @@ async fn the_breakdown_splits_time_by_what_ran() {
     assert_eq!(points, 4);
 }
 
+/// A transaction from a clock running ahead counts in the current bucket,
+/// as the overview and the endpoint page count it; one from hours ago stays
+/// in its own.
+#[actix_web::test]
+async fn the_breakdown_counts_a_clock_running_ahead_in_the_current_bucket() {
+    let db = TestDb::new().await;
+    let p = create_test_project(&db.pool, "Ahead").await.id;
+    let now = Utc::now();
+    for (name, at) in [
+        ("GET /ahead", now + Duration::hours(2)),
+        ("GET /before", now - Duration::hours(3)),
+    ] {
+        store(&db.pool, p, name, "http.server", "production", 50.0, &[]).await;
+        sqlx::query("UPDATE transactions SET timestamp = $1 WHERE transaction_name = $2")
+            .bind(at)
+            .bind(name)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+
+    let (_, overview) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance?period=24h"),
+    )
+    .await;
+    assert_eq!(overview["current"]["count"], 2);
+    let (status, breakdown) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/breakdown?period=24h"),
+    )
+    .await;
+    assert_eq!(status, 200, "{breakdown}");
+    assert_eq!(breakdown["count"], 2, "{breakdown}");
+    let counts: Vec<i64> = breakdown["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["count"].as_i64().unwrap())
+        .collect();
+    // Hourly buckets: the current one and the one three hours before it.
+    assert_eq!(counts[counts.len() - 1], 1, "{counts:?}");
+    assert_eq!(counts[counts.len() - 4], 1, "{counts:?}");
+}
+
+/// Over 90 days a daily bucket reads 21 of its transactions (2000 / 91
+/// buckets): 50 alike are split as the ones read are, sampled or not.
+#[actix_web::test]
+async fn the_breakdown_scales_a_buckets_sample_to_all_of_it() {
+    let db = TestDb::new().await;
+    let p = create_test_project(&db.pool, "Busy").await.id;
+    for _ in 0..50 {
+        store(
+            &db.pool,
+            p,
+            "GET /busy",
+            "http.server",
+            "production",
+            100.0,
+            &[("db.sql.active_record", "SELECT 1", 0.0, 40.0)],
+        )
+        .await;
+    }
+
+    let (status, breakdown) = get(
+        &db.pool,
+        &format!("/api/projects/{p}/performance/breakdown?period=90d"),
+    )
+    .await;
+    assert_eq!(status, 200, "{breakdown}");
+    assert_eq!(breakdown["count"], 50);
+    assert!(breakdown["sampled"].as_i64().unwrap() < 50, "{breakdown}");
+    // Timestamps in seconds as floats: within a millisecond in all.
+    let time = &breakdown["time"];
+    let ms = |key: &str| time[key].as_f64().unwrap();
+    assert!((ms("database_ms") - 2000.0).abs() < 1.0, "{time}");
+    assert!((ms("other_ms") - 3000.0).abs() < 1.0, "{time}");
+}
+
 /// The same check as every other performance read: no permission on the
 /// project, 403; not in it at all, 404.
 #[actix_web::test]
@@ -444,7 +545,7 @@ async fn the_pages_need_performance_read_on_the_project() {
         crate::common::seed_user(&db.pool, "stranger@example.com", UserRole::Member).await;
     let stranger = crate::common::token_for(&db.pool, stranger.id).await;
 
-    let id = query_id(BY_VENUE_SHAPE);
+    let id = query_id(BY_AUTHOR_SHAPE);
     for uri in [
         format!("/api/projects/{p}/performance"),
         format!("/api/projects/{p}/performance/breakdown"),

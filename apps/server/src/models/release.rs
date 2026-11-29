@@ -384,6 +384,29 @@ pub fn is_valid_version(version: &str) -> bool {
     !version.chars().any(|c| FORBIDDEN.contains(&c))
 }
 
+/// When a release went out, as the window "since the latest release" and the
+/// charts' release markers read it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReleaseStart {
+    pub version: String,
+    /// Its `dateReleased`; without one, when it was first seen (its first
+    /// event or session), and without either when it was created.
+    pub started_at: DateTime<Utc>,
+}
+
+/// The project's latest release and the ones that went out in a window.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReleaseStarts {
+    /// The release `period=release` starts from, whatever the window; null
+    /// when there is none (in the environment).
+    #[cfg_attr(feature = "openapi", schema(required))]
+    pub latest: Option<ReleaseStart>,
+    /// The releases that started in the window, newest first.
+    pub releases: Vec<ReleaseStart>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -449,29 +472,4 @@ mod tests {
         let version = "a".repeat(MAX_VERSION_LEN);
         assert!(is_valid_version(&version));
     }
-}
-
-/// When a release went out, as the window "since the latest release" and the
-/// charts' release markers read it.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct ReleaseStart {
-    pub version: String,
-    /// Its `dateReleased`; without one, when it was first seen (its first
-    /// event or session), and without either when it was created.
-    pub started_at: DateTime<Utc>,
-    /// Whether `started_at` is its `dateReleased`.
-    pub released: bool,
-}
-
-/// The project's latest release and the ones that went out in a window.
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct ReleaseStarts {
-    /// The release `period=release` starts from, whatever the window; null
-    /// when there is none (in the environment).
-    #[cfg_attr(feature = "openapi", schema(required))]
-    pub latest: Option<ReleaseStart>,
-    /// The releases that started in the window, newest first.
-    pub releases: Vec<ReleaseStart>,
 }

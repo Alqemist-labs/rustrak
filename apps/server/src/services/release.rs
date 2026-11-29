@@ -554,42 +554,24 @@ impl ReleaseService {
                 .and_modify(|first| *first = (*first).min(at))
                 .or_insert(at);
         }
-        let mut starts: HashMap<String, ReleaseStart> = seen
-            .iter()
-            .map(|(version, at)| {
-                (
-                    version.clone(),
-                    ReleaseStart {
-                        version: version.clone(),
-                        started_at: *at,
-                        released: false,
-                    },
-                )
-            })
-            .collect();
+        let mut starts = seen.clone();
         for (version, created, released) in records {
-            let start = match (released, starts.get(&version)) {
-                (Some(at), _) => Some((at, true)),
-                (None, Some(start)) => Some((start.started_at, false)),
+            match (released, seen.get(&version)) {
+                (Some(at), _) => starts.insert(version, at),
+                (None, Some(_)) => None,
                 // Never seen there: it went nowhere, as far as we know.
                 (None, None) if environment.is_some() => None,
-                (None, None) => Some((created, false)),
+                (None, None) => starts.insert(version, created),
             };
-            if let Some((started_at, released)) = start {
-                starts.insert(
-                    version.clone(),
-                    ReleaseStart {
-                        version,
-                        started_at,
-                        released,
-                    },
-                );
-            }
         }
 
         let mut candidates: Vec<ReleaseStart> = starts
-            .into_values()
-            .filter(|start| from.is_none_or(|from| start.started_at >= from))
+            .into_iter()
+            .filter(|(_, at)| from.is_none_or(|from| *at >= from))
+            .map(|(version, started_at)| ReleaseStart {
+                version,
+                started_at,
+            })
             .collect();
         candidates.sort_by(|a, b| {
             b.started_at

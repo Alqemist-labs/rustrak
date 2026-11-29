@@ -5,17 +5,21 @@
 //! Everything is read from `transactions` and `spans` as they are, with no
 //! table of its own:
 //!
-//! - **Figures and trend** come from `transactions` through
-//!   `idx_transactions_group_window`, as the endpoint list does.
+//! - **Figures and trend** come from `transactions`, as the endpoint list's
+//!   do. No index of it starts with `(project_id, timestamp)`, so the window
+//!   alone does not bound the read.
 //! - **The time breakdown** reads the spans of a sample of the window's
 //!   transactions through `idx_spans_transaction`: at most [`SAMPLED`] in
-//!   all, spread over the buckets, so its cost does not grow with the window.
-//! - **Slow queries** read every database span of the window through
-//!   `idx_spans_project_start`, grouped by raw statement in SQL and merged by
-//!   [`fingerprint`] here. No index holds a span's duration, so that read
-//!   grows with the window's database spans.
+//!   all, spread over the buckets. Picking the sample reads the transactions
+//!   as the figures do; only the span read is bounded. A segment's streamed
+//!   spans are not tied to its transaction, so they are not read.
+//! - **Slow queries** read every database span of the window, grouped by raw
+//!   statement in SQL and merged by [`fingerprint`] here. SQLite is held to
+//!   `idx_spans_project_start`; PostgreSQL plans the read itself. Neither
+//!   that index nor `idx_spans_project_op` holds a span's duration, so the
+//!   read grows with the window's database spans.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, Utc};
 use futures_util::TryStreamExt;
@@ -23,9 +27,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
-#[cfg(feature = "postgres")]
-use crate::db::dialect::bucket_time;
-use crate::db::dialect::{bucket, push_compare_utc, since_utc};
+use crate::db::dialect::{epoch, push_compare_utc, since_utc};
 use crate::db::{Db, DbPool};
 use crate::error::AppResult;
 use crate::models::performance::{
@@ -47,18 +49,11 @@ pub struct PerformanceService;
 /// The most transactions the time breakdown reads span by span.
 const SAMPLED: i64 = 2000;
 
-/// The fewest it reads per bucket, however many buckets there are.
-const SAMPLED_PER_BUCKET: i64 = 20;
-
 /// Transactions or descriptions asked for in one `IN (...)`.
 const CHUNK: usize = 500;
 
 /// How many of a statement's slowest calls its page lists.
 const SLOWEST: usize = 10;
-
-/// A database span, as a condition on `op`: `db` and `db.*`, which is
-/// `db.sql.active_record`, `db.query`, `db.redis`...
-const DATABASE_OPS: &str = "(op = 'db' OR op LIKE 'db.%')";
 
 /// What narrows a read of the overview.
 #[derive(Debug, Clone)]
@@ -67,6 +62,10 @@ pub struct PerformanceFilter {
     /// Only web requests or only background jobs.
     pub kind: Option<TransactionKind>,
     pub window: Window,
+    /// The slow queries only: the shapes containing it, ignoring case.
+    pub query: Option<String>,
+    /// The slow queries only: how they are ranked.
+    pub sort: SlowQuerySort,
 }
 
 impl PerformanceFilter {
@@ -90,20 +89,18 @@ impl PerformanceFilter {
         qb.push(" AND ")
             .push(since_utc("start_timestamp", Some(self.window.start)))
             .push(" AND ")
-            .push(DATABASE_OPS)
+            .push(ops_of(&[Category::Database]))
             .push(" AND duration_ms IS NOT NULL");
         if let Some(environment) = &self.environment {
             qb.push(" AND (environment = ")
                 .push_bind(environment.clone())
                 .push(
-                    " OR (environment IS NULL AND transaction_id IN \
-                     (SELECT id FROM transactions WHERE project_id = ",
+                    " OR (environment IS NULL AND EXISTS (SELECT 1 FROM transactions t \
+                     WHERE t.id = spans.transaction_id AND t.project_id = ",
                 )
                 .push_bind(project_id)
-                .push(" AND environment = ")
+                .push(" AND t.environment = ")
                 .push_bind(environment.clone())
-                .push(" AND ")
-                .push(since_utc("timestamp", Some(self.window.start)))
                 .push(")))");
         }
         // A span is of its transaction's kind; one streamed on its own has
@@ -121,7 +118,7 @@ impl PerformanceFilter {
 }
 
 /// How the slow queries are ranked.
-#[derive(Debug, Default, Clone, Copy, serde::Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[derive(Debug, Default, Clone, Copy, serde::Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SlowQuerySort {
@@ -192,7 +189,7 @@ impl PerformanceService {
             // One pass for both windows and the buckets: the windows'
             // figures grouped by `cur`, the buckets by `b`, which the
             // previous window's rows have none of.
-            let interval = bucket_secs(window.seconds());
+            let buckets = Buckets::new(&window);
             let mut qb = QueryBuilder::new(format!(
                 "SELECT GROUPING(b) AS by_window, cur, b, COUNT(*) AS cnt, {FAILS} AS fails, \
                         SUM(duration_ms) AS total, \
@@ -204,8 +201,7 @@ impl PerformanceService {
                 .push(" AS cur, CASE WHEN timestamp >= ")
                 .push_bind(start)
                 .push(" THEN ")
-                // A clock running ahead counts in the current bucket.
-                .push(bucket("LEAST(timestamp, NOW())", interval))
+                .push(buckets.sql())
                 .push(" END AS b FROM transactions WHERE project_id = ")
                 .push_bind(project_id);
             filter.push_transactions(&mut qb);
@@ -216,7 +212,7 @@ impl PerformanceService {
 
             let mut current = PerformanceFigures::default();
             let mut previous_figures = PerformanceFigures::default();
-            let mut by_bucket: HashMap<i64, TransactionTimeseriesPoint> = HashMap::new();
+            let mut by_bucket: HashMap<i64, (i64, i64, f64, f64)> = HashMap::new();
             for row in &rows {
                 let count: i64 = row.get("cnt");
                 let failures: i64 = row.get("fails");
@@ -233,32 +229,19 @@ impl PerformanceService {
                         None => {}
                     }
                 } else if let Some(b) = row.get::<Option<i64>, _>("b") {
-                    by_bucket.insert(
-                        b,
-                        TransactionTimeseriesPoint {
-                            bucket: bucket_time(b)?,
-                            count,
-                            failures,
-                            p50_ms: p50,
-                            p95_ms: p95,
-                        },
-                    );
+                    by_bucket.insert(b, (count, failures, p50, p95));
                 }
             }
-            let points = bucket_starts(&window, interval)
-                .into_iter()
-                .map(|at| {
-                    by_bucket
-                        .remove(&at)
-                        .unwrap_or_else(|| TransactionTimeseriesPoint {
-                            bucket: DateTime::from_timestamp(at, 0).unwrap_or_default(),
-                            count: 0,
-                            failures: 0,
-                            p50_ms: 0.0,
-                            p95_ms: 0.0,
-                        })
-                })
-                .collect();
+            let points = buckets.points(|at, bucket| {
+                let (count, failures, p50_ms, p95_ms) = by_bucket.remove(&at).unwrap_or_default();
+                TransactionTimeseriesPoint {
+                    bucket,
+                    count,
+                    failures,
+                    p50_ms,
+                    p95_ms,
+                }
+            });
             Ok(PerformanceOverview {
                 current,
                 previous: with_previous.then_some(previous_figures),
@@ -279,11 +262,10 @@ impl PerformanceService {
         filter: &PerformanceFilter,
     ) -> AppResult<TimeBreakdown> {
         let window = filter.window;
-        let interval = bucket_secs(window.seconds());
-        let starts = bucket_starts(&window, interval);
-        let per_bucket = (SAMPLED / starts.len().max(1) as i64).max(SAMPLED_PER_BUCKET);
+        let buckets = Buckets::new(&window);
+        let per_bucket = SAMPLED / buckets.starts().len().max(1) as i64;
 
-        let b = bucket("timestamp", interval);
+        let b = buckets.sql();
         let mut qb = QueryBuilder::new(format!(
             "SELECT id, timestamp, duration_ms, b, cnt, total FROM ( \
                  SELECT id, timestamp, duration_ms, {b} AS b, \
@@ -301,11 +283,11 @@ impl PerformanceService {
 
         // Per bucket: its count and time, exact, and what the sample of it
         // spent per category.
-        let mut buckets: HashMap<i64, BucketSample> = HashMap::new();
+        let mut samples: HashMap<i64, BucketSample> = HashMap::new();
         let mut sampled: HashMap<Uuid, (i64, DateTime<Utc>, f64)> = HashMap::new();
         for row in &rows {
             let b: i64 = row.get("b");
-            let entry = buckets.entry(b).or_insert_with(|| BucketSample {
+            let entry = samples.entry(b).or_insert_with(|| BucketSample {
                 count: row.get("cnt"),
                 total_ms: row.get("total"),
                 ..Default::default()
@@ -317,21 +299,19 @@ impl PerformanceService {
 
         let mut spans: HashMap<Uuid, Vec<CategorisedSpan>> = HashMap::new();
         let ids: Vec<Uuid> = sampled.keys().copied().collect();
-        for chunk in ids.chunks(CHUNK) {
-            let mut qb = QueryBuilder::new("SELECT transaction_id, op, start_timestamp, timestamp");
-            qb.push(SPANS_OF_TRANSACTIONS)
-                .push(" WHERE transaction_id IN (");
-            let mut list = qb.separated(", ");
-            for id in chunk {
-                list.push_bind(*id);
-            }
-            qb.push(") AND project_id = ").push_bind(project_id).push(
-                " AND start_timestamp IS NOT NULL AND timestamp IS NOT NULL \
-                     AND (op = 'db' OR op LIKE 'db.%' OR op LIKE 'http.client%' \
-                          OR op LIKE 'cache.%' OR op LIKE 'template.%')",
-            );
-            let mut rows = qb.build().fetch(pool);
-            while let Some(row) = rows.try_next().await? {
+        each_in(
+            pool,
+            project_id,
+            &format!(
+                "SELECT transaction_id, op, start_timestamp, timestamp{SPANS_OF_TRANSACTIONS}"
+            ),
+            Some(&format!(
+                "start_timestamp IS NOT NULL AND timestamp IS NOT NULL AND {}",
+                ops_of(&Category::ORDER)
+            )),
+            "transaction_id",
+            &ids,
+            |row| {
                 let op: Option<String> = row.get("op");
                 if let Some(category) = op.as_deref().and_then(Category::of) {
                     spans.entry(row.get("transaction_id")).or_default().push((
@@ -340,49 +320,43 @@ impl PerformanceService {
                         row.get("timestamp"),
                     ));
                 }
-            }
-        }
+            },
+        )
+        .await?;
 
         for (id, (b, end, duration_ms)) in &sampled {
-            let begin = *end - duration_from_ms(*duration_ms);
+            let begin = *end - Duration::microseconds((duration_ms * 1000.0).round() as i64);
+            let ms =
+                |at: &DateTime<Utc>| (*at - begin).num_microseconds().unwrap_or(0) as f64 / 1000.0;
             let offsets: Vec<(Category, f64, f64)> = spans
                 .get(id)
                 .map(|spans| {
                     spans
                         .iter()
-                        .map(|(category, start, stop)| {
-                            (
-                                *category,
-                                ms_between(begin, *start),
-                                ms_between(begin, *stop),
-                            )
-                        })
+                        .map(|(category, start, stop)| (*category, ms(start), ms(stop)))
                         .collect()
                 })
                 .unwrap_or_default();
             let time = attribute(*duration_ms, &offsets);
-            if let Some(entry) = buckets.get_mut(b) {
+            if let Some(entry) = samples.get_mut(b) {
                 entry.sample.add(&time);
             }
         }
 
         let mut window = TimeByCategory::default();
         let mut count = 0;
-        let points = starts
-            .into_iter()
-            .map(|at| {
-                let (bucket_count, time) = buckets
-                    .get(&at)
-                    .map_or((0, TimeByCategory::default()), |b| (b.count, b.scaled()));
-                count += bucket_count;
-                window.add(&time);
-                TimeBreakdownPoint {
-                    bucket: DateTime::from_timestamp(at, 0).unwrap_or_default(),
-                    count: bucket_count,
-                    time,
-                }
-            })
-            .collect();
+        let points = buckets.points(|at, bucket| {
+            let (bucket_count, time) = samples
+                .get(&at)
+                .map_or((0, TimeByCategory::default()), |b| (b.count, b.scaled()));
+            count += bucket_count;
+            window.add(&time);
+            TimeBreakdownPoint {
+                bucket,
+                count: bucket_count,
+                time,
+            }
+        });
 
         Ok(TimeBreakdown {
             count,
@@ -392,22 +366,20 @@ impl PerformanceService {
         })
     }
 
-    /// The window's database statements by shape, ranked by `sort`, the ones
-    /// whose shape contains `search` (ignoring case) only; and how many
+    /// The window's database statements by shape, ranked by the filter's
+    /// `sort`, the ones whose shape contains its `query` only; and how many
     /// shapes that is.
-    #[allow(clippy::too_many_arguments)]
     pub async fn queries(
         pool: &DbPool,
         project_id: i32,
         filter: &PerformanceFilter,
-        search: Option<&str>,
-        sort: SlowQuerySort,
         page: i64,
         per_page: i64,
     ) -> AppResult<(Vec<SlowQuery>, i64)> {
         let shapes = Self::shapes(pool, project_id, filter).await?;
-        let mut all = shapes.ranked(sort, filter.window.minutes());
-        if let Some(search) = search.map(str::trim).filter(|s| !s.is_empty()) {
+        let mut all = shapes.ranked(filter.sort, filter.window.minutes());
+        let search = filter.query.as_deref().map(str::trim);
+        if let Some(search) = search.filter(|s| !s.is_empty()) {
             let search = search.to_lowercase();
             all.retain(|q| q.query.to_lowercase().contains(&search));
         }
@@ -462,12 +434,21 @@ impl PerformanceService {
         drop(rows);
 
         let ids: Vec<i64> = stored.keys().copied().collect();
-        for (id, text) in stored_texts(pool, project_id, &ids).await? {
-            let shape = fingerprint(&text);
-            for group in stored.remove(&id).unwrap_or_default() {
-                shapes.add(&shape, &group);
-            }
-        }
+        each_in(
+            pool,
+            project_id,
+            "SELECT id, text FROM span_descriptions",
+            None,
+            "id",
+            &ids,
+            |row| {
+                let shape = fingerprint(&row.get::<String, _>("text"));
+                for group in stored.remove(&row.get("id")).unwrap_or_default() {
+                    shapes.add(&shape, &group);
+                }
+            },
+        )
+        .await?;
         Ok(shapes)
     }
 
@@ -479,21 +460,20 @@ impl PerformanceService {
         id: &str,
         filter: &PerformanceFilter,
     ) -> AppResult<Option<SlowQueryDetail>> {
-        let window = filter.window;
-        let interval = bucket_secs(window.seconds());
+        let buckets = Buckets::new(&filter.window);
 
-        // Which stored descriptions are of this shape: at most
-        // `MAX_PER_PROJECT` of them.
+        // The stored descriptions of this shape, out of the project's
+        // `MAX_PER_PROJECT` at most.
         let mut shape: Option<String> = None;
         let mut of_shape = |text: &str| {
             let fingerprint = fingerprint(text);
-            let matches = query_id(&fingerprint) == id;
+            let matches = !fingerprint.is_empty() && query_id(&fingerprint) == id;
             if matches && shape.is_none() {
                 shape = Some(fingerprint);
             }
             matches
         };
-        let mut stored: HashMap<i64, bool> = HashMap::new();
+        let mut stored: HashMap<i64, String> = HashMap::new();
         {
             let mut rows =
                 sqlx::query("SELECT id, text FROM span_descriptions WHERE project_id = $1")
@@ -501,7 +481,9 @@ impl PerformanceService {
                     .fetch(pool);
             while let Some(row) = rows.try_next().await? {
                 let text: String = row.get("text");
-                stored.insert(row.get("id"), of_shape(&text));
+                if of_shape(&text) {
+                    stored.insert(row.get("id"), text);
+                }
             }
         }
 
@@ -515,18 +497,14 @@ impl PerformanceService {
         filter.push_spans(&mut qb, project_id);
 
         let mut calls = QueryCalls::default();
-        // Inline statements, by a hash of their text: most are seen once.
-        let mut inline: HashMap<u64, bool> = HashMap::new();
         let mut rows = qb.build().fetch(pool);
         while let Some(row) = rows.try_next().await? {
             let duration_ms: f64 = row.get("duration_ms");
             calls.database_ms += duration_ms;
             let text: Option<String> = row.get("description");
             let matches = match (&text, row.get::<Option<i64>, _>("description_id")) {
-                (Some(text), _) => *inline
-                    .entry(text_hash(text))
-                    .or_insert_with(|| of_shape(text)),
-                (None, Some(stored_id)) => stored.get(&stored_id).copied().unwrap_or(false),
+                (Some(text), _) => of_shape(text),
+                (None, Some(stored_id)) => stored.contains_key(&stored_id),
                 (None, None) => false,
             };
             if !matches {
@@ -550,63 +528,63 @@ impl PerformanceService {
         // The endpoints and jobs they ran in, by the transactions' names.
         let transaction_ids: Vec<Uuid> = calls.by_transaction.keys().copied().collect();
         let mut names: HashMap<Uuid, (String, Option<String>)> = HashMap::new();
-        for chunk in transaction_ids.chunks(CHUNK) {
-            let mut qb = QueryBuilder::new(
-                "SELECT id, transaction_name, op FROM transactions WHERE project_id = ",
-            );
-            qb.push_bind(project_id).push(" AND id IN (");
-            let mut list = qb.separated(", ");
-            for id in chunk {
-                list.push_bind(*id);
-            }
-            qb.push(")");
-            for row in qb.build().fetch_all(pool).await? {
+        each_in(
+            pool,
+            project_id,
+            "SELECT id, transaction_name, op FROM transactions",
+            None,
+            "id",
+            &transaction_ids,
+            |row| {
                 names.insert(row.get("id"), (row.get("transaction_name"), row.get("op")));
-            }
-        }
+            },
+        )
+        .await?;
 
         // The slowest call's statement, as it ran.
         let sample = match (&calls.slowest_text, calls.slowest_description_id) {
             (Some(text), _) => text.clone(),
-            (None, Some(stored_id)) => stored_texts(pool, project_id, &[stored_id])
-                .await?
-                .pop()
-                .map(|(_, text)| text)
-                .unwrap_or_default(),
+            (None, Some(stored_id)) => stored.remove(&stored_id).unwrap_or_default(),
             (None, None) => String::new(),
         };
 
-        Ok(Some(calls.detail(shape, sample, &names, &window, interval)))
+        Ok(Some(calls.detail(shape, sample, &names, &buckets)))
     }
 }
 
-fn text_hash(text: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// The text of stored descriptions, by id.
-async fn stored_texts(
+/// Each row of `select` in the project, where `condition` holds, whose
+/// `column` is one of `ids`, asked for [`CHUNK`] of them at a time. `select`
+/// reads up to its `WHERE`.
+async fn each_in<T>(
     pool: &DbPool,
     project_id: i32,
-    ids: &[i64],
-) -> AppResult<Vec<(i64, String)>> {
-    let mut out = Vec::with_capacity(ids.len());
+    select: &str,
+    condition: Option<&str>,
+    column: &str,
+    ids: &[T],
+    mut each: impl FnMut(<Db as sqlx::Database>::Row),
+) -> AppResult<()>
+where
+    T: Copy + Send + sqlx::Type<Db> + for<'q> sqlx::Encode<'q, Db> + 'static,
+{
     for chunk in ids.chunks(CHUNK) {
-        let mut qb =
-            QueryBuilder::new("SELECT id, text FROM span_descriptions WHERE project_id = ");
-        qb.push_bind(project_id).push(" AND id IN (");
+        let mut qb = QueryBuilder::new(select);
+        qb.push(" WHERE project_id = ").push_bind(project_id);
+        if let Some(condition) = condition {
+            qb.push(" AND ").push(condition);
+        }
+        qb.push(" AND ").push(column).push(" IN (");
         let mut list = qb.separated(", ");
         for id in chunk {
             list.push_bind(*id);
         }
         qb.push(")");
-        let rows: Vec<(i64, String)> = qb.build_query_as().fetch_all(pool).await?;
-        out.extend(rows);
+        let mut rows = qb.build().fetch(pool);
+        while let Some(row) = rows.try_next().await? {
+            each(row);
+        }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// The id a statement shape is addressed by: 16 hex digits of its SHA-256.
@@ -633,23 +611,41 @@ impl Category {
     /// as rendering or caching.
     const ORDER: [Category; 4] = [Self::Database, Self::Http, Self::Cache, Self::View];
 
+    /// How each category's ops start: `db.sql.active_record`, `db.query`,
+    /// `db.redis`... and `db` alone are the database's.
+    const PREFIXES: [(Category, &str); 4] = [
+        (Self::Database, "db."),
+        (Self::Http, "http.client"),
+        (Self::Cache, "cache."),
+        (Self::View, "template."),
+    ];
+
     /// The category of a span's op, if it has one. `view.*` is not
     /// rendering: Rails names its whole controller action
     /// `view.process_action.action_controller`, and Django a view function
     /// `view.render`; their own time is the application's.
     pub fn of(op: &str) -> Option<Self> {
-        if op == "db" || op.starts_with("db.") {
-            Some(Self::Database)
-        } else if op.starts_with("http.client") {
-            Some(Self::Http)
-        } else if op.starts_with("cache.") {
-            Some(Self::Cache)
-        } else if op.starts_with("template.") {
-            Some(Self::View)
-        } else {
-            None
+        if op == "db" {
+            return Some(Self::Database);
         }
+        Self::PREFIXES
+            .iter()
+            .find(|(_, prefix)| op.starts_with(prefix))
+            .map(|(category, _)| *category)
     }
+}
+
+/// The spans of `categories`, as a condition on `op`: [`Category::of`] in SQL.
+fn ops_of(categories: &[Category]) -> String {
+    let mut ops: Vec<String> = Category::PREFIXES
+        .iter()
+        .filter(|(category, _)| categories.contains(category))
+        .map(|(_, prefix)| format!("op LIKE '{prefix}%'"))
+        .collect();
+    if categories.contains(&Category::Database) {
+        ops.push("op = 'db'".to_string());
+    }
+    format!("({})", ops.join(" OR "))
 }
 
 /// How a transaction of `duration_ms` spent it, from its categorised spans
@@ -875,7 +871,6 @@ struct QueryCalls {
     database_ms: f64,
     durations: Vec<f64>,
     ops: HashMap<String, i64>,
-    by_bucket: BTreeMap<i64, Vec<f64>>,
     /// (calls, time) per transaction; spans streamed on their own have none.
     by_transaction: HashMap<Uuid, (i64, f64)>,
     slowest: Vec<SlowQuerySample>,
@@ -926,34 +921,31 @@ impl QueryCalls {
         shape: String,
         sample: String,
         names: &HashMap<Uuid, (String, Option<String>)>,
-        window: &Window,
-        interval: i64,
+        buckets: &Buckets,
     ) -> SlowQueryDetail {
-        let now = window.end;
         let calls = self.durations.len() as i64;
         let total_ms = sum(&self.durations);
         let mut sorted = self.durations.clone();
         sorted.sort_by(f64::total_cmp);
 
-        let starts = bucket_starts(window, interval);
+        let mut by_bucket: HashMap<i64, Vec<f64>> = HashMap::new();
         for (at, duration) in self.starts.iter().zip(&self.durations) {
-            let at = (*at).min(now.timestamp()).div_euclid(interval) * interval;
-            self.by_bucket.entry(at).or_default().push(*duration);
+            by_bucket
+                .entry(buckets.of(*at))
+                .or_default()
+                .push(*duration);
         }
-        let points = starts
-            .into_iter()
-            .map(|at| {
-                let mut durations = self.by_bucket.remove(&at).unwrap_or_default();
-                durations.sort_by(f64::total_cmp);
-                let calls = durations.len() as i64;
-                SlowQueryPoint {
-                    bucket: DateTime::from_timestamp(at, 0).unwrap_or_default(),
-                    calls,
-                    mean_ms: sum(&durations) / calls.max(1) as f64,
-                    p95_ms: percentile_cont(&durations, 0.95),
-                }
-            })
-            .collect();
+        let points = buckets.points(|at, bucket| {
+            let mut durations = by_bucket.remove(&at).unwrap_or_default();
+            durations.sort_by(f64::total_cmp);
+            let calls = durations.len() as i64;
+            SlowQueryPoint {
+                bucket,
+                calls,
+                mean_ms: sum(&durations) / calls.max(1) as f64,
+                p95_ms: percentile_cont(&durations, 0.95),
+            }
+        });
 
         let mut endpoints: HashMap<(String, Option<String>), SlowQueryEndpoint> = HashMap::new();
         for (id, (calls, time)) in &self.by_transaction {
@@ -1001,7 +993,7 @@ impl QueryCalls {
                 query: shape,
                 op: most_frequent(&self.ops),
                 calls,
-                per_minute: calls as f64 / window.minutes(),
+                per_minute: calls as f64 / buckets.window.minutes(),
                 total_ms,
                 mean_ms: total_ms / calls.max(1) as f64,
                 max_ms: sorted.last().copied().unwrap_or(0.0),
@@ -1033,26 +1025,20 @@ pub fn overview_of(
     window: &Window,
     with_previous: bool,
 ) -> PerformanceOverview {
-    let (start, now) = (window.start, window.end);
-    let interval = bucket_secs(window.seconds());
-    let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = bucket_starts(window, interval)
-        .into_iter()
-        .map(|at| (at, (Vec::new(), 0)))
-        .collect();
+    let start = window.start;
+    let buckets = Buckets::new(window);
+    let mut by_bucket: HashMap<i64, (Vec<f64>, i64)> = HashMap::new();
     let (mut current, mut previous) = (Vec::new(), Vec::new());
     let (mut current_failed, mut previous_failed) = (0, 0);
     for sample in samples {
         if sample.at >= start {
             current.push(sample.duration_ms);
             current_failed += i64::from(sample.failed);
-            // A clock running ahead counts in the current bucket.
-            let at = sample.at.timestamp().min(now.timestamp());
-            if let Some((durations, failures)) =
-                buckets.get_mut(&(at.div_euclid(interval) * interval))
-            {
-                durations.push(sample.duration_ms);
-                *failures += i64::from(sample.failed);
-            }
+            let (durations, failures) = by_bucket
+                .entry(buckets.of(sample.at.timestamp()))
+                .or_default();
+            durations.push(sample.duration_ms);
+            *failures += i64::from(sample.failed);
         } else {
             previous.push(sample.duration_ms);
             previous_failed += i64::from(sample.failed);
@@ -1073,19 +1059,17 @@ pub fn overview_of(
     PerformanceOverview {
         current: of(current, current_failed, window),
         previous: with_previous.then(|| of(previous, previous_failed, &window.previous())),
-        points: buckets
-            .into_iter()
-            .map(|(at, (mut durations, failures))| {
-                durations.sort_by(f64::total_cmp);
-                TransactionTimeseriesPoint {
-                    bucket: DateTime::from_timestamp(at, 0).unwrap_or_default(),
-                    count: durations.len() as i64,
-                    failures,
-                    p50_ms: percentile_cont(&durations, 0.50),
-                    p95_ms: percentile_cont(&durations, 0.95),
-                }
-            })
-            .collect(),
+        points: buckets.points(|at, bucket| {
+            let (mut durations, failures) = by_bucket.remove(&at).unwrap_or_default();
+            durations.sort_by(f64::total_cmp);
+            TransactionTimeseriesPoint {
+                bucket,
+                count: durations.len() as i64,
+                failures,
+                p50_ms: percentile_cont(&durations, 0.50),
+                p95_ms: percentile_cont(&durations, 0.95),
+            }
+        }),
     }
 }
 
@@ -1108,29 +1092,66 @@ fn figures(
     }
 }
 
-/// Where each bucket of `window` starts, oldest first, as epoch seconds
-/// aligned to `interval` (as `group_timeseries`).
-fn bucket_starts(window: &Window, interval: i64) -> Vec<i64> {
-    let align = |ts: i64| ts.div_euclid(interval) * interval;
-    let now = window.end.timestamp();
-    let mut at = align(window.start.timestamp());
-    let mut out = Vec::new();
-    while at <= align(now) {
-        out.push(at);
-        at += interval;
+/// The buckets of a window, cut as the endpoint page's trend cuts them
+/// (`group_timeseries`): aligned to their length, the empty ones included,
+/// and a clock running ahead counted in the current one.
+struct Buckets {
+    window: Window,
+    /// The window's end, in epoch seconds.
+    now: i64,
+    /// A bucket's length, in seconds.
+    secs: i64,
+}
+
+impl Buckets {
+    fn new(window: &Window) -> Self {
+        Self {
+            window: *window,
+            now: window.end.timestamp(),
+            secs: bucket_secs(window.seconds()),
+        }
     }
-    out
+
+    /// Where each bucket starts, oldest first, in epoch seconds.
+    fn starts(&self) -> Vec<i64> {
+        let mut at = self.of(self.window.start.timestamp());
+        let mut out = Vec::new();
+        while at <= self.now {
+            out.push(at);
+            at += self.secs;
+        }
+        out
+    }
+
+    /// The start of the bucket a time, in epoch seconds, counts in.
+    fn of(&self, at: i64) -> i64 {
+        at.min(self.now).div_euclid(self.secs) * self.secs
+    }
+
+    /// [`Self::of`] a transaction's `timestamp`, as SQL.
+    fn sql(&self) -> String {
+        #[cfg(feature = "postgres")]
+        let least = "LEAST";
+        #[cfg(not(feature = "postgres"))]
+        let least = "MIN";
+        let secs = self.secs;
+        format!(
+            "({least}({}, {}) / {secs} * {secs})",
+            epoch("timestamp"),
+            self.now
+        )
+    }
+
+    /// One point per bucket, from its start in epoch seconds and as a time.
+    fn points<T>(&self, mut point: impl FnMut(i64, DateTime<Utc>) -> T) -> Vec<T> {
+        self.starts()
+            .into_iter()
+            .map(|at| point(at, DateTime::from_timestamp(at, 0).unwrap_or_default()))
+            .collect()
+    }
 }
 
 /// Added up from `0.0`: an empty `Iterator::sum` of floats is `-0.0`.
 fn sum(values: &[f64]) -> f64 {
     values.iter().fold(0.0, |total, value| total + value)
-}
-
-fn duration_from_ms(ms: f64) -> Duration {
-    Duration::microseconds((ms * 1000.0).round() as i64)
-}
-
-fn ms_between(from: DateTime<Utc>, to: DateTime<Utc>) -> f64 {
-    (to - from).num_microseconds().unwrap_or(0) as f64 / 1000.0
 }

@@ -3,11 +3,11 @@ import { readNPlusOne, shareOfTransaction } from './n-plus-one';
 
 const occurrence = (evidence: Record<string, unknown>) => ({
   type: 'transaction',
-  transaction: 'EventsController#index',
+  transaction: 'PostsController#index',
   occurrence: {
     type: 'n_plus_one_db',
     title: 'N+1 Query',
-    subtitle: 'SELECT * FROM venues WHERE id = ?',
+    subtitle: 'SELECT * FROM authors WHERE id = ?',
     evidence,
   },
 });
@@ -26,36 +26,36 @@ describe('readNPlusOne', () => {
           transaction_id: '0f4c1b3e-0000-4000-8000-000000000001',
           transaction_duration_ms: 400,
           op: 'db.sql.active_record',
-          query: 'SELECT * FROM venues WHERE id = ?',
+          query: 'SELECT * FROM authors WHERE id = ?',
           pattern: [
-            'SELECT * FROM venues WHERE id = ?',
-            'SELECT COUNT(*) FROM events WHERE venue_id = ?',
+            'SELECT * FROM authors WHERE id = ?',
+            'SELECT COUNT(*) FROM posts WHERE author_id = ?',
           ],
-          parent_span: 'view.process_action - EventsController#index',
+          parent_span: 'view.process_action - PostsController#index',
           repeats: 12,
           duration_ms: 100,
         }),
       ),
     ).toEqual({
-      query: 'SELECT * FROM venues WHERE id = ?',
+      query: 'SELECT * FROM authors WHERE id = ?',
       pattern: [
-        'SELECT * FROM venues WHERE id = ?',
-        'SELECT COUNT(*) FROM events WHERE venue_id = ?',
+        'SELECT * FROM authors WHERE id = ?',
+        'SELECT COUNT(*) FROM posts WHERE author_id = ?',
       ],
       op: 'db.sql.active_record',
       repeats: 12,
       durationMs: 100,
       transactionDurationMs: 400,
-      parentSpan: 'view.process_action - EventsController#index',
-      transaction: 'EventsController#index',
+      parentSpan: 'view.process_action - PostsController#index',
+      transaction: 'PostsController#index',
       transactionId: '0f4c1b3e-0000-4000-8000-000000000001',
     });
   });
 
   it('falls back to the subtitle and a one-query pattern', () => {
     const read = readNPlusOne(occurrence({ repeats: 'many' }));
-    expect(read?.query).toBe('SELECT * FROM venues WHERE id = ?');
-    expect(read?.pattern).toEqual(['SELECT * FROM venues WHERE id = ?']);
+    expect(read?.query).toBe('SELECT * FROM authors WHERE id = ?');
+    expect(read?.pattern).toEqual(['SELECT * FROM authors WHERE id = ?']);
     expect(read?.repeats).toBe(0);
     expect(read?.transactionId).toBeNull();
     expect(read?.transactionDurationMs).toBeNull();

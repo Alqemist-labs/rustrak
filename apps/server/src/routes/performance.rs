@@ -9,7 +9,7 @@ use crate::services::performance::{PerformanceFilter, PerformanceService, SlowQu
 use crate::services::transaction::TransactionKind;
 
 /// The slice the performance overview reads.
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct PerformanceQuery {
     /// Only this environment.
@@ -25,24 +25,15 @@ pub struct PerformanceQuery {
 
 impl PerformanceQuery {
     async fn filter(&self, pool: &DbPool, project_id: i32) -> AppResult<PerformanceFilter> {
-        let environment = self.environment.clone().filter(|e| !e.is_empty());
-        let window = crate::routes::period::resolve_window(
-            pool,
-            project_id,
-            environment.as_deref(),
-            self.period.as_deref(),
-        )
-        .await?;
         Ok(PerformanceFilter {
-            environment,
             kind: self.kind,
-            window,
+            ..filter_of(pool, project_id, &self.environment, &self.period).await?
         })
     }
 }
 
 /// Query parameters for the slow queries list (offset-based).
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct SlowQueriesQuery {
     /// Page number (1-indexed, default: 1)
@@ -71,7 +62,7 @@ pub struct SlowQueriesQuery {
 }
 
 /// The slice one statement's page reads.
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct SlowQueryQuery {
     /// Only this environment.
@@ -87,15 +78,22 @@ async fn filter_of(
     project_id: i32,
     environment: &Option<String>,
     period: &Option<String>,
-    kind: Option<TransactionKind>,
 ) -> AppResult<PerformanceFilter> {
-    PerformanceQuery {
-        environment: environment.clone(),
-        period: period.clone(),
-        kind,
-    }
-    .filter(pool, project_id)
-    .await
+    let environment = environment.clone().filter(|e| !e.is_empty());
+    let window = crate::routes::period::resolve_window(
+        pool,
+        project_id,
+        environment.as_deref(),
+        period.as_deref(),
+    )
+    .await?;
+    Ok(PerformanceFilter {
+        environment,
+        window,
+        kind: None,
+        query: None,
+        sort: SlowQuerySort::default(),
+    })
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(
@@ -180,7 +178,7 @@ pub async fn get_breakdown(
 ))]
 /// Returns the database statements of the window grouped by shape (the same
 /// SQL with different values is one), with their calls, time, mean, slowest
-/// call and share of all database time, the largest share first.
+/// call and share of all database time, ranked by `sort`.
 pub async fn list_queries(
     pool: web::Data<DbPool>,
     path: web::Path<i32>,
@@ -191,24 +189,20 @@ pub async fn list_queries(
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
     let page = query.page.max(1);
     let per_page = crate::pagination::per_page(query.per_page)?;
-    let filter = filter_of(
-        pool.get_ref(),
-        project_id,
-        &query.environment,
-        &query.period,
-        query.kind,
-    )
-    .await?;
-    let (queries, total) = PerformanceService::queries(
-        pool.get_ref(),
-        project_id,
-        &filter,
-        query.query.as_deref(),
-        query.sort,
-        page,
-        per_page,
-    )
-    .await?;
+    let filter = PerformanceFilter {
+        query: query.query.clone(),
+        kind: query.kind,
+        sort: query.sort,
+        ..filter_of(
+            pool.get_ref(),
+            project_id,
+            &query.environment,
+            &query.period,
+        )
+        .await?
+    };
+    let (queries, total) =
+        PerformanceService::queries(pool.get_ref(), project_id, &filter, page, per_page).await?;
     Ok(HttpResponse::Ok().json(OffsetPaginatedResponse::new(queries, total, page, per_page)))
 }
 
@@ -245,7 +239,6 @@ pub async fn get_query(
         project_id,
         &query.environment,
         &query.period,
-        None,
     )
     .await?;
     let detail = PerformanceService::query(pool.get_ref(), project_id, &query_id, &filter)

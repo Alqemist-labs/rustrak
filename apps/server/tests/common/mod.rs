@@ -7,6 +7,7 @@
 pub mod db;
 pub mod fixtures;
 pub mod plugins;
+pub mod server;
 pub mod telemetry;
 
 pub use db::TestDb;
@@ -526,6 +527,6 @@ macro_rules! call_json {
 }
 
 /// The window of the last `hours`, as a service takes it.
-pub fn last_hours(hours: i64) -> Option<rustrak::routes::period::Window> {
+pub fn last(hours: i64) -> Option<rustrak::routes::period::Window> {
     Some(rustrak::routes::period::Window::last_hours(hours))
 }

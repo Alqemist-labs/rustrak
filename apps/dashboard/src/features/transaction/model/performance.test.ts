@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   breakdownSeries,
   categoryShares,
-  failureRate,
   headline,
   queryHref,
 } from './performance';
@@ -54,13 +53,8 @@ describe('headline', () => {
       points: [],
     });
     expect(none.throughput.previous).toBeNull();
-  });
-});
-
-describe('failureRate', () => {
-  it('is 0 for a window with no transaction', () => {
-    expect(failureRate(figures({}))).toBe(0);
-    expect(failureRate(figures({ count: 4, failures: 1 }))).toBe(0.25);
+    // A window with no transaction failed none of them.
+    expect(none.failureRate.current).toBe(0);
   });
 });
 
@@ -93,9 +87,9 @@ describe('categoryShares', () => {
 describe('queryHref', () => {
   it('keeps the window and the environment', () => {
     expect(
-      queryHref(3, 'c2f9fe0abc0efd02', { period: '7d', environment: 'prod' }),
+      queryHref(3, '0000000000000000', { period: '7d', environment: 'prod' }),
     ).toBe(
-      '/projects/3/performance/queries/c2f9fe0abc0efd02?period=7d&environment=prod',
+      '/projects/3/performance/queries/0000000000000000?period=7d&environment=prod',
     );
     expect(queryHref(3, 'ab')).toBe('/projects/3/performance/queries/ab');
   });

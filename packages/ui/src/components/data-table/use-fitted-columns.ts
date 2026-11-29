@@ -73,12 +73,9 @@ export function useFittedColumns<TData extends RowData>(
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!node) return;
-    // A card with no width yet (not laid out, or hidden) is unmeasured:
-    // nothing steps aside until it has one.
-    const measure = () => setAvailable(node.clientWidth || undefined);
-    // Measured now, before the first paint, not on the observer's first
-    // callback a frame or more later: until then nothing is dropped, so the
-    // table would paint unfitted and act on a click with every column in.
+    // Measured here too, so the table is fitted before it paints: the first
+    // render has no width and drops nothing.
+    const measure = () => setAvailable(node.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);

@@ -15,7 +15,6 @@ pub mod metrics;
 pub mod monitors;
 pub mod oauth;
 pub mod performance;
-pub mod performance_issues;
 pub mod period;
 pub mod plugins;
 pub mod projects;
@@ -67,7 +66,6 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .configure(plugins::configure)
         .service(
             web::scope("/api/projects/{project_id}")
-                .configure(performance::configure_project)
                 .configure(projects::configure_project)
                 .configure(agents::configure_project)
                 .configure(alerts::configure_project)
@@ -78,13 +76,13 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                 .configure(members::configure_project)
                 .configure(saved_views::configure_project)
                 .configure(monitors::configure_project)
+                .configure(performance::configure_project)
                 .configure(plugins::configure_project)
                 .configure(releases::configure_project)
                 .configure(sessions::configure_project)
                 .configure(spans::configure_project)
                 .configure(stats::configure_project)
                 .configure(transactions::configure_project)
-                .configure(performance_issues::configure_project)
                 .configure(web_vitals::configure_project),
         );
 }

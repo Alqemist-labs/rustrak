@@ -15,14 +15,14 @@ describe('releasesOnChart', () => {
     const on = releasesOnChart(
       buckets,
       [
-        release('agenda-perche@8419fe06', '2026-11-28T12:31:00Z'),
-        release('agenda-perche@2b7c1d90', '2026-11-28T10:00:00Z'),
+        release('backend@2.4.1', '2026-11-28T12:31:00Z'),
+        release('backend@2.4.0', '2026-11-28T10:00:00Z'),
       ],
       now,
     );
     expect(on.map((r) => [r.bucket, r.release.version])).toEqual([
-      [start, 'agenda-perche@2b7c1d90'],
-      [start + 2 * HOUR, 'agenda-perche@8419fe06'],
+      [start, 'backend@2.4.0'],
+      [start + 2 * HOUR, 'backend@2.4.1'],
     ]);
   });
 

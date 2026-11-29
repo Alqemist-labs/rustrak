@@ -66,10 +66,10 @@ export function EndpointsTable({
 }) {
   const t = useTranslations('performance');
   const format = useStableFormatter();
+  const spanDuration = useDuration();
   const timeSpent = kind
     ? t('columns.timeSpentOf', { kind: t(`overview.kinds.${kind}`) })
     : t('columns.timeSpent');
-  const spanDuration = useDuration();
 
   const columns = useMemo(() => {
     const duration = (ms: number) => (
@@ -215,7 +215,7 @@ export function EndpointsTable({
         meta: { label: t('columns.lastSeen'), width: 128, ...figure },
       }),
     ]);
-  }, [t, format, timeSpent, spanDuration]);
+  }, [t, format, spanDuration, timeSpent]);
 
   const fields = useMemo<QueryField[]>(
     () => [

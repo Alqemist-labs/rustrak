@@ -11417,7 +11417,7 @@
         "tags": [
           "Performance"
         ],
-        "summary": "Returns the database statements of the window grouped by shape (the same\nSQL with different values is one), with their calls, time, mean, slowest\ncall and share of all database time, the largest share first.",
+        "summary": "Returns the database statements of the window grouped by shape (the same\nSQL with different values is one), with their calls, time, mean, slowest\ncall and share of all database time, ranked by `sort`.",
         "operationId": "performance.listQueries",
         "parameters": [
           {
@@ -14022,88 +14022,28 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "description": "An N+1 query found in a transaction.",
-                    "required": [
-                      "issue_id",
-                      "issue_type",
-                      "title",
-                      "query",
-                      "op",
-                      "pattern",
-                      "parent_span_id",
-                      "parent_span",
-                      "cause_span_ids",
-                      "offender_span_ids",
-                      "repeats",
-                      "duration_ms"
-                    ],
-                    "properties": {
-                      "cause_span_ids": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "The query before the repeats, or the loop's queries."
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/NPlusOneQuery"
                       },
-                      "duration_ms": {
-                        "type": "number",
-                        "format": "double",
-                        "description": "Time the repeated spans took, overlaps counted once."
-                      },
-                      "issue_id": {
-                        "type": [
-                          "string",
-                          "null"
+                      {
+                        "type": "object",
+                        "required": [
+                          "issue_id"
                         ],
-                        "format": "uuid",
-                        "description": "The performance issue it is grouped in, once the digest has created\nit."
-                      },
-                      "issue_type": {
-                        "type": "string",
-                        "description": "`n_plus_one_db`."
-                      },
-                      "offender_span_ids": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "The repeated spans."
-                      },
-                      "op": {
-                        "type": "string",
-                        "description": "The op of the repeated query, `db.sql.active_record` say."
-                      },
-                      "parent_span": {
-                        "type": "string",
-                        "description": "That span, `op - description`."
-                      },
-                      "parent_span_id": {
-                        "type": "string",
-                        "description": "The span the queries ran under."
-                      },
-                      "pattern": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "Every query shape of the loop, in order: one for a plain N+1."
-                      },
-                      "query": {
-                        "type": "string",
-                        "description": "The repeated query, its values replaced with `?`."
-                      },
-                      "repeats": {
-                        "type": "integer",
-                        "format": "int32",
-                        "description": "How many times the query, or the loop, ran.",
-                        "minimum": 0
-                      },
-                      "title": {
-                        "type": "string",
-                        "description": "`N+1 Query`."
+                        "properties": {
+                          "issue_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "description": "The performance issue it is grouped in, once the digest has created\nit."
+                          }
+                        }
                       }
-                    }
+                    ],
+                    "description": "An N+1 query found in a transaction."
                   }
                 }
               }
@@ -23502,6 +23442,70 @@
           }
         }
       },
+      "NPlusOneQuery": {
+        "type": "object",
+        "description": "One N+1 found in a transaction. A query repeated in several places of\nthe same transaction is one problem: its spans and times add up.",
+        "required": [
+          "query",
+          "op",
+          "pattern",
+          "parent_span_id",
+          "parent_span",
+          "cause_span_ids",
+          "offender_span_ids",
+          "repeats",
+          "duration_ms"
+        ],
+        "properties": {
+          "cause_span_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The query that came before the repeats (a plain N+1), or the loop's\nqueries (a cycle), as Sentry's `cause_span_ids`."
+          },
+          "duration_ms": {
+            "type": "number",
+            "format": "double",
+            "description": "Time taken by the repeated spans, overlaps within a run counted once\nand the runs of one query added up, to the tenth of a millisecond."
+          },
+          "offender_span_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The repeated spans."
+          },
+          "op": {
+            "type": "string",
+            "description": "The repeated query's op, `db.sql.active_record` say."
+          },
+          "parent_span": {
+            "type": "string",
+            "description": "That span as Sentry shows it, `op - description`."
+          },
+          "parent_span_id": {
+            "type": "string",
+            "description": "The span the queries run under."
+          },
+          "pattern": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every query shape of the loop, in order: one for a plain N+1."
+          },
+          "query": {
+            "type": "string",
+            "description": "The repeated query's shape. A cycle's is the smallest shape among its\nqueries, so a loop is named the same whichever record it was caught at."
+          },
+          "repeats": {
+            "type": "integer",
+            "description": "How many times the query (or the loop) ran.",
+            "minimum": 0
+          }
+        }
+      },
       "OAuthGrant": {
         "type": "object",
         "description": "A connected client, as its user sees it.",
@@ -24904,14 +24908,9 @@
         "description": "When a release went out, as the window \"since the latest release\" and the\ncharts' release markers read it.",
         "required": [
           "version",
-          "started_at",
-          "released"
+          "started_at"
         ],
         "properties": {
-          "released": {
-            "type": "boolean",
-            "description": "Whether `started_at` is its `dateReleased`."
-          },
           "started_at": {
             "type": "string",
             "format": "date-time",
@@ -26393,7 +26392,7 @@
             "items": {
               "$ref": "#/components/schemas/SlowQueryEndpoint"
             },
-            "description": "The endpoints and jobs it runs in, the most time first."
+            "description": "The endpoints and jobs it runs in, the most time first. A call\nstreamed in a segment has no transaction and counts in none."
           },
           "p50_ms": {
             "type": "number",
@@ -27204,7 +27203,7 @@
       },
       "TimeBreakdown": {
         "type": "object",
-        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on at most a few hundred transactions per bucket, picked at\nrandom, and scaled to all of them: `sampled` of `count`.",
+        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on up to 2000 transactions in all, spread over the buckets and\npicked at random, and scaled to all of them: `sampled` of `count`. A\ntransaction made from a streamed segment's root has no spans of its own,\nso its time counts as `other_ms`.",
         "required": [
           "count",
           "sampled",
@@ -27227,7 +27226,7 @@
           "sampled": {
             "type": "integer",
             "format": "int64",
-            "description": "How many of them were read span by span; all of them up to the limit."
+            "description": "How many of them were read span by span. Each bucket reads up to its\nshare of the 2000 (80 an hour over 24 hours), so a busy bucket is\nsampled even when the window holds fewer."
           },
           "time": {
             "$ref": "#/components/schemas/TimeByCategory",
@@ -27376,88 +27375,28 @@
         }
       },
       "TransactionPerformanceIssue": {
-        "type": "object",
-        "description": "An N+1 query found in a transaction.",
-        "required": [
-          "issue_id",
-          "issue_type",
-          "title",
-          "query",
-          "op",
-          "pattern",
-          "parent_span_id",
-          "parent_span",
-          "cause_span_ids",
-          "offender_span_ids",
-          "repeats",
-          "duration_ms"
-        ],
-        "properties": {
-          "cause_span_ids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The query before the repeats, or the loop's queries."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NPlusOneQuery"
           },
-          "duration_ms": {
-            "type": "number",
-            "format": "double",
-            "description": "Time the repeated spans took, overlaps counted once."
-          },
-          "issue_id": {
-            "type": [
-              "string",
-              "null"
+          {
+            "type": "object",
+            "required": [
+              "issue_id"
             ],
-            "format": "uuid",
-            "description": "The performance issue it is grouped in, once the digest has created\nit."
-          },
-          "issue_type": {
-            "type": "string",
-            "description": "`n_plus_one_db`."
-          },
-          "offender_span_ids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The repeated spans."
-          },
-          "op": {
-            "type": "string",
-            "description": "The op of the repeated query, `db.sql.active_record` say."
-          },
-          "parent_span": {
-            "type": "string",
-            "description": "That span, `op - description`."
-          },
-          "parent_span_id": {
-            "type": "string",
-            "description": "The span the queries ran under."
-          },
-          "pattern": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Every query shape of the loop, in order: one for a plain N+1."
-          },
-          "query": {
-            "type": "string",
-            "description": "The repeated query, its values replaced with `?`."
-          },
-          "repeats": {
-            "type": "integer",
-            "format": "int32",
-            "description": "How many times the query, or the loop, ran.",
-            "minimum": 0
-          },
-          "title": {
-            "type": "string",
-            "description": "`N+1 Query`."
+            "properties": {
+              "issue_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "The performance issue it is grouped in, once the digest has created\nit."
+              }
+            }
           }
-        }
+        ],
+        "description": "An N+1 query found in a transaction."
       },
       "TransactionResponse": {
         "type": "object",

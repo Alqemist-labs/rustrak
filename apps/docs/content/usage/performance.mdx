@@ -27,16 +27,17 @@ The SDK names each transaction after the route or page (`POST /api/orders`, `/ch
 
 The JavaScript SDKs from version 11 send no transactions by default (`traceLifecycle: 'stream'`): each span is sent when it ends, and the one at the root of a request or page load is marked as its segment's root. Rustrak shows that root as a transaction, and the segment's other spans as its waterfall, so these pages work the same in both modes and no SDK option is needed. A span that ends after its root, like the LCP of a page, joins the transaction when it arrives.
 
-Two things differ from a transaction the SDK sends whole:
+Three things differ from a transaction the SDK sends whole:
 
 - **Status** is `ok` or `error`. The SDK sends the specific one (`not_found`, `internal_error`) as the `sentry.status.message` attribute of the root.
 - **Platform** is the SDK's language (`javascript` for `sentry.javascript.nextjs`), because a streamed span carries none.
+- **Where the time goes** counts all of its time as application code, and a query's page lists no endpoint for its calls. Both read the spans tied to a transaction, and Rustrak does not tie a segment's spans to its root.
 
 ## The overview
 
 The **Overview** tab answers how the project is doing over the window, with **All**, **Web** or **Jobs** at the top. A transaction whose operation starts with `queue.` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`) is a job; any other is a web request. Keep them apart when you read latency: a job's minutes and a page's milliseconds make one p95 that describes neither.
 
-- **Throughput, p50, p95 and failure rate**, each compared with the window of the same length just before: [since the latest release](/usage/releases#since-the-latest-release), the same time before that release went out. Over 90 days there is nothing before to compare with.
+- **Throughput, p50, p95 and failure rate**, each compared with the window of the same length just before: [since the latest release](/usage/releases#since-the-latest-release), the same time before that release went out. A window longer than 45 days, such as 90 days, has nothing before it to compare with.
 - **Response time and throughput** over the window.
 
 On these charts, on the time breakdown and on an endpoint's or a query's charts, a thin dashed line marks each release that went out in the window, on the bar it went out in, in the environment you filter on. Hover that bar to read which release and when: its release date, else when it was first seen, as for [since the latest release](/usage/releases#since-the-latest-release).
@@ -81,7 +82,7 @@ Open a sample to see its trace: the transaction and its spans as a waterfall. Cl
 
 ## Slow queries
 
-The **Queries** tab groups database spans by the shape of their statement: values are replaced with `?`, lists collapse to one item, and comments such as Rails query log tags are dropped. `SELECT * FROM events WHERE id = 42` and `... id = 7` are one query.
+The **Queries** tab groups database spans by the shape of their statement: values are replaced with `?`, lists collapse to one item, and comments such as Rails query log tags are dropped. `SELECT * FROM posts WHERE id = 42` and `... id = 7` are one query.
 
 | Column | What it is |
 |---|---|
@@ -90,7 +91,7 @@ The **Queries** tab groups database spans by the shape of their statement: value
 | **Mean** | Mean duration |
 | **Slowest** | The slowest call |
 
-Click a query to see its p50 and p95, its duration and calls over time, the endpoints and jobs it runs in, and its slowest calls, each opening its trace. **Per transaction** is how often it runs in one transaction of that endpoint: more than one is usually the same query in a loop. The rail shows the slowest call's statement as it ran, values included.
+Click a query to see its p50 and p95, its duration and calls over time, the endpoints and jobs it runs in, and its slowest calls. A call opens its trace when it belongs to a transaction. **Per transaction** is how often it runs in a transaction of that endpoint, counting only the transactions that run it: more than one is usually the same query in a loop. The rail shows the slowest call's statement as it ran, values included.
 
 **Web** or **Jobs** keeps the queries run by web requests or by background jobs, through the transaction each one ran in, and **Database time** becomes a share of that kind's database time. A span sent on its own, outside a transaction, is in neither. A query's page always counts all of its calls.
 

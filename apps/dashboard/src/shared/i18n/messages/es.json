@@ -5,6 +5,7 @@
     "fr": "Français",
     "es": "Español",
     "ro": "Română",
+    "ja": "日本語",
     "label": "Idioma",
     "storedOnAccount": "Guardado en tu cuenta.",
     "saveFailed": "No se pudo guardar tu idioma.",
@@ -317,7 +318,9 @@
       "markSpam": "Marcar como spam",
       "moveToInbox": "Mover a la bandeja de entrada",
       "resolveInCurrentRelease": "Resolver en la release actual",
-      "resolveInAnotherRelease": "Resolver en otra release…"
+      "resolveInAnotherRelease": "Resolver en otra release…",
+      "copyForAgent": "Copiar para un agente de IA",
+      "copyForAgentDone": "Problema copiado para tu agente de IA"
     },
     "toasts": {
       "updateFailed": "No se pudieron actualizar los problemas",
@@ -954,6 +957,7 @@
       "presets": {
         "minimal": "Una línea de texto y un enlace",
         "slack": "Webhooks entrantes de Slack, Mattermost o Rocket.Chat",
+        "mattermost": "Una tarjeta de Mattermost: título, enlace y color",
         "discord": "Un webhook de canal de Discord",
         "teams": "Una Adaptive Card para un flujo de Teams",
         "wecom": "Bot de grupo de WeCom, texto plano",
@@ -2081,8 +2085,6 @@
       "sectionTags": "Tags",
       "formatPlainText": "Texto sin formato",
       "formatJson": "JSON",
-      "copyForAgent": "Copiar para un agente de IA",
-      "copyForAgentDone": "Problema copiado para su agente de IA",
       "noEventsYet": "Aún no hay eventos",
       "noEventsDescription": "Este problema se creó pero aún no se ha registrado ningún evento. Los eventos aparecerán aquí en cuanto tu aplicación los envíe.",
       "sectionFeedback": "Feedback",
@@ -3019,13 +3021,12 @@
       "queries": "Consultas"
     },
     "overview": {
-      "throughput": "Rendimiento",
+      "throughput": "Volumen",
       "perMinute": "{rate}/min",
       "previous": "Antes: {value}",
       "previousRelease": "Antes de este despliegue: {value}",
       "failureRate": "Tasa de fallos",
       "responseTime": "Tiempo de respuesta",
-      "throughputChart": "Rendimiento",
       "breakdown": "En qué se va el tiempo",
       "breakdownHint": "La transacción media de cada intervalo, según en qué se fue su tiempo",
       "breakdownSampled": "La transacción media de cada intervalo, medida sobre {sampled, number} de {count, number} transacciones",
@@ -3037,8 +3038,6 @@
         "other_ms": "Código de la aplicación"
       },
       "endpoint": "Nombre",
-      "timeShare": "Tiempo total",
-      "calls": "Llamadas",
       "query": "Consulta",
       "impact": "Tiempo en base de datos",
       "mean": "Media",
@@ -3060,32 +3059,21 @@
       "windowSplit": "En el periodo:"
     },
     "queries": {
-      "most": "Primero los mayores",
-      "perMinute": "{rate} por minuto",
-      "environment": "Entorno",
       "search": "Buscar consultas…",
       "empty": "Sin consultas a la base de datos",
       "columns": {
         "query": "Consulta",
         "impact": "Tiempo en base de datos",
         "impactOf": "Tiempo en base de datos ({kind})",
-        "calls": "Llamadas",
         "mean": "Media",
         "max": "La más lenta"
       },
       "detail": {
         "crumb": "Consulta",
-        "figures": "Cifras",
-        "calls": "Llamadas",
-        "perMinute": "{rate} por minuto",
         "mean": "Media",
-        "p50": "p50 {time}",
         "max": "La más lenta {time}",
         "impact": "Tiempo en base de datos",
-        "totalTime": "{time} en total",
-        "duration": "Duración",
         "durationHint": "Media y p95 a lo largo del periodo",
-        "throughput": "Llamadas",
         "throughputHint": "Cuántas veces se ejecutó",
         "endpoints": "Dónde se ejecuta",
         "endpointsHint": "Más de una llamada por transacción es la misma consulta en un bucle",
@@ -3094,12 +3082,9 @@
         "share": "Parte",
         "perTransaction": "Por transacción",
         "slowest": "Llamadas más lentas",
-        "slowestHint": "Abre una para ver su traza",
         "transaction": "Transacción",
-        "when": "Cuándo",
         "streamed": "Span enviado por separado",
         "statement": "Consulta",
-        "operation": "Operación",
         "slowestStatement": "La llamada más lenta, tal como se ejecutó",
         "noCalls": "Sin llamadas en este periodo",
         "noCallsDescription": "Esta consulta no se ejecutó en el periodo. Elige uno más largo."

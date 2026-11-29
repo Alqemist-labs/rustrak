@@ -5,6 +5,7 @@
     "fr": "Français",
     "es": "Español",
     "ro": "Română",
+    "ja": "日本語",
     "label": "Limbă",
     "storedOnAccount": "Salvat în contul tău.",
     "saveFailed": "Nu s-a putut salva limba.",
@@ -317,7 +318,9 @@
       "markSpam": "Marchează ca spam",
       "moveToInbox": "Mută în inbox",
       "resolveInCurrentRelease": "Rezolvă în versiunea curentă",
-      "resolveInAnotherRelease": "Rezolvă în altă versiune…"
+      "resolveInAnotherRelease": "Rezolvă în altă versiune…",
+      "copyForAgent": "Copiază pentru un agent AI",
+      "copyForAgentDone": "Problema a fost copiată pentru agentul tău AI"
     },
     "toasts": {
       "updateFailed": "Actualizarea problemelor a eșuat",
@@ -954,6 +957,7 @@
       "presets": {
         "minimal": "O linie de text și un link",
         "slack": "Webhook-uri de intrare Slack, Mattermost sau Rocket.Chat",
+        "mattermost": "Un card Mattermost: titlu, link și culoare",
         "discord": "Un webhook de canal Discord",
         "teams": "Un Adaptive Card pentru un flux Teams",
         "wecom": "Bot de grup WeCom, text simplu",
@@ -2081,8 +2085,6 @@
       "sectionTags": "Tag-uri",
       "formatPlainText": "Text simplu",
       "formatJson": "JSON",
-      "copyForAgent": "Copiază pentru un agent AI",
-      "copyForAgentDone": "Problema a fost copiată pentru agentul tău AI",
       "noEventsYet": "Niciun eveniment încă",
       "noEventsDescription": "Această problemă a fost creată, dar încă nu s-a înregistrat niciun eveniment. Evenimentele vor apărea aici imediat ce aplicația ta le trimite.",
       "sectionFeedback": "Feedback",
@@ -3025,7 +3027,6 @@
       "previousRelease": "Înainte de această lansare: {value}",
       "failureRate": "Rata de eșec",
       "responseTime": "Timp de răspuns",
-      "throughputChart": "Debit",
       "breakdown": "Unde se duce timpul",
       "breakdownHint": "Tranzacția medie din fiecare interval, după ce i-a luat timpul",
       "breakdownSampled": "Tranzacția medie din fiecare interval, măsurată pe {sampled, number} din {count, number} tranzacții",
@@ -3037,8 +3038,6 @@
         "other_ms": "Codul aplicației"
       },
       "endpoint": "Nume",
-      "timeShare": "Timp total",
-      "calls": "Apeluri",
       "query": "Interogare",
       "impact": "Timp în baza de date",
       "mean": "Medie",
@@ -3060,32 +3059,21 @@
       "windowSplit": "Pe întreaga perioadă:"
     },
     "queries": {
-      "most": "Cele mai multe întâi",
-      "perMinute": "{rate} pe minut",
-      "environment": "Mediu",
       "search": "Caută interogări…",
       "empty": "Nicio interogare în baza de date",
       "columns": {
         "query": "Interogare",
         "impact": "Timp în baza de date",
         "impactOf": "Timp în baza de date ({kind})",
-        "calls": "Apeluri",
         "mean": "Medie",
         "max": "Cea mai lentă"
       },
       "detail": {
         "crumb": "Interogare",
-        "figures": "Cifre",
-        "calls": "Apeluri",
-        "perMinute": "{rate} pe minut",
         "mean": "Medie",
-        "p50": "p50 {time}",
         "max": "Cea mai lentă {time}",
         "impact": "Timp în baza de date",
-        "totalTime": "{time} în total",
-        "duration": "Durată",
         "durationHint": "Media și p95 în perioadă",
-        "throughput": "Apeluri",
         "throughputHint": "De câte ori a rulat",
         "endpoints": "Unde rulează",
         "endpointsHint": "Mai mult de un apel pe tranzacție înseamnă aceeași interogare într-o buclă",
@@ -3094,12 +3082,9 @@
         "share": "Pondere",
         "perTransaction": "Pe tranzacție",
         "slowest": "Cele mai lente apeluri",
-        "slowestHint": "Deschide unul pentru a-i vedea traseul",
         "transaction": "Tranzacție",
-        "when": "Când",
         "streamed": "Span trimis separat",
         "statement": "Interogare",
-        "operation": "Operație",
         "slowestStatement": "Cel mai lent apel, așa cum a rulat",
         "noCalls": "Niciun apel în această perioadă",
         "noCallsDescription": "Această interogare nu a rulat în perioadă. Alege una mai lungă."

@@ -21,12 +21,10 @@ import {
   waterfallSpans,
 } from '@/features/transaction/lib/transaction-payload';
 import { endpointHref } from '@/features/transaction/model/endpoints';
-import {
-  type MarkedRow,
-  markNPlusOnes,
-} from '@/features/transaction/model/n-plus-one';
+import { markNPlusOnes } from '@/features/transaction/model/n-plus-one';
 import { NPlusOnePanel } from '@/features/transaction/ui/components/n-plus-one-panel';
 import { useRelativeTime } from '@/shared/i18n/use-now';
+import type { WaterfallRow } from '@/shared/lib/waterfall';
 import { RATING_TEXT } from '@/shared/lib/web-vitals';
 import { DetailMain, DetailRail } from '@/shared/ui/components/detail-layout';
 import { PageLoading } from '@/shared/ui/components/page-loading';
@@ -244,7 +242,7 @@ function measurement(
 }
 
 /** The trace, the selected span's facts opening under its row. */
-function Trace({ rows, name }: { rows: MarkedRow[]; name: string }) {
+function Trace({ rows, name }: { rows: WaterfallRow[]; name: string }) {
   const t = useTranslations('performance.transaction');
   const tCommon = useTranslations('common');
   const locale = useLocale();
@@ -283,7 +281,7 @@ function Trace({ rows, name }: { rows: MarkedRow[]; name: string }) {
   );
 }
 
-function SpanFacts({ span }: { span: MarkedRow }) {
+function SpanFacts({ span }: { span: WaterfallRow }) {
   const t = useTranslations('performance.transaction');
   const duration = useDuration();
   const facts: [string, ReactNode][] = [

@@ -5,6 +5,7 @@
     "fr": "Français",
     "es": "Español",
     "ro": "Română",
+    "ja": "日本語",
     "label": "Language",
     "storedOnAccount": "Saved to your account.",
     "saveFailed": "Could not save your language.",
@@ -317,7 +318,9 @@
       "markSpam": "Mark as spam",
       "moveToInbox": "Move to inbox",
       "resolveInCurrentRelease": "Resolve in current release",
-      "resolveInAnotherRelease": "Resolve in another release…"
+      "resolveInAnotherRelease": "Resolve in another release…",
+      "copyForAgent": "Copy for AI agent",
+      "copyForAgentDone": "Issue copied for your AI agent"
     },
     "toasts": {
       "updateFailed": "Failed to update issues",
@@ -954,6 +957,7 @@
       "presets": {
         "minimal": "One line of text and a link",
         "slack": "Slack, Mattermost, Rocket.Chat incoming webhooks",
+        "mattermost": "A Mattermost card: title, link and color",
         "discord": "A Discord channel webhook",
         "teams": "An Adaptive Card for a Teams workflow",
         "wecom": "WeCom group bot, plain text",
@@ -2081,8 +2085,6 @@
       "sectionTags": "Tags",
       "formatPlainText": "Plain Text",
       "formatJson": "JSON",
-      "copyForAgent": "Copy for AI agent",
-      "copyForAgentDone": "Issue copied for your AI agent",
       "noEventsYet": "No Events Yet",
       "noEventsDescription": "This issue has been created but no events have been recorded yet. Events will appear here once your application sends them.",
       "sectionFeedback": "Feedback",
@@ -3025,7 +3027,6 @@
       "previousRelease": "Before this deploy: {value}",
       "failureRate": "Failure rate",
       "responseTime": "Response time",
-      "throughputChart": "Throughput",
       "breakdown": "Where the time goes",
       "breakdownHint": "The average transaction of each interval, by what its time went to",
       "breakdownSampled": "The average transaction of each interval, measured on {sampled, number} of {count, number} transactions",
@@ -3037,8 +3038,6 @@
         "other_ms": "Application code"
       },
       "endpoint": "Name",
-      "timeShare": "Time spent",
-      "calls": "Calls",
       "query": "Query",
       "impact": "Database time",
       "mean": "Mean",
@@ -3060,32 +3059,21 @@
       "windowSplit": "Over the window:"
     },
     "queries": {
-      "most": "Most first",
-      "perMinute": "{rate} per minute",
-      "environment": "Environment",
       "search": "Search queries…",
       "empty": "No database queries",
       "columns": {
         "query": "Query",
         "impact": "Database time",
         "impactOf": "Database time ({kind})",
-        "calls": "Calls",
         "mean": "Mean",
         "max": "Slowest"
       },
       "detail": {
         "crumb": "Query",
-        "figures": "Figures",
-        "calls": "Calls",
-        "perMinute": "{rate} per minute",
         "mean": "Mean",
-        "p50": "p50 {time}",
         "max": "Slowest {time}",
         "impact": "Database time",
-        "totalTime": "{time} in all",
-        "duration": "Duration",
         "durationHint": "Mean and p95 over the window",
-        "throughput": "Calls",
         "throughputHint": "How often it ran",
         "endpoints": "Where it runs",
         "endpointsHint": "More than one call per transaction is the same query in a loop",
@@ -3094,12 +3082,9 @@
         "share": "Share",
         "perTransaction": "Per transaction",
         "slowest": "Slowest calls",
-        "slowestHint": "Open one to see its trace",
         "transaction": "Transaction",
-        "when": "When",
         "streamed": "Streamed span",
         "statement": "Statement",
-        "operation": "Operation",
         "slowestStatement": "The slowest call, as it ran",
         "noCalls": "No calls in this window",
         "noCallsDescription": "This query did not run in the window. Pick a longer one."

@@ -19,10 +19,7 @@ export function NPlusOnePanel({
   const t = useTranslations('performance.transaction.nPlusOne');
   const duration = useDuration();
   return (
-    <section
-      aria-label={t('title', { count: issues.length })}
-      className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border-subtle bg-surface px-5 pt-4 pb-5"
-    >
+    <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border-subtle bg-surface px-5 pt-4 pb-5">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-card-title text-fg">
           {t('title', { count: issues.length })}

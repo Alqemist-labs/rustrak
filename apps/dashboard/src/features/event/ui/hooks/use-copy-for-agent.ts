@@ -12,27 +12,21 @@ import { useCopy } from '@/shared/ui/hooks/use-copy';
 export function useCopyForAgent({
   issue,
   event,
-  projectId,
 }: {
   issue: IssueResponse;
   event: EventDetailResponse;
-  projectId: number;
 }): MenuAction {
-  const t = useTranslations('projectPages');
+  const t = useTranslations('issues');
   const { copy } = useCopy();
 
   return {
     id: 'copy-for-agent',
-    label: t('event.copyForAgent'),
+    label: t('actions.copyForAgent'),
     icon: AgentsIcon,
     onSelect: () =>
       copy(
-        formatIssueMarkdown({
-          issue,
-          event,
-          issueUrl: `${window.location.origin}/projects/${projectId}/issues/${issue.id}`,
-        }),
-        t('event.copyForAgentDone'),
+        formatIssueMarkdown(issue, event, window.location.href),
+        t('actions.copyForAgentDone'),
       ),
   };
 }

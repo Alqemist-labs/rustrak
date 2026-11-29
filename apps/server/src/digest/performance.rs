@@ -12,7 +12,8 @@
 //! transaction, with an id derived from both, so a replayed occurrence is
 //! the same event. At most [`NPlusOneConfig::max_events_per_hour`] of them
 //! are stored per issue and hour: a slow endpoint hit every second would
-//! otherwise fill the events table and the project's event quota.
+//! otherwise fill the events table and the project's event quota. The count
+//! is kept in memory, per process, and starts over when it restarts.
 //!
 //! The queue is in memory. A transaction the process stored and did not get
 //! to look at before it stopped is not looked at again: a missed occurrence
@@ -29,7 +30,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -73,8 +74,9 @@ pub struct PerformanceIssues {
     /// Shared by every run of the supervised worker.
     receiver: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Detection>>>,
     started: AtomicBool,
-    /// Submitted and not finished, for [`Self::idle_for_test`].
-    pending: Arc<AtomicUsize>,
+    /// Submitted and not finished, so tests can wait for the queue to drain.
+    #[cfg(feature = "test-seams")]
+    pending: Arc<std::sync::atomic::AtomicUsize>,
     /// (project, grouping key hash) to (hour, occurrences stored in it).
     stored: Mutex<HashMap<(i32, String), (i64, u32)>>,
 }
@@ -87,6 +89,7 @@ impl PerformanceIssues {
             queue,
             receiver: Arc::new(tokio::sync::Mutex::new(receiver)),
             started: AtomicBool::new(false),
+            #[cfg(feature = "test-seams")]
             pending: Arc::default(),
             stored: Mutex::default(),
         }
@@ -101,8 +104,10 @@ impl PerformanceIssues {
     /// first time. Never waits: a full queue drops it.
     pub fn submit(processors: &Arc<Processors>, pool: &DbPool, detection: Detection) {
         let this = &processors.performance;
+        #[cfg(feature = "test-seams")]
         this.pending.fetch_add(1, Ordering::SeqCst);
         if let Err(e) = this.queue.try_send(detection) {
+            #[cfg(feature = "test-seams")]
             this.pending.fetch_sub(1, Ordering::SeqCst);
             log::debug!("N+1 detection skipped a transaction: {e}");
             return;
@@ -118,6 +123,8 @@ impl PerformanceIssues {
 
     /// Waits until every transaction submitted so far is looked at and its
     /// occurrences are in the spool.
+    #[cfg(feature = "test-seams")]
+    #[doc(hidden)]
     pub async fn idle_for_test(&self) {
         while self.pending.load(Ordering::SeqCst) > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
@@ -128,6 +135,7 @@ impl PerformanceIssues {
         let receiver = Arc::clone(&processors.performance.receiver);
         let mut receiver = receiver.lock().await;
         while let Some(detection) = receiver.recv().await {
+            #[cfg(feature = "test-seams")]
             let _done = Done(Arc::clone(&processors.performance.pending));
             if let Err(e) = Self::handle(&processors, &pool, detection).await {
                 log::warn!("N+1 detection failed for a transaction: {e:?}");
@@ -162,16 +170,8 @@ impl PerformanceIssues {
         for problem in &problems {
             let key = grouping_key(&detection.transaction, &problem.query);
             let key_hash = crate::services::hash_grouping_key(&key);
-            if processors.errors.is_draining() {
-                return Ok(());
-            }
-            if !processors
-                .performance
-                .take_slot(detection.project_id, &key_hash, Utc::now())
-            {
-                continue;
-            }
-            // Turned away like an event while the spool is full.
+            // Turned away like an event while the server drains or the spool
+            // is full, before it takes one of the hour's slots.
             let pending = processors
                 .errors
                 .pending()
@@ -179,6 +179,12 @@ impl PerformanceIssues {
                 .installation;
             if processors.admit(pending).is_err() {
                 return Ok(());
+            }
+            if !processors
+                .performance
+                .take_slot(detection.project_id, &key_hash, Utc::now())
+            {
+                continue;
             }
             let event_id = occurrence_event_id(detection.event_id, &key);
             let event = occurrence_event(&detection, problem, event_id);
@@ -226,8 +232,10 @@ impl PerformanceIssues {
 }
 
 /// Counts a submitted transaction as finished when dropped, even by a panic.
-struct Done(Arc<AtomicUsize>);
+#[cfg(feature = "test-seams")]
+struct Done(Arc<std::sync::atomic::AtomicUsize>);
 
+#[cfg(feature = "test-seams")]
 impl Drop for Done {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
@@ -243,7 +251,7 @@ pub fn grouping_key(transaction: &str, query: &str) -> String {
 
 /// The id of the occurrence of `key` in the transaction `event_id`: the same
 /// for a replay, so it is stored once.
-pub fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
+fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
     let digest = Sha256::new()
         .chain_update(event_id.as_bytes())
         .chain_update(key.as_bytes())
@@ -255,11 +263,17 @@ pub fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
 
 /// The occurrence event the digest stores for `problem`. Lean on purpose:
 /// the transaction's request, user and tags stay with the transaction, and
-/// the queries are their shapes, never a value one carried.
+/// the queries are their shapes. A shape keeps what is in double quotes or
+/// backticks, read as an identifier: a MySQL or SQLite string written
+/// `"value"` stays in it.
 ///
 /// `message` is what a server without performance issues makes of it: an
 /// event readable as what it is.
-pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid) -> Value {
+fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid) -> Value {
+    let mut evidence = json!(problem);
+    evidence["transaction_id"] = json!(detection.transaction_id);
+    evidence["transaction_event_id"] = json!(detection.event_id.simple().to_string());
+    evidence["transaction_duration_ms"] = json!(detection.duration_ms);
     let mut event = json!({
         "type": "transaction",
         "event_id": event_id.simple().to_string(),
@@ -279,21 +293,7 @@ pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid
             "type": ISSUE_TYPE,
             "title": TITLE,
             "subtitle": problem.query,
-            "evidence": {
-                "transaction_id": detection.transaction_id,
-                "transaction_event_id": detection.event_id.simple().to_string(),
-                "transaction_duration_ms": detection.duration_ms,
-                "op": problem.op,
-                "query": problem.query,
-                "pattern": problem.pattern,
-                "parent_span_id": problem.parent_span_id,
-                "parent_span": problem.parent,
-                "cause_span_ids": problem.cause_span_ids,
-                "offender_span_ids": problem.offender_span_ids,
-                "repeats": problem.repeats,
-                // Spans are timed to the microsecond, in float seconds.
-                "duration_ms": (problem.duration_ms * 10.0).round() / 10.0,
-            },
+            "evidence": evidence,
         },
     });
     for (key, value) in [
@@ -309,14 +309,14 @@ pub fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid
 }
 
 /// What the digest reads of an occurrence event.
-#[derive(Debug, Clone, PartialEq)]
 pub struct Occurrence {
     pub grouping_key: String,
     pub query: String,
 }
 
 impl Occurrence {
-    /// The occurrence `event` carries, if it is one.
+    /// The occurrence `event` carries, if it is one. Only this stage writes
+    /// one: ingest takes it out of an SDK's event.
     pub fn from_event(event: &Value) -> Option<Self> {
         let occurrence = event.get("occurrence")?;
         if occurrence.get("type")?.as_str()? != ISSUE_TYPE {

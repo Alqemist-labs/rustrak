@@ -1,7 +1,7 @@
 import type { PeriodRelease } from '@/shared/lib/period';
 
 /** A release on a chart: the bucket it went out in. */
-export interface ReleaseOnChart {
+interface ReleaseOnChart {
   /** The start of its bucket, in epoch milliseconds: the chart's `x`. */
   bucket: number;
   release: PeriodRelease;

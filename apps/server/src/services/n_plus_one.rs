@@ -13,18 +13,32 @@
 //!   the loop that loads an attachment, its blob and its variant per record.
 //!
 //! Either is reported only when the repeated spans took
-//! [`NPlusOneConfig::min_duration_ms`] or more. Sentry compares query hashes;
-//! here two queries are the same when their [`fingerprint`]s are, so values
-//! written inline (`"id" = 42`) do not make a new query.
+//! [`NPlusOneConfig::min_duration_ms`] or more. Two queries are the same
+//! when their [`fingerprint`]s are, so values written inline (`"id" = 42`)
+//! do not make a new query.
 //!
-//! Where it departs from Sentry: a cycle whose only common parent is the
-//! transaction itself is reported (Sentry looks the parent up among the
-//! child spans and never finds the root, which leaves background jobs out),
-//! cached queries are skipped by both passes, not only the first, and two
-//! `cache.*` spans are the same step of a loop only when their keys have the
-//! same shape (`cache.key`, ids and versions written `?`), where Sentry
-//! compares their op alone: a page reading three different cache entries,
-//! each served by the same query, is not a loop run three times.
+//! Where it departs from Sentry:
+//!
+//! - Sentry compares query hashes, and the repeats pass the descriptions
+//!   too, so there a value written inline makes a new query.
+//! - A cycle whose only common parent is the transaction itself is reported
+//!   (Sentry looks the parent up among the child spans and never finds the
+//!   root, which leaves background jobs out).
+//! - A cycle's count is the number of records it ran for.
+//! - A cycle around a plain N+1 the repeats pass found is not reported
+//!   again: its spans count once. Sentry's two detectors each report it.
+//! - Cached queries are skipped by both passes, not only the first.
+//! - Two `cache.*` spans are the same step of a loop only when their keys
+//!   have the same shape (`cache.key`, ids and versions written `?`), where
+//!   Sentry compares their op alone: a page reading three different cache
+//!   entries, each served by the same query, is not a loop run three times.
+//! - Sentry's rule that a cycle never starts at a Prisma `serialize` span is
+//!   not applied.
+//! - Sentry's extra rules for MongoDB spans, which read the description
+//!   Relay rewrites (`sentry_tags`), are not applied.
+//! - A connection span is never the query before a run of repeats.
+//! - A loop whose only database spans are `db.cursor` is not reported.
+//! - Redis commands do not count toward a loop's share of query time.
 //!
 //! The cost is linear in the number of spans: each is fingerprinted once,
 //! and the cycle search compares integer keys within a window of
@@ -32,8 +46,9 @@
 
 use crate::config::NPlusOneConfig;
 use crate::services::sql_fingerprint::fingerprint;
+use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The longest cycle of spans the cycle pass looks for (Sentry's
 /// `max_sequence_length`).
@@ -136,7 +151,11 @@ impl Span {
             _ => false,
         });
         let redis = op.starts_with("db.redis")
-            || attribute("db.system").and_then(Value::as_str) == Some("redis");
+            || ["db.system", "db.system.name"].into_iter().any(|key| {
+                attribute(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|system| system.eq_ignore_ascii_case("redis"))
+            });
         let cache_key = op
             .starts_with("cache")
             .then(|| attribute("cache.key").and_then(cache_key_shape))
@@ -239,7 +258,9 @@ fn is_query_op(op: &str) -> bool {
 
 /// One N+1 found in a transaction. A query repeated in several places of
 /// the same transaction is one problem: its spans and times add up.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = NPlusOneQuery))]
 pub struct Problem {
     /// The repeated query's shape. A cycle's is the smallest shape among its
     /// queries, so a loop is named the same whichever record it was caught at.
@@ -251,7 +272,7 @@ pub struct Problem {
     /// The span the queries run under.
     pub parent_span_id: String,
     /// That span as Sentry shows it, `op - description`.
-    pub parent: String,
+    pub parent_span: String,
     /// The query that came before the repeats (a plain N+1), or the loop's
     /// queries (a cycle), as Sentry's `cause_span_ids`.
     pub cause_span_ids: Vec<String>,
@@ -259,7 +280,8 @@ pub struct Problem {
     pub offender_span_ids: Vec<String>,
     /// How many times the query (or the loop) ran.
     pub repeats: usize,
-    /// Time taken by the repeated spans, overlaps counted once.
+    /// Time taken by the repeated spans, overlaps within a run counted once
+    /// and the runs of one query added up, to the tenth of a millisecond.
     pub duration_ms: f64,
 }
 
@@ -268,10 +290,16 @@ pub struct Problem {
 pub fn detect(trace: &Trace, config: &NPlusOneConfig) -> Vec<Problem> {
     let walk = Walk::new(trace);
     let mut found = repeats(&walk, config);
-    found.extend(cycles(&walk, config));
+    // A loop around a plain N+1 is that N+1 again: its spans count once.
+    let reported: HashSet<&String> = found.iter().flat_map(|p| &p.offender_span_ids).collect();
+    let loops: Vec<Problem> = cycles(&walk, config)
+        .into_iter()
+        .filter(|c| !c.offender_span_ids.iter().any(|id| reported.contains(id)))
+        .collect();
+    found.extend(loops);
 
     // One per shape: the same loop met twice in a transaction is one N+1,
-    // described by its longest run.
+    // described by its slowest run.
     let mut merged: Vec<Problem> = Vec::new();
     for mut problem in found {
         match merged.iter_mut().find(|p| p.query == problem.query) {
@@ -286,6 +314,10 @@ pub fn detect(trace: &Trace, config: &NPlusOneConfig) -> Vec<Problem> {
             }
             None => merged.push(problem),
         }
+    }
+    // Spans are timed to the microsecond, in float seconds.
+    for problem in &mut merged {
+        problem.duration_ms = (problem.duration_ms * 10.0).round() / 10.0;
     }
     merged.sort_by(|a, b| b.duration_ms.total_cmp(&a.duration_ms));
     merged
@@ -483,9 +515,8 @@ fn covered_ms<'a>(spans: impl IntoIterator<Item = &'a Span>) -> f64 {
 
 /// The plain N+1 pass: Sentry's `NPlusOneDBSpanDetector`.
 fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
-    let mut parents: std::collections::HashSet<&str> =
-        walk.trace.root_span_id.as_deref().into_iter().collect();
-    let is_parent = |parents: &std::collections::HashSet<&str>, span: &Span| {
+    let mut parents: HashSet<&str> = walk.trace.root_span_id.as_deref().into_iter().collect();
+    let is_parent = |parents: &HashSet<&str>, span: &Span| {
         span.parent_span_id
             .as_deref()
             .is_some_and(|p| parents.contains(&p))
@@ -518,7 +549,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
             pattern: vec![query.clone()],
             query,
             op: first.span.op.clone(),
-            parent: walk.parent_label(&parent_span_id),
+            parent_span: walk.parent_label(&parent_span_id),
             parent_span_id,
             cause_span_ids: vec![source.span.span_id.clone()],
             offender_span_ids: run.iter().map(|s| s.span.span_id.clone()).collect(),
@@ -584,8 +615,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
 fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
     let mut found = Vec::new();
     // The spans seen since the last cycle, at most `MAX_CYCLE_LENGTH`.
-    let mut recent: std::collections::VecDeque<&Step> =
-        std::collections::VecDeque::with_capacity(MAX_CYCLE_LENGTH + 1);
+    let mut recent: VecDeque<&Step> = VecDeque::with_capacity(MAX_CYCLE_LENGTH + 1);
     // While following a cycle: its pattern, every span of it so far, and
     // where in the pattern the next span should be.
     let mut following: Option<(Vec<&Step>, Vec<&Step>, usize)> = None;
@@ -615,29 +645,24 @@ fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
             continue;
         }
         // The earliest recent span equivalent to this one starts a cycle,
-        // if what lies between holds a query and something else. The last
-        // one is left out: that would be a plain N+1.
-        let mut start = None;
-        for i in 0..recent.len() - 1 {
-            if recent[i].key != step.key {
-                continue;
-            }
-            let pattern = recent.range(i..);
-            let has_query = pattern.clone().any(|s| s.query && s.complete);
-            let has_other = pattern.clone().any(|s| s.key != step.key);
-            if !(has_query && has_other) {
-                // Later candidates are suffixes of this one.
-                break;
-            }
-            start = Some(i);
-            break;
-        }
+        // if what lies between holds a query and something else (later
+        // candidates are suffixes of it). The last one is left out: that
+        // would be a plain N+1.
+        let start = recent
+            .iter()
+            .take(recent.len() - 1)
+            .position(|s| s.key == step.key)
+            .filter(|&i| {
+                let mut pattern = recent.range(i..);
+                pattern.clone().any(|s| s.query && s.complete) && pattern.any(|s| s.key != step.key)
+            });
         match start {
             Some(i) => {
                 let pattern: Vec<&Step> = recent.range(i..).copied().collect();
                 let mut spans = pattern.clone();
                 spans.push(step);
-                following = Some((pattern, spans, 1 % recent.range(i..).len()));
+                // The pattern holds two spans or more.
+                following = Some((pattern, spans, 1));
                 recent.clear();
             }
             None => remember(&mut recent, step),
@@ -653,7 +678,7 @@ fn cycles(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
 
 /// Adds `step` to the recent spans, forgetting the oldest past
 /// [`MAX_CYCLE_LENGTH`].
-fn remember<'s, 'w>(recent: &mut std::collections::VecDeque<&'s Step<'w>>, step: &'s Step<'w>) {
+fn remember<'s, 'w>(recent: &mut VecDeque<&'s Step<'w>>, step: &'s Step<'w>) {
     if recent.len() == MAX_CYCLE_LENGTH {
         recent.pop_front();
     }
@@ -712,7 +737,7 @@ fn cycle_problem(
         query: walk.shape(named).to_string(),
         op,
         pattern: shapes.iter().map(|&s| walk.shape(s).to_string()).collect(),
-        parent: walk.parent_label(parent_span_id),
+        parent_span: walk.parent_label(parent_span_id),
         parent_span_id: parent_span_id.to_string(),
         cause_span_ids: queries.iter().map(|s| s.span.span_id.clone()).collect(),
         offender_span_ids: offenders.iter().map(|s| s.span.span_id.clone()).collect(),

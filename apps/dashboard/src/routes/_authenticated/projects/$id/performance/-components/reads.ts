@@ -9,7 +9,6 @@ import type {
 import type { FilterVariants } from '@rustrak/ui';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
-  type PerformanceView,
   TRANSACTION_KINDS,
   type TransactionKind,
 } from '@/features/transaction/model/performance';
@@ -17,6 +16,7 @@ import {
   DEFAULT_PERIOD,
   type PerformancePeriod,
   performancePeriod,
+  periodParam,
 } from '@/shared/lib/period';
 import { searchOneOf } from '@/shared/lib/search-params';
 import {
@@ -45,11 +45,12 @@ const QUERIES_SORTS: QueriesSort[] = ['impact', 'throughput', 'mean', 'max'];
 
 /** The tabs the address names; the overview is the one it does not. */
 const NAMED_VIEWS = ['endpoints', 'queries'] as const;
+export type PerformanceView = 'overview' | (typeof NAMED_VIEWS)[number];
 
 export interface PerformanceSearch extends TableSearch {
   view?: (typeof NAMED_VIEWS)[number];
   period?: PerformancePeriod;
-  /** The overview's requests or jobs; both when absent. */
+  /** Requests or jobs only; both when absent. */
   kind?: TransactionKind;
 }
 
@@ -84,9 +85,10 @@ function codec<S extends string>(sorts: S[], defaultSort: S) {
 export const endpointsTable = codec(STATS_SORTS, 'time_spent');
 export const queriesTable = codec(QUERIES_SORTS, 'impact');
 
-/** The open tab. */
+/** The open tab; an address made for the endpoint list opens the list. */
 export function viewOf(search: PerformanceSearch): PerformanceView {
-  return search.view ?? 'overview';
+  if (search.view) return search.view;
+  return isEndpointListAddress(search) ? 'endpoints' : 'overview';
 }
 
 /** The table codec the open tab reads `q`, `sort` and `page` with. */
@@ -128,8 +130,8 @@ export function isEndpointListAddress(search: PerformanceSearch): boolean {
 }
 
 /**
- * Another tab, keeping the window and the environment: the search, the sort
- * and the page are the tab's own.
+ * Another tab, keeping the window, the environment and the kind: the search,
+ * the sort and the page are the tab's own.
  */
 export function switchView(
   search: PerformanceSearch,
@@ -143,7 +145,12 @@ export function switchView(
     ...empty,
     filters: environment ? [{ id: 'environment', value: [environment] }] : [],
   });
-  return { view: next, period: search.period, kind: search.kind, q };
+  return {
+    view: next,
+    period: search.period,
+    kind: search.kind,
+    q,
+  };
 }
 
 /** The address with its environment set to `environment`, or cleared. */
@@ -163,6 +170,27 @@ export function withEnvironment(
   return { ...search, q, page: undefined };
 }
 
+/** A change of the overview's scope, one of its controls at a time. */
+export interface ScopeChange {
+  kind?: TransactionKind;
+  environment?: string;
+  period?: PerformancePeriod;
+}
+
+/** The address after a change of scope: the defaults left out. */
+export function scopeChange(
+  search: PerformanceSearch,
+  change: ScopeChange,
+): PerformanceSearch {
+  if ('environment' in change) {
+    return withEnvironment(search, change.environment);
+  }
+  if ('period' in change) {
+    return { ...search, period: periodParam(change.period ?? DEFAULT_PERIOD) };
+  }
+  return { ...search, kind: change.kind };
+}
+
 /**
  * Every read of each tab for an address, built once for the loader and the
  * components so both name the same cache entries.
@@ -174,7 +202,6 @@ export function performanceReads(projectId: number, search: PerformanceSearch) {
   const endpoints = endpointsTable.read(search);
   const queries = queriesTable.read(search);
   return {
-    scope,
     overview: transactionQueries.overview(projectId, {
       ...scope,
       kind: search.kind,

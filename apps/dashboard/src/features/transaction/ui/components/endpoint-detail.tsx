@@ -139,8 +139,8 @@ export function LatencyChart({
 }) {
   const t = useTranslations('performance.detail');
   const label = useBucketLabel(isDaily(points));
-  const markers = useReleaseMarkers(bucketStarts(points), releases);
   const axisDuration = useAxisDuration();
+  const markers = useReleaseMarkers(bucketStarts(points), releases);
   return (
     <TimeSeriesChart
       data={points.map((p) => ({

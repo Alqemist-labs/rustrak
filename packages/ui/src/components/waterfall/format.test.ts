@@ -7,6 +7,7 @@ describe('formatSpanDuration', () => {
     expect(formatSpanDuration(4.25)).toBe('4.3 ms');
     expect(formatSpanDuration(42.4)).toBe('42 ms');
     expect(formatSpanDuration(1500)).toBe('1.50 s');
+    expect(formatSpanDuration(1_234_560)).toBe('1,234.56 s');
   });
 
   it('writes the number the reader’s way', () => {

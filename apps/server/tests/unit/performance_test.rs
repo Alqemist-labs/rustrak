@@ -94,11 +94,11 @@ fn group(op: &str, calls: i64, total_ms: f64, max_ms: f64) -> RawGroup {
 #[test]
 fn raw_statements_merge_into_their_shape() {
     let mut shapes = Shapes::default();
-    let by_id = "SELECT * FROM events WHERE id = ?";
+    let by_id = "SELECT * FROM posts WHERE id = ?";
     shapes.add(by_id, &group("db.sql.active_record", 3, 30.0, 20.0));
     shapes.add(by_id, &group("db.sql.active_record", 1, 50.0, 50.0));
     shapes.add(by_id, &group("db", 1, 5.0, 5.0));
-    shapes.add("SELECT COUNT(*) FROM events", &group("db", 10, 10.0, 2.0));
+    shapes.add("SELECT COUNT(*) FROM posts", &group("db", 10, 10.0, 2.0));
     shapes.add("", &group("db", 7, 7.0, 1.0));
     shapes.database_ms = 30.0 + 50.0 + 5.0 + 10.0 + 7.0 + 98.0;
 
@@ -116,7 +116,7 @@ fn raw_statements_merge_into_their_shape() {
     assert_eq!(first.per_minute, 5.0 / 60.0);
 
     let by_calls = shapes.ranked(SlowQuerySort::Throughput, 60.0);
-    assert_eq!(by_calls[0].query, "SELECT COUNT(*) FROM events");
+    assert_eq!(by_calls[0].query, "SELECT COUNT(*) FROM posts");
     let by_max = shapes.ranked(SlowQuerySort::Max, 60.0);
     assert_eq!(by_max[0].query, by_id);
 }
@@ -142,25 +142,29 @@ fn the_window_and_the_one_before_are_counted_apart() {
         at(1, 100.0, false),
         at(2, 300.0, true),
         at(3, 200.0, false),
+        // A clock two hours ahead.
+        at(-2, 200.0, false),
         // The day before.
         at(30, 1000.0, false),
     ];
 
     let window = Window::since(now - Duration::hours(24), now);
     let overview = overview_of(&samples, &window, true);
-    assert_eq!(overview.current.count, 3);
+    assert_eq!(overview.current.count, 4);
     assert_eq!(overview.current.failures, 1);
     assert_eq!(overview.current.p50_ms, 200.0);
-    assert_eq!(overview.current.total_ms, 600.0);
+    assert_eq!(overview.current.total_ms, 800.0);
     assert_eq!(overview.current.avg_ms, 200.0);
-    assert_eq!(overview.current.per_minute, 3.0 / (24.0 * 60.0));
+    assert_eq!(overview.current.per_minute, 4.0 / (24.0 * 60.0));
     let previous = overview.previous.expect("a day fits twice in 90");
     assert_eq!(previous.count, 1);
     assert_eq!(previous.p95_ms, 1000.0);
 
-    // Hourly buckets over the day, the one an hour ago holding one call.
+    // Hourly buckets over the day, the one an hour ago holding one call
+    // and the current one the call from the clock ahead.
     assert_eq!(overview.points.len(), 25);
-    assert_eq!(overview.points.iter().map(|p| p.count).sum::<i64>(), 3);
+    assert_eq!(overview.points.iter().map(|p| p.count).sum::<i64>(), 4);
+    assert_eq!(overview.points[24].count, 1);
     let failed: Vec<_> = overview.points.iter().filter(|p| p.failures > 0).collect();
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].p50_ms, 300.0);
