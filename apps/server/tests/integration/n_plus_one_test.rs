@@ -2,7 +2,7 @@
 //! and its alerts: ingest stores the transaction and hands its spans over,
 //! the performance stage spools an occurrence, the error digest groups it.
 
-use crate::common::TestDb;
+use crate::common::{last, TestDb};
 use actix_web::test;
 use chrono::Utc;
 use rustrak::app::AppState;
@@ -553,7 +553,7 @@ async fn performance_issues_have_their_own_list_and_stay_out_of_error_counts() {
     assert_eq!(performance[0].issue_category, "performance");
 
     let summary =
-        StatsService::project_summary(&s.db.pool, s.project.id, Some(24), Scope::default())
+        StatsService::project_summary(&s.db.pool, s.project.id, last(24), Scope::default())
             .await
             .unwrap();
     assert_eq!(summary.open_issues, 0);
