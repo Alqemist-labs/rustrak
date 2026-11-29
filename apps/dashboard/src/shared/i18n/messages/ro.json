@@ -1957,6 +1957,8 @@
       "eventsInWindow": "{count} evenimente în această perioadă",
       "thisPeriod": "Perioada aceasta",
       "previousPeriod": "Perioada anterioară",
+      "sinceDeploy": "De la această lansare",
+      "beforeDeploy": "Înainte de această lansare",
       "levelError": "Eroare",
       "levelWarning": "Avertisment",
       "levelInfo": "Info",
@@ -1979,6 +1981,12 @@
         "14d": "Ultimele 14 zile",
         "30d": "Ultimele 30 de zile",
         "90d": "Ultimele 90 de zile",
+        "release": "De la ultima versiune",
+        "releaseOf": "De la {version}",
+        "releaseNone": "Încă nicio versiune",
+        "releaseTooOld": "Ultima versiune are peste 90 de zile",
+        "releaseFallback": "90 z, nicio versiune",
+        "releaseDeployed": "Lansată pe {day} la {time}",
         "all": "Tot istoricul",
         "allShort": "Tot"
       },
@@ -2116,7 +2124,13 @@
       "openIssue": "Deschide ca problemă",
       "back": "Înapoi la listă"
     },
-    "spanCount": "{count, plural, one {# span} few {# span-uri} other {# de span-uri}}"
+    "spanCount": "{count, plural, one {# span} few {# span-uri} other {# de span-uri}}",
+    "query": {
+      "meta": {
+        "title": "Interogare | Performanță | Rustrak"
+      }
+    },
+    "releaseMarker": "{version} · lansată pe {day} la {time}"
   },
   "settings": {
     "nav": {
@@ -2848,11 +2862,6 @@
     "pageOf": "Pagina {page} din {total}",
     "newer": "Check-in-uri mai noi",
     "older": "Check-in-uri mai vechi",
-    "periods": {
-      "24h": "Ultimele 24 de ore",
-      "7d": "Ultimele 7 zile",
-      "30d": "Ultimele 30 de zile"
-    },
     "legend": {
       "timeout": "Expirat (peste {count} min)",
       "missed": "Ratat (niciun check-in în {count} min)"
@@ -2920,6 +2929,7 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Timp total",
+      "timeSpentOf": "Timp total ({kind})",
       "calls": "Apeluri",
       "avg": "Medie",
       "failures": "Eșecuri",
@@ -2976,6 +2986,82 @@
       "status": "Stare",
       "spanId": "Id span",
       "missingInstrumentation": "instrumentare lipsă"
+    },
+    "tabs": {
+      "overview": "Prezentare",
+      "endpoints": "Endpointuri",
+      "queries": "Interogări"
+    },
+    "overview": {
+      "throughput": "Debit",
+      "perMinute": "{rate}/min",
+      "previous": "Înainte: {value}",
+      "previousRelease": "Înainte de această lansare: {value}",
+      "failureRate": "Rata de eșec",
+      "responseTime": "Timp de răspuns",
+      "breakdown": "Unde se duce timpul",
+      "breakdownHint": "Tranzacția medie din fiecare interval, după ce i-a luat timpul",
+      "breakdownSampled": "Tranzacția medie din fiecare interval, măsurată pe {sampled, number} din {count, number} tranzacții",
+      "categories": {
+        "database_ms": "Bază de date",
+        "http_ms": "HTTP de ieșire",
+        "cache_ms": "Cache",
+        "view_ms": "Șabloane",
+        "other_ms": "Codul aplicației"
+      },
+      "endpoint": "Nume",
+      "query": "Interogare",
+      "impact": "Timp în baza de date",
+      "mean": "Medie",
+      "noQueries": "Nicio interogare în baza de date în această perioadă",
+      "topWeb": "Cereri web",
+      "topJobs": "Joburi în fundal",
+      "topHint": "Cel mai mult timp în total",
+      "noWeb": "Nicio cerere web în această perioadă",
+      "noJobs": "Niciun job în această perioadă",
+      "topQueries": "Interogări",
+      "topQueriesHint": "Cel mai mult timp în baza de date",
+      "allQueries": "Toate interogările",
+      "kinds": {
+        "label": "Tranzacții",
+        "all": "Toate",
+        "web": "Web",
+        "background": "Joburi"
+      },
+      "windowSplit": "Pe întreaga perioadă:"
+    },
+    "queries": {
+      "search": "Caută interogări…",
+      "empty": "Nicio interogare în baza de date",
+      "columns": {
+        "query": "Interogare",
+        "impact": "Timp în baza de date",
+        "impactOf": "Timp în baza de date ({kind})",
+        "mean": "Medie",
+        "max": "Cea mai lentă"
+      },
+      "detail": {
+        "crumb": "Interogare",
+        "mean": "Medie",
+        "max": "Cea mai lentă {time}",
+        "impact": "Timp în baza de date",
+        "durationHint": "Media și p95 în perioadă",
+        "throughputHint": "De câte ori a rulat",
+        "endpoints": "Unde rulează",
+        "endpointsHint": "Mai mult de un apel pe tranzacție înseamnă aceeași interogare într-o buclă",
+        "noEndpoints": "Doar în spanuri trimise separat",
+        "endpoint": "Endpoint sau job",
+        "share": "Pondere",
+        "perTransaction": "Pe tranzacție",
+        "slowest": "Cele mai lente apeluri",
+        "transaction": "Tranzacție",
+        "streamed": "Span trimis separat",
+        "statement": "Interogare",
+        "slowestStatement": "Cel mai lent apel, așa cum a rulat",
+        "noCalls": "Niciun apel în această perioadă",
+        "noCallsDescription": "Această interogare nu a rulat în perioadă. Alege una mai lungă."
+      },
+      "count": "{count, plural, one {# interogare} few {# interogări} other {# de interogări}}"
     }
   },
   "access": {

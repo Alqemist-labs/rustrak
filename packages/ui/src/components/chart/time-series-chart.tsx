@@ -13,9 +13,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { markerLines } from './chart-markers';
 import { ChartLegend, ChartTooltip, XTick, YTick } from './chart-parts';
 import { dataMax, integerTicks, isIsolated } from './chart-scale';
-import { type ChartSeries, seriesColor } from './chart-series';
+import {
+  type ChartMarker,
+  type ChartSeries,
+  seriesColor,
+} from './chart-series';
 
 /**
  * A time series: events over time, adoption of a release, latency.
@@ -47,6 +52,11 @@ export interface TimeSeriesChartProps<TDatum extends Record<string, unknown>> {
   integer?: boolean;
   /** Names the figure for screen readers; the drawing stays explorable. */
   label: string;
+  /**
+   * Moments to mark with a thin vertical line, such as releases going out;
+   * the tooltip of their bucket names them.
+   */
+  markers?: ChartMarker[];
   className?: string;
 }
 
@@ -61,6 +71,7 @@ export function TimeSeriesChart<TDatum extends Record<string, unknown>>({
   yDomain,
   integer = false,
   label,
+  markers,
   className,
 }: TimeSeriesChartProps<TDatum>) {
   // Gradient ids are document-global: with several charts on one page a
@@ -145,6 +156,7 @@ export function TimeSeriesChart<TDatum extends Record<string, unknown>>({
                 series={series}
                 formatLabel={formatX}
                 formatValue={formatY}
+                markers={markers}
               />
             }
           />
@@ -191,6 +203,7 @@ export function TimeSeriesChart<TDatum extends Record<string, unknown>>({
               isAnimationActive={false}
             />
           ))}
+          {markerLines(markers)}
         </AreaChart>
       </ResponsiveContainer>
 

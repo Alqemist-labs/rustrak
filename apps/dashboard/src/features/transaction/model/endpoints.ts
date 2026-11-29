@@ -31,10 +31,3 @@ export function endpointHref(
   if (scope.environment) params.set('environment', scope.environment);
   return `/projects/${projectId}/performance/summary?${params}`;
 }
-
-/** How many hours a window like `24h` or `7d` spans; none for all time. */
-export function windowHours(period: string): number | undefined {
-  const match = /^(\d+)([hd])$/.exec(period);
-  if (!match) return undefined;
-  return Number(match[1]) * (match[2] === 'd' ? 24 : 1);
-}

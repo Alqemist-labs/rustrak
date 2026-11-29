@@ -24,13 +24,13 @@ pub struct WebVitalsQuery {
     pub page: Option<String>,
     /// Only this vital: the pages ranked by it, its causes, its samples.
     pub vital: Option<Vital>,
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
 }
 
 impl WebVitalsQuery {
-    fn filter(&self) -> AppResult<WebVitalsFilter> {
+    async fn filter(&self, pool: &DbPool, project_id: i32) -> AppResult<WebVitalsFilter> {
         let given = |value: &Option<String>| value.clone().filter(|v| !v.is_empty());
         let device = given(&self.device);
         if device
@@ -41,13 +41,21 @@ impl WebVitalsQuery {
                 "device must be mobile or desktop".to_string(),
             ));
         }
+        let environment = given(&self.environment);
+        let window = crate::routes::period::resolve_window(
+            pool,
+            project_id,
+            environment.as_deref(),
+            self.period.as_deref(),
+        )
+        .await?;
         Ok(WebVitalsFilter {
-            environment: given(&self.environment),
+            environment,
             browser: given(&self.browser),
             device,
             page: given(&self.page),
             vital: self.vital,
-            period_hours: crate::routes::period::window_hours(self.period.as_deref()),
+            window,
         })
     }
 }
@@ -101,7 +109,12 @@ pub async fn get_web_vitals_summary(
 ) -> AppResult<HttpResponse> {
     let project_id = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let summary = WebVitalsService::summary(pool.get_ref(), project_id, &query.filter()?).await?;
+    let summary = WebVitalsService::summary(
+        pool.get_ref(),
+        project_id,
+        &query.filter(pool.get_ref(), project_id).await?,
+    )
+    .await?;
     Ok(HttpResponse::Ok().json(summary))
 }
 
@@ -143,7 +156,8 @@ pub async fn list_web_vitals_pages(
         vital: query.vital,
         period: query.period.clone(),
     }
-    .filter()?;
+    .filter(pool.get_ref(), project_id)
+    .await?;
     let (pages, total) = WebVitalsService::pages(
         pool.get_ref(),
         project_id,
@@ -207,7 +221,8 @@ pub async fn get_web_vitals_breakdown(
         vital: None,
         period: query.period.clone(),
     }
-    .filter()?;
+    .filter(pool.get_ref(), project_id)
+    .await?;
     let rows =
         WebVitalsService::breakdown(pool.get_ref(), project_id, &filter, query.vital, query.by)
             .await?;
@@ -245,7 +260,7 @@ pub async fn list_web_vitals_targets(
     let targets = WebVitalsService::targets(
         pool.get_ref(),
         project_id,
-        &query.filter()?,
+        &query.filter(pool.get_ref(), project_id).await?,
         LISTED as usize,
     )
     .await?;
@@ -280,8 +295,13 @@ pub async fn list_web_vitals_samples(
 ) -> AppResult<HttpResponse> {
     let project_id = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let samples =
-        WebVitalsService::samples(pool.get_ref(), project_id, &query.filter()?, LISTED).await?;
+    let samples = WebVitalsService::samples(
+        pool.get_ref(),
+        project_id,
+        &query.filter(pool.get_ref(), project_id).await?,
+        LISTED,
+    )
+    .await?;
     Ok(HttpResponse::Ok().json(samples))
 }
 
@@ -313,7 +333,12 @@ pub async fn get_web_vitals_timeseries(
 ) -> AppResult<HttpResponse> {
     let project_id = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
-    let points = WebVitalsService::timeseries(pool.get_ref(), project_id, &query.filter()?).await?;
+    let points = WebVitalsService::timeseries(
+        pool.get_ref(),
+        project_id,
+        &query.filter(pool.get_ref(), project_id).await?,
+    )
+    .await?;
     Ok(HttpResponse::Ok().json(points))
 }
 

@@ -1,9 +1,7 @@
 import { cn } from '@rustrak/ui';
 import { useFormatter } from 'use-intl';
-import {
-  healthTone,
-  splitVersion,
-} from '@/features/release/model/session-health';
+import { healthTone } from '@/features/release/model/session-health';
+import { splitVersion } from '@/shared/lib/release-version';
 
 const TONE_TEXT = {
   good: 'text-success-fg',

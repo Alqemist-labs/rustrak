@@ -3,6 +3,7 @@ import { projectQueries } from '@/features/project/api/queries';
 import { releaseQueries } from '@/features/release/api/queries';
 import { transactionQueries } from '@/features/transaction/api/queries';
 import {
+  isReleasePeriod,
   type OverviewPeriod,
   overviewInterval,
   periodHours,
@@ -35,15 +36,22 @@ export function overviewReads(filters: OverviewFilters, compare: boolean) {
   return {
     summary: projectQueries.summary(projectId, scope),
     // The current series is always its own read, so turning comparison on
-    // never changes it; the window before comes from twice the window.
+    // never changes it; the window before comes from twice the window. Since
+    // a release, whose length only the server knows, the server reads the
+    // window before the deploy itself, in the current window's buckets.
     events: projectQueries.eventTimeseries(projectId, { ...scope, interval }),
     previousEvents:
       compare && period
-        ? projectQueries.eventTimeseries(projectId, {
-            ...scope,
-            period: `${periodHours(period) * 2}h`,
-            interval,
-          })
+        ? projectQueries.eventTimeseries(
+            projectId,
+            isReleasePeriod(period)
+              ? { ...scope, previous: true }
+              : {
+                  ...scope,
+                  period: `${periodHours(period) * 2}h`,
+                  interval,
+                },
+          )
         : null,
     sessionSummary: releaseQueries.sessionSummary(projectId, scope),
     sessionTrend: releaseQueries.sessionTimeseries(projectId, {

@@ -8,8 +8,10 @@ use crate::error::{AppError, AppResult};
 use crate::models::session::crash_free_rate;
 use crate::models::{
     is_valid_version, CommitAuthor, CommitInput, CommitResponse, CreateDeploy, CreateRelease,
-    DeployResponse, OrgReleaseResponse, Release, ReleaseProject, ReleaseSummary, UpdateRelease,
+    DeployResponse, OrgReleaseResponse, Release, ReleaseProject, ReleaseStart, ReleaseSummary,
+    UpdateRelease,
 };
+use crate::routes::period::Window;
 use crate::services::ResolutionService;
 
 const RELEASE_COLUMNS: &str = "id, project_id, version, ref, url, date_created, date_released";
@@ -23,7 +25,8 @@ pub struct ReleaseService;
 #[derive(Debug, Default)]
 pub struct SummaryFilter {
     pub environment: Option<String>,
-    pub period_hours: Option<i64>,
+    /// Only this window; all time when `None`.
+    pub window: Option<Window>,
     /// Keeps the versions containing it, ignoring case.
     pub query: Option<String>,
 }
@@ -500,6 +503,118 @@ impl ReleaseService {
             })
     }
 
+    /// When the project's releases went out, newest first: those that started
+    /// at `from` or later (all without it), at most `limit`.
+    ///
+    /// A release starts at its `dateReleased`, else when it was first seen
+    /// (its first event or session), else when it was created. In an
+    /// environment, only the releases that reached it count: an event or a
+    /// session there, a deploy to it, or a transaction there (looked up only
+    /// for the releases in range, newest first, through
+    /// `idx_transactions_project_release`).
+    // ponytail: the first-seen dates group every event and session of the
+    // project by release, as the releases page does; an index on
+    // `events (project_id, release, ingested_at)` would make that a lookup.
+    pub async fn starts(
+        pool: &DbPool,
+        project_id: i32,
+        environment: Option<&str>,
+        from: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> AppResult<Vec<ReleaseStart>> {
+        let records: Vec<(String, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT version, date_created, date_released FROM releases WHERE project_id = $1",
+        )
+        .bind(project_id)
+        .fetch_all(pool)
+        .await?;
+        let events: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT release, MIN(ingested_at) FROM events \
+             WHERE project_id = $1 AND release <> '' AND ($2 IS NULL OR environment = $2) \
+             GROUP BY release",
+        )
+        .bind(project_id)
+        .bind(environment)
+        .fetch_all(pool)
+        .await?;
+        let sessions: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT release, MIN(bucket) FROM session_counts \
+             WHERE project_id = $1 AND release <> '' AND ($2 IS NULL OR environment = $2) \
+             GROUP BY release",
+        )
+        .bind(project_id)
+        .bind(environment)
+        .fetch_all(pool)
+        .await?;
+
+        // First seen, in the environment when one is asked.
+        let mut seen: HashMap<String, DateTime<Utc>> = HashMap::new();
+        for (version, at) in events.into_iter().chain(sessions) {
+            seen.entry(version)
+                .and_modify(|first| *first = (*first).min(at))
+                .or_insert(at);
+        }
+        let mut starts = seen.clone();
+        for (version, created, released) in records {
+            match (released, seen.get(&version)) {
+                (Some(at), _) => starts.insert(version, at),
+                (None, Some(_)) => None,
+                // Never seen there: it went nowhere, as far as we know.
+                (None, None) if environment.is_some() => None,
+                (None, None) => starts.insert(version, created),
+            };
+        }
+
+        let mut candidates: Vec<ReleaseStart> = starts
+            .into_iter()
+            .filter(|(_, at)| from.is_none_or(|from| *at >= from))
+            .map(|(version, started_at)| ReleaseStart {
+                version,
+                started_at,
+            })
+            .collect();
+        candidates.sort_by(|a, b| {
+            b.started_at
+                .cmp(&a.started_at)
+                .then_with(|| b.version.cmp(&a.version))
+        });
+
+        let Some(environment) = environment else {
+            candidates.truncate(limit);
+            return Ok(candidates);
+        };
+        let deployed: Vec<String> = sqlx::query_scalar(
+            "SELECT r.version FROM release_deploys d JOIN releases r ON r.id = d.release_id \
+             WHERE r.project_id = $1 AND d.environment = $2",
+        )
+        .bind(project_id)
+        .bind(environment)
+        .fetch_all(pool)
+        .await?;
+        let mut out = Vec::new();
+        for start in candidates {
+            if out.len() >= limit {
+                break;
+            }
+            let reached = seen.contains_key(&start.version)
+                || deployed.contains(&start.version)
+                || sqlx::query_scalar::<_, i32>(
+                    "SELECT 1 FROM transactions \
+                     WHERE project_id = $1 AND release = $2 AND environment = $3 LIMIT 1",
+                )
+                .bind(project_id)
+                .bind(&start.version)
+                .bind(environment)
+                .fetch_optional(pool)
+                .await?
+                .is_some();
+            if reached {
+                out.push(start);
+            }
+        }
+        Ok(out)
+    }
+
     /// Every release of a project, newest first, each with what it brought;
     /// with a query, only the versions containing it.
     ///
@@ -514,7 +629,8 @@ impl ReleaseService {
         filter: &SummaryFilter,
     ) -> AppResult<Vec<ReleaseSummary>> {
         let env = filter.environment.as_deref();
-        let hours = filter.period_hours;
+        let start = filter.window.map(|w| w.start);
+        let minute = crate::services::session::bucket_start(filter.window);
 
         let records: Vec<RecordRow> = sqlx::query_as(
             "SELECT version, date_created, date_released, ref, url FROM releases WHERE project_id = $1",
@@ -531,7 +647,7 @@ impl ReleaseService {
              FROM events \
              WHERE project_id = $1 AND release <> '' \
              GROUP BY release",
-            since_utc("ingested_at", hours)
+            since_utc("ingested_at", start)
         );
         let events: Vec<EventRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*events_sql))
             .bind(project_id)
@@ -561,7 +677,7 @@ impl ReleaseService {
 
         let in_scope = format!(
             "{} AND ($2 IS NULL OR environment = $2)",
-            since("bucket", hours)
+            since("bucket", minute)
         );
         let sessions_sql = format!(
             "SELECT release, MIN(bucket), \
@@ -582,7 +698,7 @@ impl ReleaseService {
              FROM session_users \
              WHERE project_id = $1 AND ($2 IS NULL OR environment = $2) AND {} \
              GROUP BY release",
-            since_day("day", hours)
+            since_day("day", start)
         );
         let users: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&*users_sql))
             .bind(project_id)

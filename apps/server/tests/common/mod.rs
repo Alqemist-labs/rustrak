@@ -7,6 +7,7 @@
 pub mod db;
 pub mod fixtures;
 pub mod plugins;
+pub mod server;
 pub mod telemetry;
 
 pub use db::TestDb;
@@ -523,4 +524,9 @@ macro_rules! call_json {
             serde_json::from_slice::<serde_json::Value>(&body).unwrap_or(serde_json::Value::Null),
         )
     }};
+}
+
+/// The window of the last `hours`, as a service takes it.
+pub fn last(hours: i64) -> Option<rustrak::routes::period::Window> {
+    Some(rustrak::routes::period::Window::last_hours(hours))
 }

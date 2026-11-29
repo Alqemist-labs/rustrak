@@ -2,7 +2,7 @@
 //! all, narrowed by window, environment and name; one endpoint's figures and
 //! its trend over the window; and its slowest samples.
 
-use crate::common::TestDb;
+use crate::common::{last, TestDb};
 use chrono::{Duration, Utc};
 use rustrak::db::DbPool;
 use rustrak::models::CreateProject;
@@ -112,7 +112,7 @@ async fn the_list_narrows_and_sorts_as_asked() {
     assert_eq!(rows[0].transaction_name, "GET /search");
 
     let recent = StatsFilter {
-        period_hours: Some(24),
+        window: last(24),
         ..Default::default()
     };
     let (_, total) = TransactionService::stats(&db.pool, p, 1, 20, &recent)
@@ -160,7 +160,7 @@ async fn one_endpoint_answers_for_the_window() {
         "GET /report",
         Some("http.server"),
         &StatsFilter {
-            period_hours: Some(24),
+            window: last(24),
             ..Default::default()
         },
     )
@@ -183,7 +183,7 @@ async fn an_endpoint_trend_has_every_bucket_of_the_window() {
         "GET /report",
         Some("http.server"),
         None,
-        Some(24),
+        last(24),
     )
     .await
     .unwrap();
@@ -229,7 +229,7 @@ async fn a_sample_from_a_clock_ahead_lands_in_the_current_bucket() {
         "GET /ahead",
         Some("http.server"),
         None,
-        Some(24),
+        last(24),
     )
     .await
     .unwrap();
@@ -243,7 +243,7 @@ async fn samples_keep_to_the_window() {
     let p = seed(&db.pool).await;
 
     let filters = TransactionFilters {
-        period_hours: Some(24),
+        window: last(24),
         ..Default::default()
     };
     let (rows, total) = TransactionService::list_offset(&db.pool, p, 1, 20, &filters)
@@ -323,7 +323,7 @@ async fn cancelled_and_unknown_do_not_count_as_failures() {
         "GET /pay",
         Some("http.server"),
         None,
-        Some(24),
+        last(24),
     )
     .await
     .unwrap();

@@ -466,6 +466,15 @@ Every method, grouped as it hangs off the client.
 | `oauth.listGrants()` | `GET /api/oauth/grants` | Lists the assistants connected to the signed-in user's account. |
 | `oauth.revokeGrant({ path })` | `DELETE /api/oauth/grants/{id}` | Disconnects an assistant: its tokens stop working at once. |
 
+### Performance
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `performance.getBreakdown({ path, query? })` | `GET /api/projects/{project_id}/performance/breakdown` | Returns where the transactions' time goes over the window and bucket by bucket: database, outgoing HTTP, cache, template rendering and the rest, measured on a sample of up to 2000 transactions (`sampled` of `count`). |
+| `performance.getOverview({ path, query? })` | `GET /api/projects/{project_id}/performance` | Returns the project's transactions over the window at a glance: how many ran, their p50 and p95, how many failed, the same for the window of the same length before it, and the trend bucket by bucket. |
+| `performance.getQuery({ path, query? })` | `GET /api/projects/{project_id}/performance/queries/{query_id}` | Returns one database statement shape over the window: its figures with p50 and p95, the slowest call's statement, its trend, the endpoints and jobs it runs in and its slowest calls with their transactions. |
+| `performance.listQueries({ path, query? })` | `GET /api/projects/{project_id}/performance/queries` | Returns the database statements of the window grouped by shape (the same SQL with different values is one), with their calls, time, mean, slowest call and share of all database time, ranked by `sort`. |
+
 ### Projects
 
 | Method | Endpoint | Description |
@@ -493,6 +502,7 @@ Every method, grouped as it hangs off the client.
 | `releases.listDeploys({ path })` | `GET /api/0/organizations/{org_slug}/releases/{version}/deploys/` | Deploys, the latest per project and environment: `sentry-cli releases deploys list`. |
 | `releases.listInOrganization({ path })` | `GET /api/0/organizations/{org_slug}/releases/` | The releases of every project the caller can read, newest first: `sentry-cli releases list` without a project. |
 | `releases.listInProject({ path })` | `GET /api/0/projects/{org_slug}/{project_slug}/releases/` | One project's releases, newest first: `sentry-cli releases list` with a project. |
+| `releases.listStarts({ path, query? })` | `GET /api/projects/{project_id}/release-starts` | Lists when the project's releases went out: the latest one, which `period=release` starts from, and the ones that started in the window, newest first (at most 200). |
 | `releases.newIssues({ path, query? })` | `GET /api/projects/{project_id}/releases/{release}/new-issues` | Lists the issues first seen in a release. |
 | `releases.previousWithCommits({ path })` | `GET /api/0/organizations/{org_slug}/releases/{version}/previous-with-commits/` | The release before this one that has commits, or `{}`: where `sentry-cli releases set-commits` starts reading git. |
 | `releases.updateInOrganization({ path, body })` | `PUT /api/0/organizations/{org_slug}/releases/{version}/` | Updates a release in every project that has it: `ref`, `url` and `dateReleased`, which is what `sentry-cli releases finalize` sends. |

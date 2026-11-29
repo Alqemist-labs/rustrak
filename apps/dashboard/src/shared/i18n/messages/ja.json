@@ -1957,6 +1957,8 @@
       "eventsInWindow": "この期間内のイベント {count} 件",
       "thisPeriod": "今期",
       "previousPeriod": "前期",
+      "sinceDeploy": "このデプロイ以降",
+      "beforeDeploy": "このデプロイ前",
       "levelError": "エラー",
       "levelWarning": "警告",
       "levelInfo": "情報",
@@ -1979,6 +1981,12 @@
         "14d": "過去 14 日間",
         "30d": "過去 30 日間",
         "90d": "過去 90 日間",
+        "release": "最新リリース以降",
+        "releaseOf": "{version} 以降",
+        "releaseNone": "リリースはまだありません",
+        "releaseTooOld": "最新リリースは 90 日以上前のものです",
+        "releaseFallback": "90d、リリースなし",
+        "releaseDeployed": "{day} {time} にデプロイ",
         "all": "全期間",
         "allShort": "すべて"
       },
@@ -2116,7 +2124,13 @@
       "openIssue": "イシューとして開く",
       "back": "一覧に戻る"
     },
-    "spanCount": "{count} 件のスパン"
+    "spanCount": "{count} 件のスパン",
+    "query": {
+      "meta": {
+        "title": "クエリ | パフォーマンス | Rustrak"
+      }
+    },
+    "releaseMarker": "{version} · {day} {time} にデプロイ"
   },
   "settings": {
     "nav": {
@@ -2848,11 +2862,6 @@
     "pageOf": "{total} ページ中 {page} ページ",
     "newer": "新しいチェックイン",
     "older": "古いチェックイン",
-    "periods": {
-      "24h": "過去24時間",
-      "7d": "過去7日間",
-      "30d": "過去30日間"
-    },
     "legend": {
       "timeout": "タイムアウト（{count} 分を超えています）",
       "missed": "実行漏れ（{count} 分以内にチェックインがありません）"
@@ -2920,6 +2929,7 @@
     "columns": {
       "endpoint": "エンドポイント",
       "timeSpent": "所要時間",
+      "timeSpentOf": "所要時間（{kind}）",
       "calls": "呼び出し",
       "avg": "平均",
       "failures": "失敗",
@@ -2976,6 +2986,82 @@
       "status": "ステータス",
       "spanId": "スパン ID",
       "missingInstrumentation": "計測が不足しています"
+    },
+    "tabs": {
+      "overview": "概要",
+      "endpoints": "エンドポイント",
+      "queries": "クエリ"
+    },
+    "overview": {
+      "throughput": "スループット",
+      "perMinute": "{rate}/分",
+      "previous": "前期：{value}",
+      "previousRelease": "このデプロイ前：{value}",
+      "failureRate": "失敗率",
+      "responseTime": "応答時間",
+      "breakdown": "時間の内訳",
+      "breakdownHint": "各区間の平均的なトランザクションと、その時間の使われ方",
+      "breakdownSampled": "各区間の平均的なトランザクション（{count, number} 件中 {sampled, number} 件で計測）",
+      "categories": {
+        "database_ms": "データベース",
+        "http_ms": "外部 HTTP",
+        "cache_ms": "キャッシュ",
+        "view_ms": "テンプレート",
+        "other_ms": "アプリケーションコード"
+      },
+      "endpoint": "名前",
+      "query": "クエリ",
+      "impact": "データベース時間",
+      "mean": "平均",
+      "noQueries": "この期間にデータベースクエリはありません",
+      "topWeb": "Web リクエスト",
+      "topJobs": "バックグラウンドジョブ",
+      "topHint": "合計所要時間が長い順",
+      "noWeb": "この期間に Web リクエストはありません",
+      "noJobs": "この期間にバックグラウンドジョブはありません",
+      "topQueries": "クエリ",
+      "topQueriesHint": "合計データベース時間が長い順",
+      "allQueries": "すべてのクエリ",
+      "kinds": {
+        "label": "トランザクション",
+        "all": "すべて",
+        "web": "Web",
+        "background": "ジョブ"
+      },
+      "windowSplit": "期間全体："
+    },
+    "queries": {
+      "search": "クエリを検索…",
+      "empty": "データベースクエリはありません",
+      "columns": {
+        "query": "クエリ",
+        "impact": "データベース時間",
+        "impactOf": "データベース時間（{kind}）",
+        "mean": "平均",
+        "max": "最大"
+      },
+      "detail": {
+        "crumb": "クエリ",
+        "mean": "平均",
+        "max": "最大 {time}",
+        "impact": "データベース時間",
+        "durationHint": "期間内の平均と p95",
+        "throughputHint": "実行された回数",
+        "endpoints": "実行される場所",
+        "endpointsHint": "1 トランザクションで複数回呼ばれる場合、同じクエリがループで実行されています",
+        "noEndpoints": "単独で送信されたスパンのみです",
+        "endpoint": "エンドポイントまたはジョブ",
+        "share": "割合",
+        "perTransaction": "トランザクションあたり",
+        "slowest": "最も遅い呼び出し",
+        "transaction": "トランザクション",
+        "streamed": "単独で送信されたスパン",
+        "statement": "ステートメント",
+        "slowestStatement": "最も遅い呼び出しの実際のステートメント",
+        "noCalls": "この期間に呼び出しはありません",
+        "noCallsDescription": "このクエリはこの期間に実行されていません。より長い期間を選択してください。"
+      },
+      "count": "{count} 件のクエリ"
     }
   },
   "access": {

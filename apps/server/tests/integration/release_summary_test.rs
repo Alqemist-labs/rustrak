@@ -2,7 +2,7 @@
 //! the events and new issues it brought, the environments it ran in and its
 //! session health, merged from every place a release shows up.
 
-use crate::common::TestDb;
+use crate::common::{last, TestDb};
 use actix_web::test;
 use chrono::{Duration, NaiveDate, Utc};
 use rustrak::db::DbPool;
@@ -197,7 +197,7 @@ async fn the_window_counts_only_recent_activity() {
     let p = seed(&db.pool).await;
 
     let filter = SummaryFilter {
-        period_hours: Some(24),
+        window: last(24),
         ..Default::default()
     };
     let rows = ReleaseService::summaries(&db.pool, p, &filter)

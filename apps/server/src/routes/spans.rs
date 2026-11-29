@@ -41,7 +41,8 @@ pub struct ListSpansQuery {
     /// (`agent`/`tool`/`handoff`/`ai_client`/`other`).
     pub operation_type: Option<String>,
 
-    /// Only the spans that started in this window (`24h`, `7d`, `14d`...):
+    /// Only the spans that started in this window (`24h`, `7d`, `14d`..., or
+    /// `release` for since the latest release went out):
     /// 90 days at most, and 90 days if absent. With a `trace_id` and no
     /// period, every span of the trace whatever its age.
     pub period: Option<String>,
@@ -91,9 +92,18 @@ pub async fn list_spans(
         operation_type: query.operation_type.clone(),
         // A trace is found by its id, which no window makes cheaper, and
         // its page is only right with every span of it.
-        period_hours: match (&query.trace_id, &query.period) {
+        since: match (&query.trace_id, &query.period) {
             (Some(_), None) => None,
-            _ => Some(crate::routes::period::window_hours(query.period.as_deref())),
+            _ => Some(
+                crate::routes::period::resolve_window(
+                    pool.get_ref(),
+                    project_id,
+                    None,
+                    query.period.as_deref(),
+                )
+                .await?
+                .start,
+            ),
         },
     };
 

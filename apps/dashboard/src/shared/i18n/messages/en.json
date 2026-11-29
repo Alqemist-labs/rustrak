@@ -1957,6 +1957,8 @@
       "eventsInWindow": "{count} events in this window",
       "thisPeriod": "This period",
       "previousPeriod": "Previous period",
+      "sinceDeploy": "Since this deploy",
+      "beforeDeploy": "Before this deploy",
       "levelError": "Error",
       "levelWarning": "Warning",
       "levelInfo": "Info",
@@ -1979,6 +1981,12 @@
         "14d": "Last 14 days",
         "30d": "Last 30 days",
         "90d": "Last 90 days",
+        "release": "Since the latest release",
+        "releaseOf": "Since {version}",
+        "releaseNone": "No release yet",
+        "releaseTooOld": "The latest release is over 90 days old",
+        "releaseFallback": "90d, no release",
+        "releaseDeployed": "Deployed {day} at {time}",
         "all": "All time",
         "allShort": "All"
       },
@@ -2116,7 +2124,13 @@
       "openIssue": "Open as an issue",
       "back": "Back to the list"
     },
-    "spanCount": "{count, plural, =1 {# span} other {# spans}}"
+    "spanCount": "{count, plural, =1 {# span} other {# spans}}",
+    "query": {
+      "meta": {
+        "title": "Query | Performance | Rustrak"
+      }
+    },
+    "releaseMarker": "{version} · deployed {day} at {time}"
   },
   "settings": {
     "nav": {
@@ -2848,11 +2862,6 @@
     "pageOf": "Page {page} of {total}",
     "newer": "Newer check-ins",
     "older": "Older check-ins",
-    "periods": {
-      "24h": "Last 24 hours",
-      "7d": "Last 7 days",
-      "30d": "Last 30 days"
-    },
     "legend": {
       "timeout": "Timed out (over {count, plural, one {# min} other {# min}})",
       "missed": "Missed (no check-in within {count, plural, one {# min} other {# min}})"
@@ -2920,6 +2929,7 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Time spent",
+      "timeSpentOf": "Time spent ({kind})",
       "calls": "Calls",
       "avg": "Average",
       "failures": "Failures",
@@ -2976,6 +2986,82 @@
       "status": "Status",
       "spanId": "Span id",
       "missingInstrumentation": "missing instrumentation"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "endpoints": "Endpoints",
+      "queries": "Queries"
+    },
+    "overview": {
+      "throughput": "Throughput",
+      "perMinute": "{rate}/min",
+      "previous": "Before: {value}",
+      "previousRelease": "Before this deploy: {value}",
+      "failureRate": "Failure rate",
+      "responseTime": "Response time",
+      "breakdown": "Where the time goes",
+      "breakdownHint": "The average transaction of each interval, by what its time went to",
+      "breakdownSampled": "The average transaction of each interval, measured on {sampled, number} of {count, number} transactions",
+      "categories": {
+        "database_ms": "Database",
+        "http_ms": "Outgoing HTTP",
+        "cache_ms": "Cache",
+        "view_ms": "Templates",
+        "other_ms": "Application code"
+      },
+      "endpoint": "Name",
+      "query": "Query",
+      "impact": "Database time",
+      "mean": "Mean",
+      "noQueries": "No database queries in this window",
+      "topWeb": "Web requests",
+      "topJobs": "Background jobs",
+      "topHint": "The most time spent in all",
+      "noWeb": "No web requests in this window",
+      "noJobs": "No background jobs in this window",
+      "topQueries": "Queries",
+      "topQueriesHint": "The most database time in all",
+      "allQueries": "All queries",
+      "kinds": {
+        "label": "Transactions",
+        "all": "All",
+        "web": "Web",
+        "background": "Jobs"
+      },
+      "windowSplit": "Over the window:"
+    },
+    "queries": {
+      "search": "Search queries…",
+      "empty": "No database queries",
+      "columns": {
+        "query": "Query",
+        "impact": "Database time",
+        "impactOf": "Database time ({kind})",
+        "mean": "Mean",
+        "max": "Slowest"
+      },
+      "detail": {
+        "crumb": "Query",
+        "mean": "Mean",
+        "max": "Slowest {time}",
+        "impact": "Database time",
+        "durationHint": "Mean and p95 over the window",
+        "throughputHint": "How often it ran",
+        "endpoints": "Where it runs",
+        "endpointsHint": "More than one call per transaction is the same query in a loop",
+        "noEndpoints": "Only in spans sent on their own",
+        "endpoint": "Endpoint or job",
+        "share": "Share",
+        "perTransaction": "Per transaction",
+        "slowest": "Slowest calls",
+        "transaction": "Transaction",
+        "streamed": "Streamed span",
+        "statement": "Statement",
+        "slowestStatement": "The slowest call, as it ran",
+        "noCalls": "No calls in this window",
+        "noCallsDescription": "This query did not run in the window. Pick a longer one."
+      },
+      "count": "{count, plural, one {# query} other {# queries}}"
     }
   },
   "access": {

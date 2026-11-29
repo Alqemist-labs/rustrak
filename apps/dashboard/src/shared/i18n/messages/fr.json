@@ -1957,6 +1957,8 @@
       "eventsInWindow": "{count} événements sur la période",
       "thisPeriod": "Cette période",
       "previousPeriod": "Période précédente",
+      "sinceDeploy": "Depuis ce déploiement",
+      "beforeDeploy": "Avant ce déploiement",
       "levelError": "Erreur",
       "levelWarning": "Avertissement",
       "levelInfo": "Info",
@@ -1979,6 +1981,12 @@
         "14d": "14 derniers jours",
         "30d": "30 derniers jours",
         "90d": "90 derniers jours",
+        "release": "Depuis la dernière version",
+        "releaseOf": "Depuis {version}",
+        "releaseNone": "Aucune version pour l’instant",
+        "releaseTooOld": "La dernière version a plus de 90 jours",
+        "releaseFallback": "90 j, aucune version",
+        "releaseDeployed": "Déployée le {day} à {time}",
         "all": "Tout l’historique",
         "allShort": "Tout"
       },
@@ -2116,7 +2124,13 @@
       "openIssue": "Ouvrir comme ticket",
       "back": "Retour à la liste"
     },
-    "spanCount": "{count, plural, =1 {# span} other {# spans}}"
+    "spanCount": "{count, plural, =1 {# span} other {# spans}}",
+    "query": {
+      "meta": {
+        "title": "Requête | Performance | Rustrak"
+      }
+    },
+    "releaseMarker": "{version} · déployée le {day} à {time}"
   },
   "settings": {
     "nav": {
@@ -2848,11 +2862,6 @@
     "pageOf": "Page {page} sur {total}",
     "newer": "Check-ins plus récents",
     "older": "Check-ins plus anciens",
-    "periods": {
-      "24h": "Dernières 24 heures",
-      "7d": "7 derniers jours",
-      "30d": "30 derniers jours"
-    },
     "legend": {
       "timeout": "Délai dépassé (plus de {count} min)",
       "missed": "Manqué (aucun check-in en {count} min)"
@@ -2920,6 +2929,7 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Temps total",
+      "timeSpentOf": "Temps total ({kind})",
       "calls": "Appels",
       "avg": "Moyenne",
       "failures": "Échecs",
@@ -2976,6 +2986,82 @@
       "status": "Statut",
       "spanId": "Id du span",
       "missingInstrumentation": "instrumentation manquante"
+    },
+    "tabs": {
+      "overview": "Vue d'ensemble",
+      "endpoints": "Endpoints",
+      "queries": "Requêtes"
+    },
+    "overview": {
+      "throughput": "Débit",
+      "perMinute": "{rate}/min",
+      "previous": "Avant : {value}",
+      "previousRelease": "Avant ce déploiement : {value}",
+      "failureRate": "Taux d'échec",
+      "responseTime": "Temps de réponse",
+      "breakdown": "Où passe le temps",
+      "breakdownHint": "La transaction moyenne de chaque intervalle, selon ce qui a pris son temps",
+      "breakdownSampled": "La transaction moyenne de chaque intervalle, mesurée sur {sampled, number} des {count, number} transactions",
+      "categories": {
+        "database_ms": "Base de données",
+        "http_ms": "HTTP sortant",
+        "cache_ms": "Cache",
+        "view_ms": "Templates",
+        "other_ms": "Code de l'application"
+      },
+      "endpoint": "Nom",
+      "query": "Requête",
+      "impact": "Temps en base",
+      "mean": "Moyenne",
+      "noQueries": "Aucune requête en base sur cette période",
+      "topWeb": "Requêtes web",
+      "topJobs": "Jobs en arrière-plan",
+      "topHint": "Le plus de temps au total",
+      "noWeb": "Aucune requête web sur cette période",
+      "noJobs": "Aucun job sur cette période",
+      "topQueries": "Requêtes en base",
+      "topQueriesHint": "Le plus de temps en base au total",
+      "allQueries": "Toutes les requêtes",
+      "kinds": {
+        "label": "Transactions",
+        "all": "Toutes",
+        "web": "Web",
+        "background": "Jobs"
+      },
+      "windowSplit": "Sur la période :"
+    },
+    "queries": {
+      "search": "Rechercher une requête…",
+      "empty": "Aucune requête en base",
+      "columns": {
+        "query": "Requête",
+        "impact": "Temps en base",
+        "impactOf": "Temps en base ({kind})",
+        "mean": "Moyenne",
+        "max": "La plus lente"
+      },
+      "detail": {
+        "crumb": "Requête",
+        "mean": "Moyenne",
+        "max": "La plus lente {time}",
+        "impact": "Temps en base",
+        "durationHint": "Moyenne et p95 sur la période",
+        "throughputHint": "Combien de fois elle a tourné",
+        "endpoints": "Où elle tourne",
+        "endpointsHint": "Plus d'un appel par transaction, c'est la même requête dans une boucle",
+        "noEndpoints": "Seulement dans des spans envoyés seuls",
+        "endpoint": "Endpoint ou job",
+        "share": "Part",
+        "perTransaction": "Par transaction",
+        "slowest": "Appels les plus lents",
+        "transaction": "Transaction",
+        "streamed": "Span envoyé seul",
+        "statement": "Requête",
+        "slowestStatement": "L'appel le plus lent, tel qu'il a tourné",
+        "noCalls": "Aucun appel sur cette période",
+        "noCallsDescription": "Cette requête n'a pas tourné sur la période. Choisissez-en une plus longue."
+      },
+      "count": "{count, plural, one {# requête} other {# requêtes}}"
     }
   },
   "access": {

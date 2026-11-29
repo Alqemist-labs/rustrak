@@ -7,16 +7,34 @@ use sqlx::QueryBuilder;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
-/// `column` falls in the last `hours`, as a SQL condition; true without a
-/// window. `hours` is a parsed integer, never request text.
-pub(crate) fn since(column: &str, hours: Option<i64>) -> String {
-    let Some(hours) = hours else {
+/// `start` as a SQL literal, to the second: `T`-separated as sqlx writes a
+/// `DateTime<Utc>` (`2026-11-28T15:31:07`), with its zone on Postgres. Made
+/// from a `DateTime`, never from request text, so it is safe to inline, and
+/// inlined it keeps a query's numbered binds where they were.
+fn utc_literal(start: DateTime<Utc>) -> String {
+    #[cfg(feature = "postgres")]
+    return format!("TIMESTAMPTZ '{}'", start.format("%Y-%m-%dT%H:%M:%S+00:00"));
+    #[cfg(not(feature = "postgres"))]
+    return format!("'{}'", start.format("%Y-%m-%dT%H:%M:%S"));
+}
+
+/// `column` is at `start` or later, as a SQL condition; true without one.
+///
+/// The bound is cut to whole seconds on both backends, as `datetime()`
+/// cuts it: a row less than a second before `start` can count.
+pub(crate) fn since(column: &str, start: Option<DateTime<Utc>>) -> String {
+    let Some(start) = start else {
         return "1 = 1".to_string();
     };
     #[cfg(feature = "postgres")]
-    return format!("{column} >= NOW() - INTERVAL '{hours} hours'");
+    return format!("{column} >= {}", utc_literal(start));
     #[cfg(not(feature = "postgres"))]
-    return format!("datetime({column}) >= datetime('now', '-{hours} hours')");
+    return format!("datetime({column}) >= datetime({})", utc_literal(start));
+}
+
+/// `hours` before now, for [`since`] and the rest; `None` stays `None`.
+pub(crate) fn hours_ago(hours: Option<i64>) -> Option<DateTime<Utc>> {
+    hours.map(|hours| Utc::now() - chrono::Duration::hours(hours))
 }
 
 /// The bound a SQLite UTC column is compared with: `datetime()`'s value cut
@@ -32,14 +50,22 @@ const UTC_SECONDS: &str = "strftime('%Y-%m-%dT%H:%M:%S'";
 /// `datetime()` cut both sides, so `>=` keeps exactly the same rows.
 /// Never for a column a SQL default fills (`datetime('now')` is
 /// space-separated).
-pub(crate) fn since_utc(column: &str, hours: Option<i64>) -> String {
-    let Some(hours) = hours else {
+pub(crate) fn since_utc(column: &str, start: Option<DateTime<Utc>>) -> String {
+    let Some(start) = start else {
         return "1 = 1".to_string();
     };
-    #[cfg(feature = "postgres")]
-    return format!("{column} >= NOW() - INTERVAL '{hours} hours'");
-    #[cfg(not(feature = "postgres"))]
-    return format!("{column} >= {UTC_SECONDS}, 'now', '-{hours} hours')");
+    format!("{column} >= {}", utc_literal(start))
+}
+
+/// `column` is before `end`, for the same columns as [`since_utc`]; true
+/// without one. Cut to whole seconds as [`since_utc`] cuts its bound, so a
+/// window bounded here and the one [`since_utc`] starts at `end` share no
+/// row and miss none.
+pub(crate) fn before_utc(column: &str, end: Option<DateTime<Utc>>) -> String {
+    let Some(end) = end else {
+        return "1 = 1".to_string();
+    };
+    format!("{column} < {}", utc_literal(end))
 }
 
 /// [`compare_time`] for a column [`since_utc`] can compare as stored. Only
@@ -75,14 +101,14 @@ pub(crate) fn push_compare_utc(
 /// `datetime()` writes it (`YYYY-MM-DD HH:MM:SS`, e.g. `session_counts.bucket`):
 /// a `T`-separated value sorts after every bound of the same day. Those
 /// take [`since_utc`].
-pub(crate) fn since_stored(column: &str, hours: Option<i64>) -> String {
-    let Some(hours) = hours else {
+pub(crate) fn since_stored(column: &str, start: Option<DateTime<Utc>>) -> String {
+    let Some(start) = start else {
         return "1 = 1".to_string();
     };
     #[cfg(feature = "postgres")]
-    return format!("{column} >= NOW() - INTERVAL '{hours} hours'");
+    return format!("{column} >= {}", utc_literal(start));
     #[cfg(not(feature = "postgres"))]
-    return format!("{column} >= datetime('now', '-{hours} hours')");
+    return format!("{column} >= '{}'", start.format("%Y-%m-%d %H:%M:%S"));
 }
 
 /// A timestamp column as whole seconds since the epoch, as SQL, rounded
@@ -129,15 +155,16 @@ pub(crate) fn json_member(column: &str, path: &[&str]) -> String {
     return format!("{column} -> '$.{}'", path.join("."));
 }
 
-/// [`since`] for a `DATE` column.
-pub(crate) fn since_day(column: &str, hours: Option<i64>) -> String {
-    let Some(hours) = hours else {
+/// [`since`] for a `DATE` column: from the UTC day `start` falls in.
+pub(crate) fn since_day(column: &str, start: Option<DateTime<Utc>>) -> String {
+    let Some(start) = start else {
         return "1 = 1".to_string();
     };
+    let day = start.format("%Y-%m-%d");
     #[cfg(feature = "postgres")]
-    return format!("{column} >= (NOW() - INTERVAL '{hours} hours')::date");
+    return format!("{column} >= DATE '{day}'");
     #[cfg(not(feature = "postgres"))]
-    return format!("{column} >= date('now', '-{hours} hours')");
+    return format!("{column} >= '{day}'");
 }
 
 /// A search as a case-insensitive `LIKE ... ESCAPE '\'` pattern, its own
@@ -257,8 +284,58 @@ mod tests {
             .flat_map(|s| instants(edge + Duration::seconds(s * 3)))
             .collect();
         let pool = table(&values).await;
-        let old = count(&pool, &since("v", Some(24)), None).await;
-        assert_eq!(count(&pool, &since_utc("v", Some(24)), None).await, old);
+        let old = count(&pool, &since("v", hours_ago(Some(24))), None).await;
+        assert_eq!(
+            count(&pool, &since_utc("v", hours_ago(Some(24))), None).await,
+            old
+        );
         assert_eq!(old, 2 * 5 * 11, "the two groups after the edge");
+    }
+
+    /// An exact start keeps every row of its second and after it, and none
+    /// of the second before, at every precision sqlx stores.
+    #[tokio::test]
+    async fn an_exact_start_keeps_its_second_and_after() {
+        let start = Utc.with_ymd_and_hms(2026, 11, 28, 15, 31, 7).unwrap();
+        let values = instants(start);
+        let pool = table(&values).await;
+        let kept = values.iter().filter(|v| **v >= start).count() as i64;
+        assert_eq!(count(&pool, &since_utc("v", Some(start)), None).await, kept);
+        assert_eq!(count(&pool, &since("v", Some(start)), None).await, kept);
+        assert_eq!(kept, 3 * 11, "the start's second and the two after it");
+    }
+
+    #[tokio::test]
+    async fn stored_and_day_bounds_read_their_own_formats() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE b (bucket TEXT, day TEXT)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (bucket, day) in [
+            ("2026-11-28 14:00:00", "2026-11-27"),
+            ("2026-11-28 15:00:00", "2026-11-28"),
+            ("2026-11-28 16:00:00", "2026-11-28"),
+        ] {
+            sqlx::query("INSERT INTO b VALUES ($1, $2)")
+                .bind(bucket)
+                .bind(day)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let start = Utc.with_ymd_and_hms(2026, 11, 28, 15, 0, 0).unwrap();
+        let count = |condition: String| {
+            let pool = pool.clone();
+            async move {
+                let sql = format!("SELECT COUNT(*) FROM b WHERE {condition}");
+                sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(count(since_stored("bucket", Some(start))).await, 2);
+        assert_eq!(count(since_day("day", Some(start))).await, 2);
     }
 }

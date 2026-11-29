@@ -42,8 +42,8 @@ pub struct ListTransactionsQuery {
     /// Filter by release.
     pub release: Option<String>,
 
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
 
     /// `slowest` for the longest first; newest first otherwise.
@@ -77,12 +77,17 @@ pub struct TransactionStatsQuery {
     /// Only this environment.
     pub environment: Option<String>,
 
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
 
     /// Only the endpoints whose name contains this, ignoring case.
     pub query: Option<String>,
+
+    /// Only web requests or only background jobs (`queue.*`); both when
+    /// absent.
+    #[cfg_attr(feature = "openapi", param(inline))]
+    pub kind: Option<crate::services::transaction::TransactionKind>,
 
     /// How to rank them; most time spent in all by default.
     #[serde(default)]
@@ -91,13 +96,26 @@ pub struct TransactionStatsQuery {
 }
 
 impl TransactionStatsQuery {
-    pub fn filter(&self) -> crate::services::transaction::StatsFilter {
-        crate::services::transaction::StatsFilter {
-            environment: self.environment.clone().filter(|e| !e.is_empty()),
-            period_hours: Some(crate::routes::period::window_hours(self.period.as_deref())),
+    pub async fn filter(
+        &self,
+        pool: &DbPool,
+        project_id: i32,
+    ) -> AppResult<crate::services::transaction::StatsFilter> {
+        let environment = self.environment.clone().filter(|e| !e.is_empty());
+        let window = crate::routes::period::resolve_window(
+            pool,
+            project_id,
+            environment.as_deref(),
+            self.period.as_deref(),
+        )
+        .await?;
+        Ok(crate::services::transaction::StatsFilter {
+            environment,
+            window: Some(window),
             query: self.query.clone(),
+            kind: self.kind,
             sort: self.sort,
-        }
+        })
     }
 }
 
@@ -111,18 +129,30 @@ pub struct TransactionStatGroupQuery {
     pub op: Option<String>,
     /// Only this environment.
     pub environment: Option<String>,
-    /// Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-    /// if absent.
+    /// Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+    /// latest release went out): 90 days at most, and 90 days if absent.
     pub period: Option<String>,
 }
 
 impl TransactionStatGroupQuery {
-    pub fn filter(&self) -> crate::services::transaction::StatsFilter {
-        crate::services::transaction::StatsFilter {
-            environment: self.environment.clone().filter(|e| !e.is_empty()),
-            period_hours: Some(crate::routes::period::window_hours(self.period.as_deref())),
+    pub async fn filter(
+        &self,
+        pool: &DbPool,
+        project_id: i32,
+    ) -> AppResult<crate::services::transaction::StatsFilter> {
+        let environment = self.environment.clone().filter(|e| !e.is_empty());
+        let window = crate::routes::period::resolve_window(
+            pool,
+            project_id,
+            environment.as_deref(),
+            self.period.as_deref(),
+        )
+        .await?;
+        Ok(crate::services::transaction::StatsFilter {
+            environment,
+            window: Some(window),
             ..Default::default()
-        }
+        })
     }
 }
 
@@ -165,7 +195,15 @@ pub async fn list_transactions(
         status: query.status.clone(),
         environment: query.environment.clone(),
         release: query.release.clone(),
-        period_hours: Some(crate::routes::period::window_hours(query.period.as_deref())),
+        window: Some(
+            crate::routes::period::resolve_window(
+                pool.get_ref(),
+                project_id,
+                query.environment.as_deref().filter(|e| !e.is_empty()),
+                query.period.as_deref(),
+            )
+            .await?,
+        ),
         slowest: query.sort == Some(TransactionListSort::Slowest),
     };
 
@@ -280,9 +318,14 @@ pub async fn get_transaction_stats(
     let page = query.page.max(1);
     let per_page = crate::pagination::per_page(query.per_page)?;
 
-    let (stats, total) =
-        TransactionService::stats(pool.get_ref(), project_id, page, per_page, &query.filter())
-            .await?;
+    let (stats, total) = TransactionService::stats(
+        pool.get_ref(),
+        project_id,
+        page,
+        per_page,
+        &query.filter(pool.get_ref(), project_id).await?,
+    )
+    .await?;
 
     Ok(HttpResponse::Ok().json(OffsetPaginatedResponse::new(stats, total, page, per_page)))
 }
@@ -320,7 +363,7 @@ pub async fn get_transaction_stat_group(
         project_id,
         &query.name,
         query.op.as_deref(),
-        &query.filter(),
+        &query.filter(pool.get_ref(), project_id).await?,
     )
     .await?
     .ok_or_else(|| {
@@ -359,14 +402,14 @@ pub async fn get_transaction_stat_group_timeseries(
     let project_id = path.into_inner();
     actor.require(Resource::Performance, Action::Read, Some(project_id))?;
 
-    let filter = query.filter();
+    let filter = query.filter(pool.get_ref(), project_id).await?;
     let points = TransactionService::group_timeseries(
         pool.get_ref(),
         project_id,
         &query.name,
         query.op.as_deref(),
         filter.environment.as_deref(),
-        filter.period_hours,
+        filter.window,
     )
     .await?;
     Ok(HttpResponse::Ok().json(points))
