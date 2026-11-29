@@ -318,7 +318,9 @@
       "markSpam": "Mark as spam",
       "moveToInbox": "Move to inbox",
       "resolveInCurrentRelease": "Resolve in current release",
-      "resolveInAnotherRelease": "Resolve in another release…"
+      "resolveInAnotherRelease": "Resolve in another release…",
+      "copyForAgent": "Copy for AI agent",
+      "copyForAgentDone": "Issue copied for your AI agent"
     },
     "toasts": {
       "updateFailed": "Failed to update issues",
