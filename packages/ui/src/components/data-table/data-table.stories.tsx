@@ -860,6 +860,26 @@ export const GroupLeavesWithItsLastLeaf: Story = {
   },
 };
 
+/** The columns fit before the first paint, without the observer's callback. */
+export const FitsBeforeTheFirstPaint: Story = {
+  beforeEach: () => {
+    const observer = window.ResizeObserver;
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    return () => {
+      window.ResizeObserver = observer;
+    };
+  },
+  render: () => <FitTable width={562} />,
+  play: async ({ canvasElement }) => {
+    await expect(headerOf(canvasElement, 'Events')).toBeUndefined();
+    await expect(headerOf(canvasElement, 'Users')).toBeDefined();
+  },
+};
+
 /**
  * A table that fits draws no sideways scroll: the last column's resize
  * handle stays inside the card instead of sitting astride its edge.
