@@ -8,12 +8,17 @@
 //! error digest groups it into an issue of category `performance` and fires
 //! the alert rules, as it does for an error.
 //!
-//! An occurrence is one event per (transaction name, query shape) and
-//! transaction, with an id derived from both, so a replayed occurrence is
-//! the same event. At most [`NPlusOneConfig::max_events_per_hour`] of them
-//! are stored per issue and hour: a slow endpoint hit every second would
-//! otherwise fill the events table and the project's event quota. The count
-//! is kept in memory, per process, and starts over when it restarts.
+//! Occurrences group as Sentry's do, by [`Problem::fingerprint`]: the same
+//! N+1 reached from two endpoints is one issue. An occurrence is one event
+//! per fingerprint and transaction, with an id derived from both, so a
+//! replayed occurrence is the same event.
+//!
+//! An occurrence does not count against the event quota: it comes from a
+//! transaction already stored, and transactions do not count either. What
+//! bounds them is [`NPlusOneConfig::max_events_per_hour`], the occurrences
+//! stored per issue and hour, without which a slow endpoint hit every second
+//! would fill the events table. The count is kept in memory, per process,
+//! and starts over when it restarts.
 //!
 //! The queue is in memory. A transaction the process stored and did not get
 //! to look at before it stopped is not looked at again: a missed occurrence
@@ -168,7 +173,7 @@ impl PerformanceIssues {
         .map_err(|e| crate::error::AppError::Internal(format!("N+1 detection panicked: {e}")))?;
 
         for problem in &problems {
-            let key = grouping_key(&detection.transaction, &problem.query);
+            let key = grouping_key(&problem.fingerprint);
             let key_hash = crate::services::hash_grouping_key(&key);
             // Turned away like an event while the server drains or the spool
             // is full, before it takes one of the hour's slots.
@@ -194,7 +199,7 @@ impl PerformanceIssues {
                 ingested_at: detection.ingested_at,
                 remote_addr: None,
             };
-            crate::ingest::pipeline::enqueue_digest(
+            crate::ingest::pipeline::enqueue_uncounted(
                 processors,
                 pool,
                 event_id,
@@ -242,11 +247,10 @@ impl Drop for Done {
     }
 }
 
-/// The grouping key of an N+1 issue: one issue per transaction name and
-/// query shape. The shape goes in hashed: it can run to kilobytes.
-pub fn grouping_key(transaction: &str, query: &str) -> String {
-    let shape = hex::encode(Sha256::digest(query.as_bytes()));
-    format!("{ISSUE_TYPE}:{transaction}:{}", &shape[..32])
+/// The grouping key of an N+1 issue: one issue per
+/// [`Problem::fingerprint`].
+pub fn grouping_key(fingerprint: &str) -> String {
+    format!("{ISSUE_TYPE}:{fingerprint}")
 }
 
 /// The id of the occurrence of `key` in the transaction `event_id`: the same
@@ -264,8 +268,8 @@ fn occurrence_event_id(event_id: Uuid, key: &str) -> Uuid {
 /// The occurrence event the digest stores for `problem`. Lean on purpose:
 /// the transaction's request, user and tags stay with the transaction, and
 /// the queries are their shapes. A shape keeps what is in double quotes or
-/// backticks, read as an identifier: a MySQL or SQLite string written
-/// `"value"` stays in it.
+/// backticks, read as a name: a SQLite string written `"value"` stays in
+/// it, and a MySQL one when the span does not name its `db.system`.
 ///
 /// `message` is what a server without performance issues makes of it: an
 /// event readable as what it is.
@@ -291,6 +295,7 @@ fn occurrence_event(detection: &Detection, problem: &Problem, event_id: Uuid) ->
         },
         "occurrence": {
             "type": ISSUE_TYPE,
+            "fingerprint": [problem.fingerprint],
             "title": TITLE,
             "subtitle": problem.query,
             "evidence": evidence,
@@ -322,11 +327,10 @@ impl Occurrence {
         if occurrence.get("type")?.as_str()? != ISSUE_TYPE {
             return None;
         }
-        let query = occurrence.get("subtitle")?.as_str()?.to_string();
-        let transaction = event.get("transaction")?.as_str()?;
+        let fingerprint = occurrence.get("fingerprint")?.get(0)?.as_str()?;
         Some(Self {
-            grouping_key: grouping_key(transaction, &query),
-            query,
+            grouping_key: grouping_key(fingerprint),
+            query: occurrence.get("subtitle")?.as_str()?.to_string(),
         })
     }
 }

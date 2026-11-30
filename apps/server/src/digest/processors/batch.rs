@@ -374,18 +374,26 @@ async fn write_batch(
         }
     }
 
-    // The quota, decided once for the batch in batch order.
+    // The quota, decided once for the batch in batch order. An N+1
+    // occurrence is admitted without a count, as its transaction was.
     let mut quota = None;
     let mut admitted = Vec::new();
     if !fresh.is_empty() {
         let mut rows = lock_quota_rows(conn, &projects).await?;
-        let scopes = admit_batch(
+        let counted = fresh.iter().filter(|i| !batch[**i].performance);
+        let mut scopes = admit_batch(
             &mut rows,
             cfg,
             Utc::now(),
-            fresh.iter().map(|i| batch[*i].r.project_id),
-        );
-        for (&i, scope) in fresh.iter().zip(scopes) {
+            counted.map(|i| batch[*i].r.project_id),
+        )
+        .into_iter();
+        for &i in &fresh {
+            let scope = if batch[i].performance {
+                None
+            } else {
+                scopes.next().flatten()
+            };
             match scope {
                 Some(scope) => outcomes[i] = Some(EventOutcome::RateLimited(scope)),
                 None => admitted.push(i),

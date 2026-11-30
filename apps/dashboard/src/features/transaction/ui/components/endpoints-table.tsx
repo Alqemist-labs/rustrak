@@ -18,7 +18,6 @@ import {
   FAILURE_TEXT,
   failureTone,
 } from '@/features/transaction/model/endpoints';
-import type { TransactionKind } from '@/features/transaction/model/performance';
 import { RelativeTime } from '@/shared/ui/components/relative-time';
 import { useDuration } from '@/shared/ui/hooks/use-duration';
 import { useStableFormatter } from '@/shared/ui/hooks/use-stable-formatter';
@@ -47,7 +46,6 @@ export function EndpointsTable({
   onOpen,
   environments,
   period,
-  kind,
 }: {
   /** Absent while the first page loads: the table draws skeleton rows. */
   page?: TransactionsGetStatsResponse;
@@ -61,15 +59,10 @@ export function EndpointsTable({
   environments: string[];
   /** The window, beside the query bar. */
   period: ReactNode;
-  /** Requests or jobs only: the time shares are of that kind's time. */
-  kind?: TransactionKind;
 }) {
   const t = useTranslations('performance');
   const format = useStableFormatter();
   const spanDuration = useDuration();
-  const timeSpent = kind
-    ? t('columns.timeSpentOf', { kind: t(`overview.kinds.${kind}`) })
-    : t('columns.timeSpent');
 
   const columns = useMemo(() => {
     const duration = (ms: number) => (
@@ -104,7 +97,7 @@ export function EndpointsTable({
       }),
       column.accessor('time_share', {
         id: 'time_spent',
-        header: timeSpent,
+        header: t('columns.timeSpent'),
         sortDescFirst: true,
         cell: ({ getValue }) => (
           <span className="flex w-full items-center gap-2">
@@ -123,7 +116,7 @@ export function EndpointsTable({
           </span>
         ),
         meta: {
-          label: timeSpent,
+          label: t('columns.timeSpent'),
           width: 168,
           sortLabels: desc,
         },
@@ -215,7 +208,7 @@ export function EndpointsTable({
         meta: { label: t('columns.lastSeen'), width: 128, ...figure },
       }),
     ]);
-  }, [t, format, spanDuration, timeSpent]);
+  }, [t, format, spanDuration]);
 
   const fields = useMemo<QueryField[]>(
     () => [
@@ -224,7 +217,6 @@ export function EndpointsTable({
         label: t('environment'),
         icon: EnvironmentIcon,
         variant: 'options',
-        multiple: false,
         options: environments.map((value) => ({ value, label: value })),
       },
     ],

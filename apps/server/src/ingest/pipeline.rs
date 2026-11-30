@@ -369,6 +369,33 @@ pub async fn enqueue_digest(
     metadata: EventMetadata,
     payload: Bytes,
 ) -> AppResult<()> {
+    enqueue(processors, pool, event_uuid, metadata, payload, true).await
+}
+
+/// [`enqueue_digest`] for an event the server wrote itself and the quota
+/// leaves out: an N+1 occurrence ([`crate::digest::performance`]). Out of
+/// the pending count, it is also out of what `ingest_max_pending_events`
+/// sheds on: the hourly cap of its issue is what bounds it. One left in the
+/// spool by a restart is recovered like any event, and counts as pending
+/// until its digest, which does not count it.
+pub(crate) async fn enqueue_uncounted(
+    processors: &Arc<Processors>,
+    pool: &DbPool,
+    event_uuid: uuid::Uuid,
+    metadata: EventMetadata,
+    payload: Bytes,
+) -> AppResult<()> {
+    enqueue(processors, pool, event_uuid, metadata, payload, false).await
+}
+
+async fn enqueue(
+    processors: &Arc<Processors>,
+    pool: &DbPool,
+    event_uuid: uuid::Uuid,
+    metadata: EventMetadata,
+    payload: Bytes,
+    counted: bool,
+) -> AppResult<()> {
     // Claimed before the file exists so the recovery worker never sees a
     // pending file that no task owns. Released when its digest is over, or
     // here if the store fails and there is nothing to recover.
@@ -387,10 +414,12 @@ pub async fn enqueue_digest(
     crate::failpoint!("ingest.after_link_before_ack");
     // Counted against the quota from here until its digest is over, so the
     // ingest check sees it before the digest counts it in the database.
-    processors
-        .errors
-        .pending()
-        .insert(metadata.project_id, event_uuid);
+    if counted {
+        processors
+            .errors
+            .pending()
+            .insert(metadata.project_id, event_uuid);
+    }
     DigestPipeline::push(
         processors,
         pool,

@@ -1568,6 +1568,20 @@ export type LivenessResponse = {
 };
 
 /**
+ * One attribute key a project's logs carry, and its type.
+ */
+export type LogAttribute = {
+    key: string;
+    type: LogAttributeType;
+};
+
+/**
+ * An attribute's type as Sentry's search groups them: `integer` and
+ * `double` are both `number`.
+ */
+export type LogAttributeType = 'string' | 'number' | 'boolean';
+
+/**
  * Response model for a single stored log in the list view.
  */
 export type LogResponse = {
@@ -1649,9 +1663,9 @@ export type McpSettings = {
 export type McpStatus = {
     enabled: boolean;
     /**
-     * The configured endpoint (`PUBLIC_URL` + `/mcp`), which OAuth checks
-     * the resource against; the browser's own origin may differ. `null`
-     * without `PUBLIC_URL`, when signing in is off.
+     * The endpoint, `/mcp` on `DASHBOARD_URL` or else `PUBLIC_URL`, which
+     * OAuth checks the resource against; the browser's own origin may
+     * differ. `null` without either, when signing in is off.
      */
     url: string | null;
 };
@@ -1911,50 +1925,28 @@ export type OrgReleaseResponse = {
 };
 
 /**
+ * A window's figures for the whole project, or for its web requests or
+ * jobs only.
+ */
+export type OverviewFigures = {
+    /**
+     * How many transactions ran.
+     */
+    count: number;
+    /**
+     * Fraction (0.0–1.0) that failed, as [`TransactionStatsResponse::failure_rate`].
+     */
+    failure_rate: number;
+    p50_ms: number;
+    p95_ms: number;
+};
+
+/**
  * A vital's value at one percentile.
  */
 export type PercentileValue = {
     percentile: number;
     value: number;
-};
-
-/**
- * How the project's transactions did over one window.
- */
-export type PerformanceFigures = {
-    avg_ms: number;
-    /**
-     * Transactions in the window.
-     */
-    count: number;
-    /**
-     * How many of them failed: a trace status other than `ok`, `cancelled`
-     * and `unknown`.
-     */
-    failures: number;
-    p50_ms: number;
-    p95_ms: number;
-    /**
-     * Transactions per minute over the window.
-     */
-    per_minute: number;
-    /**
-     * Every transaction's duration added up.
-     */
-    total_ms: number;
-};
-
-/**
- * The project's figures over the window and the one of the same length
- * before it, and how they moved bucket by bucket.
- */
-export type PerformanceOverview = {
-    current: PerformanceFigures;
-    /**
-     * Every bucket of the window, oldest first, empty ones included.
-     */
-    points: Array<TransactionTimeseriesPoint>;
-    previous: PerformanceFigures | null;
 };
 
 /**
@@ -2093,6 +2085,12 @@ export type PluginSummary = {
      * Projects it was turned on in one by one.
      */
     projects: Array<number>;
+    /**
+     * The address websites and SDKs reach this server at: `PUBLIC_URL`, the
+     * one in every DSN. Its public files are served there, not on the
+     * dashboard's own origin.
+     */
+    publicUrl: string;
     /**
      * Its page in the catalog, Markdown, by language: English always.
      */
@@ -2387,6 +2385,91 @@ export type ProjectStorage = {
  * Type of notification provider (replaces ChannelType)
  */
 export type ProviderType = 'webhook' | 'email' | 'slack' | 'custom_webhook';
+
+/**
+ * One run of a query: the query as it ran, how long it took, and the
+ * transaction it ran in (none for a span sent on its own).
+ */
+export type QueryCall = {
+    description: string;
+    duration_ms: number;
+    /**
+     * The span's id, unique to this call.
+     */
+    span_id: string;
+    timestamp: string;
+    transaction_id: string | null;
+    transaction_name: string | null;
+};
+
+/**
+ * One query shape over a window: its figures, its trend, where it runs and
+ * its slowest calls.
+ */
+export type QueryDetailResponse = {
+    avg_ms: number;
+    count: number;
+    group: string;
+    p95_ms: number;
+    /**
+     * Every bucket of the window, oldest first. `failures` counts spans
+     * whose status is a failure.
+     */
+    series: Array<TransactionTimeseriesPoint>;
+    shape: string;
+    /**
+     * Its slowest calls, the slowest first; ten at most.
+     */
+    slowest: Array<QueryCall>;
+    total_ms: number;
+    /**
+     * The endpoints and jobs it runs in, the most time it takes there
+     * first; ten at most.
+     */
+    transactions: Array<QueryTransaction>;
+};
+
+/**
+ * One query shape's figures over a window: the database spans whose query
+ * reduces to it.
+ */
+export type QueryStatsResponse = {
+    avg_ms: number;
+    /**
+     * How many times it ran.
+     */
+    count: number;
+    /**
+     * The shape's id, 16 hex characters.
+     */
+    group: string;
+    /**
+     * Its slowest run.
+     */
+    max_ms: number;
+    /**
+     * The query with its values, comments and layout taken out.
+     */
+    shape: string;
+    /**
+     * Its share, 0 to 1, of the time every query in the same read takes.
+     */
+    time_share: number;
+    /**
+     * Every run's duration added up.
+     */
+    total_ms: number;
+};
+
+/**
+ * An endpoint or job a query runs in, and what the query costs there.
+ */
+export type QueryTransaction = {
+    count: number;
+    op: string | null;
+    total_ms: number;
+    transaction_name: string;
+};
 
 /**
  * The server's per-project event limits (`MAX_EVENTS_PER_PROJECT_*`).
@@ -3048,121 +3131,6 @@ export type SidebarProjects = {
 export type SidebarSort = 'manual' | 'name' | 'activity';
 
 /**
- * A database statement as it runs with different values: every call whose
- * SQL differs only by its values, in the window.
- */
-export type SlowQuery = {
-    calls: number;
-    /**
-     * The shape's id: what the query's own page is addressed by.
-     */
-    id: string;
-    /**
-     * Its share, 0 to 1, of the time every database call took in the window.
-     */
-    impact: number;
-    /**
-     * The slowest call.
-     */
-    max_ms: number;
-    mean_ms: number;
-    /**
-     * The span operation it was recorded under, the most frequent one.
-     */
-    op: string;
-    /**
-     * Calls per minute over the window.
-     */
-    per_minute: number;
-    /**
-     * The statement with its values replaced by `?`.
-     */
-    query: string;
-    /**
-     * Every call's duration added up.
-     */
-    total_ms: number;
-};
-
-/**
- * One statement shape: its figures, a statement as it ran, its trend, the
- * endpoints and jobs it runs in and its slowest calls.
- */
-export type SlowQueryDetail = {
-    /**
-     * The endpoints and jobs it runs in, the most time first. A call
-     * streamed in a segment has no transaction and counts in none.
-     */
-    endpoints: Array<SlowQueryEndpoint>;
-    p50_ms: number;
-    p95_ms: number;
-    /**
-     * Every bucket of the window, oldest first, empty ones included.
-     */
-    points: Array<SlowQueryPoint>;
-    /**
-     * The slowest call's statement, values and all.
-     */
-    sample: string;
-    /**
-     * Its slowest calls, the slowest first.
-     */
-    samples: Array<SlowQuerySample>;
-    summary: SlowQuery;
-};
-
-/**
- * An endpoint or job a statement runs in.
- */
-export type SlowQueryEndpoint = {
-    /**
-     * How often the statement ran in it.
-     */
-    calls: number;
-    op: string | null;
-    /**
-     * Its share, 0 to 1, of the statement's time.
-     */
-    share: number;
-    /**
-     * The statement's time in it.
-     */
-    total_ms: number;
-    transaction_name: string;
-    /**
-     * How many of its transactions ran the statement at least once.
-     */
-    transactions: number;
-};
-
-/**
- * One bucket of a statement's trend.
- */
-export type SlowQueryPoint = {
-    bucket: string;
-    calls: number;
-    mean_ms: number;
-    p95_ms: number;
-};
-
-/**
- * One of the slowest calls of a statement.
- */
-export type SlowQuerySample = {
-    duration_ms: number;
-    /**
-     * The span's row id.
-     */
-    span_id: string;
-    start_timestamp: string;
-    /**
-     * The transaction it ran in; null for a span streamed on its own.
-     */
-    transaction_id: string | null;
-    transaction_name: string | null;
-};
-
-/**
  * Sort order direction
  */
 export type SortOrder = 'asc' | 'desc';
@@ -3481,76 +3449,41 @@ export type TestIntegrationBody = {
 };
 
 /**
- * Where the transactions' time goes, over the window and bucket by bucket.
- *
- * Measured on up to 2000 transactions in all, spread over the buckets and
- * picked at random, and scaled to all of them: `sampled` of `count`. A
- * transaction made from a streamed segment's root has no spans of its own,
- * so its time counts as `other_ms`.
+ * Where one endpoint's time goes, averaged per call over its latest calls
+ * in a window: each category is the time its spans cover, overlaps counted
+ * once, and the app's own code is the rest of the call.
  */
-export type TimeBreakdown = {
+export type TimeBreakdownResponse = {
     /**
-     * Transactions in the window.
+     * The rest of the call: the app's own code, and spans of no category.
      */
-    count: number;
+    app_ms: number;
     /**
-     * Every bucket of the window, oldest first, empty ones included.
+     * Their average duration. The parts can add up to more: spans of two
+     * categories that run at once count in both, as in Sentry's span
+     * operation breakdown. Within one category, overlaps count once.
      */
-    points: Array<TimeBreakdownPoint>;
+    avg_ms: number;
     /**
-     * How many of them were read span by span. Each bucket reads up to its
-     * share of the 2000 (80 an hour over 24 hours), so a busy bucket is
-     * sampled even when the window holds fewer.
-     */
-    sampled: number;
-    /**
-     * The window's time, split by category.
-     */
-    time: TimeByCategory;
-};
-
-/**
- * One bucket of the time breakdown.
- */
-export type TimeBreakdownPoint = {
-    bucket: string;
-    /**
-     * Transactions that ended in the bucket.
-     */
-    count: number;
-    /**
-     * Their duration added up, split by category.
-     */
-    time: TimeByCategory;
-};
-
-/**
- * Time in milliseconds, by what the transactions spent it on. The parts add
- * up to the transactions' duration.
- */
-export type TimeByCategory = {
-    /**
-     * Cache reads and writes (`cache.*`), less the database and HTTP time
-     * inside them.
+     * `cache.*` spans.
      */
     cache_ms: number;
     /**
-     * Database spans (`db`, `db.*`).
+     * `db` and `db.*` spans.
      */
-    database_ms: number;
+    db_ms: number;
     /**
-     * Outgoing HTTP requests (`http.client`).
+     * Outgoing `http.*` spans.
      */
     http_ms: number;
     /**
-     * The rest: the application's own code, and spans of no category above.
+     * How many calls the averages are over: the latest, 500 at most.
      */
-    other_ms: number;
+    sampled: number;
     /**
-     * Template rendering (`template.*`), less the database, HTTP and cache
-     * time inside it.
+     * `template.*` spans.
      */
-    view_ms: number;
+    template_ms: number;
 };
 
 /**
@@ -3591,6 +3524,19 @@ export type TransactionDetailResponse = {
     start_timestamp: string | null;
     timestamp: string;
     transaction_name: string;
+};
+
+/**
+ * The performance overview: a window's figures, the same figures for the
+ * window of the same length just before it, and the window's trend.
+ */
+export type TransactionOverviewResponse = {
+    current: OverviewFigures;
+    previous: OverviewFigures;
+    /**
+     * Every bucket of the window, oldest first.
+     */
+    series: Array<TransactionTimeseriesPoint>;
 };
 
 /**
@@ -6124,12 +6070,14 @@ export type IssuesListAllData = {
          */
         q?: string | null;
         /**
-         * Only issues seen in this environment, with that environment's first
-         * and last seen, event count, users and trend.
+         * Only issues seen in one of these environments, comma-separated, with
+         * their first and last seen, event count, users and trend there (added
+         * up across them).
          */
         environment?: string | null;
         /**
-         * Only issues that had an event in this release.
+         * Only issues that had an event in one of these releases,
+         * comma-separated.
          */
         release?: string | null;
         /**
@@ -7172,11 +7120,12 @@ export type AgentsTracesData = {
          */
         agent?: string | null;
         /**
-         * Only the traces that called this model (response model, else request).
+         * Only the traces that called one of these models (response model,
+         * else request), comma-separated.
          */
         model?: string | null;
         /**
-         * Only the traces that used this tool.
+         * Only the traces that used one of these tools, comma-separated.
          */
         tool?: string | null;
         /**
@@ -7647,11 +7596,11 @@ export type StatsGetEventTimeseriesData = {
          */
         interval?: number;
         /**
-         * Only events from this environment. Omit for every environment.
+         * Only events from one of these environments, comma-separated. Omit for every environment.
          */
         environment?: string;
         /**
-         * Only events from this release. Omit for every release.
+         * Only events from one of these releases, comma-separated. Omit for every release.
          */
         release?: string;
         /**
@@ -7986,12 +7935,14 @@ export type IssuesListData = {
          */
         q?: string | null;
         /**
-         * Only issues seen in this environment, with that environment's first
-         * and last seen, event count, users and trend.
+         * Only issues seen in one of these environments, comma-separated, with
+         * their first and last seen, event count, users and trend there (added
+         * up across them).
          */
         environment?: string | null;
         /**
-         * Only issues that had an event in this release.
+         * Only issues that had an event in one of these releases,
+         * comma-separated.
          */
         release?: string | null;
         /**
@@ -9057,7 +9008,12 @@ export type LogsListData = {
          */
         environment?: string | null;
         /**
-         * Only the logs whose message contains this, ignoring case.
+         * Only the logs whose message contains this, ignoring case. A
+         * `key:value` term filters on the attribute `key`, as Sentry's search
+         * does: `service:payment-api`, `module:"user auth"`, one of several
+         * with `service:[a,b]` or `service:a,b`, and a number with
+         * `tenant_id:>1000` (`>=`, `<`, `<=`) or `tenant_id:100..500`. Several
+         * terms all hold.
          */
         query?: string | null;
         /**
@@ -9119,6 +9075,90 @@ export type LogsListResponses = {
 
 export type LogsListResponse = LogsListResponses[keyof LogsListResponses];
 
+export type LogsAttributesData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/logs/attributes';
+};
+
+export type LogsAttributesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type LogsAttributesError = LogsAttributesErrors[keyof LogsAttributesErrors];
+
+export type LogsAttributesResponses = {
+    /**
+     * Attribute keys with their types, sorted by key
+     */
+    200: Array<LogAttribute>;
+};
+
+export type LogsAttributesResponse = LogsAttributesResponses[keyof LogsAttributesResponses];
+
+export type LogsAttributeValuesData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Attribute key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/logs/attributes/{key}/values';
+};
+
+export type LogsAttributeValuesErrors = {
+    /**
+     * Invalid attribute key
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type LogsAttributeValuesError = LogsAttributeValuesErrors[keyof LogsAttributeValuesErrors];
+
+export type LogsAttributeValuesResponses = {
+    /**
+     * The attribute's values, most common first
+     */
+    200: Array<string>;
+};
+
+export type LogsAttributeValuesResponse = LogsAttributeValuesResponses[keyof LogsAttributeValuesResponses];
+
 export type LogsVolumeData = {
     body?: never;
     path: {
@@ -9141,7 +9181,12 @@ export type LogsVolumeData = {
          */
         environment?: string | null;
         /**
-         * Only the logs whose message contains this, ignoring case.
+         * Only the logs whose message contains this, ignoring case. A
+         * `key:value` term filters on the attribute `key`, as Sentry's search
+         * does: `service:payment-api`, `module:"user auth"`, one of several
+         * with `service:[a,b]` or `service:a,b`, and a number with
+         * `tenant_id:>1000` (`>=`, `<`, `<=`) or `tenant_id:100..500`. Several
+         * terms all hold.
          */
         query?: string | null;
         /**
@@ -9677,254 +9722,6 @@ export type MonitorsListCheckinsResponses = {
 
 export type MonitorsListCheckinsResponse = MonitorsListCheckinsResponses[keyof MonitorsListCheckinsResponses];
 
-export type PerformanceGetOverviewData = {
-    body?: never;
-    path: {
-        /**
-         * Project ID
-         */
-        project_id: number;
-    };
-    query?: {
-        /**
-         * Only this environment.
-         */
-        environment?: string | null;
-        /**
-         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
-         * latest release went out): 90 days at most, and 90 days if absent.
-         */
-        period?: string | null;
-        /**
-         * Only web requests or only background jobs (`queue.*`); both when
-         * absent.
-         */
-        kind?: 'web' | 'background' | null;
-    };
-    url: '/api/projects/{project_id}/performance';
-};
-
-export type PerformanceGetOverviewErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type PerformanceGetOverviewError = PerformanceGetOverviewErrors[keyof PerformanceGetOverviewErrors];
-
-export type PerformanceGetOverviewResponses = {
-    /**
-     * The window's throughput, p50, p95 and failures, the previous window's, and the trend
-     */
-    200: PerformanceOverview;
-};
-
-export type PerformanceGetOverviewResponse = PerformanceGetOverviewResponses[keyof PerformanceGetOverviewResponses];
-
-export type PerformanceGetBreakdownData = {
-    body?: never;
-    path: {
-        /**
-         * Project ID
-         */
-        project_id: number;
-    };
-    query?: {
-        /**
-         * Only this environment.
-         */
-        environment?: string | null;
-        /**
-         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
-         * latest release went out): 90 days at most, and 90 days if absent.
-         */
-        period?: string | null;
-        /**
-         * Only web requests or only background jobs (`queue.*`); both when
-         * absent.
-         */
-        kind?: 'web' | 'background' | null;
-    };
-    url: '/api/projects/{project_id}/performance/breakdown';
-};
-
-export type PerformanceGetBreakdownErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type PerformanceGetBreakdownError = PerformanceGetBreakdownErrors[keyof PerformanceGetBreakdownErrors];
-
-export type PerformanceGetBreakdownResponses = {
-    /**
-     * The transactions' time by category over the window and per bucket
-     */
-    200: TimeBreakdown;
-};
-
-export type PerformanceGetBreakdownResponse = PerformanceGetBreakdownResponses[keyof PerformanceGetBreakdownResponses];
-
-export type PerformanceListQueriesData = {
-    body?: never;
-    path: {
-        /**
-         * Project ID
-         */
-        project_id: number;
-    };
-    query?: {
-        /**
-         * Page number (1-indexed, default: 1)
-         */
-        page?: number;
-        /**
-         * Items per page (default: 20, max: 100)
-         */
-        per_page?: number;
-        /**
-         * Only this environment.
-         */
-        environment?: string | null;
-        /**
-         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
-         * latest release went out): 90 days at most, and 90 days if absent.
-         */
-        period?: string | null;
-        /**
-         * Only the statements run by web requests or by background jobs
-         * (`queue.*`), through their transaction; both when absent.
-         */
-        kind?: 'web' | 'background' | null;
-        /**
-         * Only the statements whose shape contains this, ignoring case.
-         */
-        query?: string | null;
-        /**
-         * How the slow queries are ranked.
-         */
-        sort?: 'impact' | 'throughput' | 'mean' | 'max';
-    };
-    url: '/api/projects/{project_id}/performance/queries';
-};
-
-export type PerformanceListQueriesErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type PerformanceListQueriesError = PerformanceListQueriesErrors[keyof PerformanceListQueriesErrors];
-
-export type PerformanceListQueriesResponses = {
-    /**
-     * Offset-based paginated response wrapper
-     */
-    200: {
-        items: Array<{
-            calls: number;
-            /**
-             * The shape's id: what the query's own page is addressed by.
-             */
-            id: string;
-            /**
-             * Its share, 0 to 1, of the time every database call took in the window.
-             */
-            impact: number;
-            /**
-             * The slowest call.
-             */
-            max_ms: number;
-            mean_ms: number;
-            /**
-             * The span operation it was recorded under, the most frequent one.
-             */
-            op: string;
-            /**
-             * Calls per minute over the window.
-             */
-            per_minute: number;
-            /**
-             * The statement with its values replaced by `?`.
-             */
-            query: string;
-            /**
-             * Every call's duration added up.
-             */
-            total_ms: number;
-        }>;
-        page: number;
-        per_page: number;
-        total_count: number;
-        total_pages: number;
-    };
-};
-
-export type PerformanceListQueriesResponse = PerformanceListQueriesResponses[keyof PerformanceListQueriesResponses];
-
-export type PerformanceGetQueryData = {
-    body?: never;
-    path: {
-        /**
-         * Project ID
-         */
-        project_id: number;
-        /**
-         * The statement shape's id, as the list gives it
-         */
-        query_id: string;
-    };
-    query?: {
-        /**
-         * Only this environment.
-         */
-        environment?: string | null;
-        /**
-         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
-         * latest release went out): 90 days at most, and 90 days if absent.
-         */
-        period?: string | null;
-    };
-    url: '/api/projects/{project_id}/performance/queries/{query_id}';
-};
-
-export type PerformanceGetQueryErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * No call of it in the window
-     */
-    404: ErrorResponse;
-};
-
-export type PerformanceGetQueryError = PerformanceGetQueryErrors[keyof PerformanceGetQueryErrors];
-
-export type PerformanceGetQueryResponses = {
-    /**
-     * The statement's figures, a sample, its trend, where it runs and its slowest calls
-     */
-    200: SlowQueryDetail;
-};
-
-export type PerformanceGetQueryResponse = PerformanceGetQueryResponses[keyof PerformanceGetQueryResponses];
-
 export type PluginsProjectSettingsData = {
     body?: never;
     path: {
@@ -10011,7 +9808,8 @@ export type ReleasesListStartsData = {
     };
     query?: {
         /**
-         * Only the releases that reached this environment.
+         * Only the releases that reached one of these environments,
+         * comma-separated.
          */
         environment?: string | null;
         /**
@@ -10057,7 +9855,7 @@ export type ReleasesListData = {
     };
     query?: {
         /**
-         * Only the releases seen in this environment, and count only it
+         * Only the releases seen in one of these environments, comma-separated, and count only them
          */
         environment?: string;
         /**
@@ -10157,7 +9955,7 @@ export type ReleasesGetData = {
     };
     query?: {
         /**
-         * Count only this environment
+         * Count only these environments, comma-separated
          */
         environment?: string;
         /**
@@ -10314,11 +10112,11 @@ export type SessionsGetSummaryData = {
          */
         period?: string;
         /**
-         * Only sessions from this environment. Omit for every environment.
+         * Only sessions from one of these environments, comma-separated. Omit for every environment.
          */
         environment?: string;
         /**
-         * Only sessions from this release. Omit for every release.
+         * Only sessions from one of these releases, comma-separated. Omit for every release.
          */
         release?: string;
     };
@@ -10363,11 +10161,11 @@ export type SessionsGetTimeseriesData = {
          */
         interval?: number;
         /**
-         * Only sessions from this environment. Omit for every environment.
+         * Only sessions from one of these environments, comma-separated. Omit for every environment.
          */
         environment?: string;
         /**
-         * Only sessions from this release. Omit for every release.
+         * Only sessions from one of these releases, comma-separated. Omit for every release.
          */
         release?: string;
     };
@@ -10577,11 +10375,11 @@ export type StatsGetSummaryData = {
          */
         period?: string;
         /**
-         * Only events, and issues seen, in this environment. Omit for every environment.
+         * Only events, and issues seen, in one of these environments, comma-separated. Omit for every environment.
          */
         environment?: string;
         /**
-         * Only events, and issues seen, in this release. Omit for every release.
+         * Only events, and issues seen, in one of these releases, comma-separated. Omit for every release.
          */
         release?: string;
     };
@@ -10638,11 +10436,11 @@ export type TransactionsListData = {
          */
         status?: string | null;
         /**
-         * Filter by environment.
+         * Filter by environment: one of these, comma-separated.
          */
         environment?: string | null;
         /**
-         * Filter by release.
+         * Filter by release: one of these, comma-separated.
          */
         release?: string | null;
         /**
@@ -10716,6 +10514,212 @@ export type TransactionsListResponses = {
 
 export type TransactionsListResponse = TransactionsListResponses[keyof TransactionsListResponses];
 
+export type TransactionsGetOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: {
+        /**
+         * Only these environments, comma-separated.
+         */
+        environment?: string | null;
+        /**
+         * The window (`24h`, `7d`, `14d`..., or `release` for since the latest
+         * release went out): 90 days at most, and 90 days if absent. It is
+         * compared with the window of the same length before it.
+         */
+        period?: string | null;
+        /**
+         * Which transactions a read counts: all of them, the web requests a
+         * server answers, or the background jobs a worker runs.
+         */
+        kind?: 'all' | 'web' | 'jobs';
+    };
+    url: '/api/projects/{project_id}/transactions/overview';
+};
+
+export type TransactionsGetOverviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * No permission to read performance data
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type TransactionsGetOverviewError = TransactionsGetOverviewErrors[keyof TransactionsGetOverviewErrors];
+
+export type TransactionsGetOverviewResponses = {
+    /**
+     * The window's figures, the previous window's and the trend
+     */
+    200: TransactionOverviewResponse;
+};
+
+export type TransactionsGetOverviewResponse = TransactionsGetOverviewResponses[keyof TransactionsGetOverviewResponses];
+
+export type TransactionsListQueriesData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: {
+        /**
+         * Page number (1-indexed, default: 1)
+         */
+        page?: number;
+        /**
+         * Items per page (default: 20, max: 100)
+         */
+        per_page?: number;
+        /**
+         * Only these environments, comma-separated.
+         */
+        environment?: string | null;
+        /**
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
+         */
+        period?: string | null;
+        /**
+         * Only the queries whose shape contains this, ignoring case.
+         */
+        query?: string | null;
+        /**
+         * How the queries are ranked.
+         */
+        sort?: 'time_spent' | 'count' | 'avg' | 'max';
+    };
+    url: '/api/projects/{project_id}/transactions/queries';
+};
+
+export type TransactionsListQueriesErrors = {
+    /**
+     * `per_page` outside 1 to 100
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * No permission to read performance data
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type TransactionsListQueriesError = TransactionsListQueriesErrors[keyof TransactionsListQueriesErrors];
+
+export type TransactionsListQueriesResponses = {
+    /**
+     * Offset-based paginated response wrapper
+     */
+    200: {
+        items: Array<{
+            avg_ms: number;
+            /**
+             * How many times it ran.
+             */
+            count: number;
+            /**
+             * The shape's id, 16 hex characters.
+             */
+            group: string;
+            /**
+             * Its slowest run.
+             */
+            max_ms: number;
+            /**
+             * The query with its values, comments and layout taken out.
+             */
+            shape: string;
+            /**
+             * Its share, 0 to 1, of the time every query in the same read takes.
+             */
+            time_share: number;
+            /**
+             * Every run's duration added up.
+             */
+            total_ms: number;
+        }>;
+        page: number;
+        per_page: number;
+        total_count: number;
+        total_pages: number;
+    };
+};
+
+export type TransactionsListQueriesResponse = TransactionsListQueriesResponses[keyof TransactionsListQueriesResponses];
+
+export type TransactionsGetQueryData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * The query shape's group, 16 hex characters
+         */
+        group: string;
+    };
+    query?: {
+        /**
+         * Only these environments, comma-separated.
+         */
+        environment?: string | null;
+        /**
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
+         */
+        period?: string | null;
+    };
+    url: '/api/projects/{project_id}/transactions/queries/{group}';
+};
+
+export type TransactionsGetQueryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * No permission to read performance data
+     */
+    403: ErrorResponse;
+    /**
+     * Query not found
+     */
+    404: ErrorResponse;
+};
+
+export type TransactionsGetQueryError = TransactionsGetQueryErrors[keyof TransactionsGetQueryErrors];
+
+export type TransactionsGetQueryResponses = {
+    /**
+     * The query's figures, trend, endpoints and slowest calls
+     */
+    200: QueryDetailResponse;
+};
+
+export type TransactionsGetQueryResponse = TransactionsGetQueryResponses[keyof TransactionsGetQueryResponses];
+
 export type TransactionsGetStatsData = {
     body?: never;
     path: {
@@ -10734,7 +10738,7 @@ export type TransactionsGetStatsData = {
          */
         per_page?: number;
         /**
-         * Only this environment.
+         * Only these environments, comma-separated.
          */
         environment?: string | null;
         /**
@@ -10747,14 +10751,14 @@ export type TransactionsGetStatsData = {
          */
         query?: string | null;
         /**
-         * Only web requests or only background jobs (`queue.*`); both when
-         * absent.
-         */
-        kind?: 'web' | 'background' | null;
-        /**
          * How the endpoints are ranked.
          */
         sort?: 'time_spent' | 'count' | 'avg' | 'failure_rate';
+        /**
+         * Which transactions a read counts: all of them, the web requests a
+         * server answers, or the background jobs a worker runs.
+         */
+        kind?: 'all' | 'web' | 'jobs';
     };
     url: '/api/projects/{project_id}/transactions/stats';
 };
@@ -10830,7 +10834,7 @@ export type TransactionsGetStatGroupData = {
          */
         op?: string | null;
         /**
-         * Only this environment.
+         * Only these environments, comma-separated.
          */
         environment?: string | null;
         /**
@@ -10864,6 +10868,62 @@ export type TransactionsGetStatGroupResponses = {
 
 export type TransactionsGetStatGroupResponse = TransactionsGetStatGroupResponses[keyof TransactionsGetStatGroupResponses];
 
+export type TransactionsGetStatGroupBreakdownData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query: {
+        /**
+         * Exact transaction name of the group.
+         */
+        name: string;
+        /**
+         * Trace operation of the group (omit for groups with no op).
+         */
+        op?: string | null;
+        /**
+         * Only these environments, comma-separated.
+         */
+        environment?: string | null;
+        /**
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
+         */
+        period?: string | null;
+    };
+    url: '/api/projects/{project_id}/transactions/stats/group/breakdown';
+};
+
+export type TransactionsGetStatGroupBreakdownErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * No permission to read performance data
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type TransactionsGetStatGroupBreakdownError = TransactionsGetStatGroupBreakdownErrors[keyof TransactionsGetStatGroupBreakdownErrors];
+
+export type TransactionsGetStatGroupBreakdownResponses = {
+    /**
+     * Where the endpoint's time goes, per call
+     */
+    200: TimeBreakdownResponse;
+};
+
+export type TransactionsGetStatGroupBreakdownResponse = TransactionsGetStatGroupBreakdownResponses[keyof TransactionsGetStatGroupBreakdownResponses];
+
 export type TransactionsGetStatGroupTimeseriesData = {
     body?: never;
     path: {
@@ -10882,7 +10942,7 @@ export type TransactionsGetStatGroupTimeseriesData = {
          */
         op?: string | null;
         /**
-         * Only this environment.
+         * Only these environments, comma-separated.
          */
         environment?: string | null;
         /**

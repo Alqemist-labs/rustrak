@@ -633,33 +633,6 @@ export const GroupWithOneUnfinishedMember: Story = {
   },
 };
 
-/** The durations are written the reader's way: `1,50 s` in French. */
-export const DurationsInTheReadersLocale: Story = {
-  render: () => (
-    <Waterfall
-      {...LABELS}
-      locale="fr"
-      spans={[
-        { id: 'root', op: 'http.server', startMs: 0, endMs: 1500 },
-        {
-          id: 'query',
-          parentId: 'root',
-          op: 'db.query',
-          description: 'SELECT 1',
-          startMs: 2,
-          endMs: 6.25,
-        },
-      ]}
-    />
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    // The ruler's end and the root's own bar.
-    await expect(canvas.getAllByText('1,50 s').length).toBeGreaterThan(1);
-    await expect(canvas.getByText('4,3 ms')).toBeInTheDocument();
-  },
-};
-
 /**
  * Spans the app flagged carry their mark: here the five lookups of an N+1,
  * folded into one group that says so, each one still marked once opened,
@@ -721,5 +694,32 @@ export const MarkedSpans: Story = {
     for (const member of members) {
       await expect(member).toHaveTextContent('N+1');
     }
+  },
+};
+
+/** The durations are written the reader's way: `1,50 s` in French. */
+export const DurationsInTheReadersLocale: Story = {
+  render: () => (
+    <Waterfall
+      {...LABELS}
+      locale="fr"
+      spans={[
+        { id: 'root', op: 'http.server', startMs: 0, endMs: 1500 },
+        {
+          id: 'query',
+          parentId: 'root',
+          op: 'db.query',
+          description: 'SELECT 1',
+          startMs: 2,
+          endMs: 6.25,
+        },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // The ruler's end and the root's own bar.
+    await expect(canvas.getAllByText('1,50 s').length).toBeGreaterThan(1);
+    await expect(canvas.getByText('4,3 ms')).toBeInTheDocument();
   },
 };

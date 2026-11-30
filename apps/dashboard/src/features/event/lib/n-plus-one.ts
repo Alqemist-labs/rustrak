@@ -4,7 +4,7 @@
  * `apps/server/src/digest/performance.rs`).
  */
 export interface NPlusOne {
-  /** The repeated query, its values replaced with `?`. */
+  /** The repeated query, its values replaced with `%s`. */
   query: string;
   /** Every query of the loop, in order: one for a plain N+1. */
   pattern: string[];

@@ -400,7 +400,7 @@ pub struct ReleaseStart {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ReleaseStarts {
     /// The release `period=release` starts from, whatever the window; null
-    /// when there is none (in the environment).
+    /// when there is none (in the environments asked for).
     #[cfg_attr(feature = "openapi", schema(required))]
     pub latest: Option<ReleaseStart>,
     /// The releases that started in the window, newest first.

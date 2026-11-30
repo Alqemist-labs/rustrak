@@ -7,7 +7,6 @@
 pub mod db;
 pub mod fixtures;
 pub mod plugins;
-pub mod server;
 pub mod telemetry;
 
 pub use db::TestDb;

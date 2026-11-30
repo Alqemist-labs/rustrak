@@ -95,11 +95,6 @@ impl Window {
         (self.end - self.start).num_seconds().max(1)
     }
 
-    /// Its length in minutes, for rates per minute.
-    pub fn minutes(&self) -> f64 {
-        self.seconds() as f64 / 60.0
-    }
-
     /// Its length in whole hours, rounded up.
     pub fn hours(&self) -> i64 {
         (self.seconds() + 3599) / 3600
@@ -115,8 +110,9 @@ impl Window {
     }
 }
 
-/// The window `period` names for a project, in `environment` when one is
-/// set; `None` (all time) when it names none.
+/// The window `period` names for a project, in `environment` when it is
+/// set (one, or several comma-separated: the latest release to reach any of
+/// them); `None` (all time) when it names none.
 ///
 /// `release` with no release to start from reads the widest window,
 /// [`MAX_WINDOW_HOURS`]: an address with it survives in links and saved

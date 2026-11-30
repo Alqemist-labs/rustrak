@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use chrono::{DateTime, Utc};
 
-use crate::db::dialect::{since, since_day, since_utc};
+use crate::db::dialect::{in_list, json_list, since, since_day, since_utc};
 use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
 use crate::models::session::crash_free_rate;
@@ -507,11 +507,11 @@ impl ReleaseService {
     /// at `from` or later (all without it), at most `limit`.
     ///
     /// A release starts at its `dateReleased`, else when it was first seen
-    /// (its first event or session), else when it was created. In an
-    /// environment, only the releases that reached it count: an event or a
-    /// session there, a deploy to it, or a transaction there (looked up only
-    /// for the releases in range, newest first, through
-    /// `idx_transactions_project_release`).
+    /// (its first event or session), else when it was created. In
+    /// environments (comma-separated), only the releases that reached one of
+    /// them count: an event or a session there, a deploy to it, or a
+    /// transaction there (looked up only for the releases in range, newest
+    /// first, through `idx_transactions_project_release`).
     // ponytail: the first-seen dates group every event and session of the
     // project by release, as the releases page does; an index on
     // `events (project_id, release, ingested_at)` would make that a lookup.
@@ -528,24 +528,28 @@ impl ReleaseService {
         .bind(project_id)
         .fetch_all(pool)
         .await?;
-        let events: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
-            "SELECT release, MIN(ingested_at) FROM events \
-             WHERE project_id = $1 AND release <> '' AND ($2 IS NULL OR environment = $2) \
-             GROUP BY release",
-        )
-        .bind(project_id)
-        .bind(environment)
-        .fetch_all(pool)
-        .await?;
-        let sessions: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
-            "SELECT release, MIN(bucket) FROM session_counts \
-             WHERE project_id = $1 AND release <> '' AND ($2 IS NULL OR environment = $2) \
-             GROUP BY release",
-        )
-        .bind(project_id)
-        .bind(environment)
-        .fetch_all(pool)
-        .await?;
+        // The environments as one JSON list (`$2`), any of them counting.
+        let environments = json_list(environment);
+        let env_in = in_list("environment", 2);
+        let first_seen = |table: &str, column: &str| {
+            format!(
+                "SELECT release, MIN({column}) FROM {table} \
+                 WHERE project_id = $1 AND release <> '' AND ($2 IS NULL OR {env_in}) \
+                 GROUP BY release"
+            )
+        };
+        let events: Vec<(String, DateTime<Utc>)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(first_seen("events", "ingested_at")))
+                .bind(project_id)
+                .bind(environments.as_deref())
+                .fetch_all(pool)
+                .await?;
+        let sessions: Vec<(String, DateTime<Utc>)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(first_seen("session_counts", "bucket")))
+                .bind(project_id)
+                .bind(environments.as_deref())
+                .fetch_all(pool)
+                .await?;
 
         // First seen, in the environment when one is asked.
         let mut seen: HashMap<String, DateTime<Utc>> = HashMap::new();
@@ -560,7 +564,7 @@ impl ReleaseService {
                 (Some(at), _) => starts.insert(version, at),
                 (None, Some(_)) => None,
                 // Never seen there: it went nowhere, as far as we know.
-                (None, None) if environment.is_some() => None,
+                (None, None) if environments.is_some() => None,
                 (None, None) => starts.insert(version, created),
             };
         }
@@ -579,18 +583,23 @@ impl ReleaseService {
                 .then_with(|| b.version.cmp(&a.version))
         });
 
-        let Some(environment) = environment else {
+        let Some(environments) = environments else {
             candidates.truncate(limit);
             return Ok(candidates);
         };
-        let deployed: Vec<String> = sqlx::query_scalar(
+        let deployed: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT r.version FROM release_deploys d JOIN releases r ON r.id = d.release_id \
-             WHERE r.project_id = $1 AND d.environment = $2",
-        )
+             WHERE r.project_id = $1 AND {}",
+            in_list("d.environment", 2)
+        )))
         .bind(project_id)
-        .bind(environment)
+        .bind(&environments)
         .fetch_all(pool)
         .await?;
+        let in_transactions = format!(
+            "SELECT 1 FROM transactions WHERE project_id = $1 AND release = $2 AND {} LIMIT 1",
+            in_list("environment", 3)
+        );
         let mut out = Vec::new();
         for start in candidates {
             if out.len() >= limit {
@@ -598,16 +607,13 @@ impl ReleaseService {
             }
             let reached = seen.contains_key(&start.version)
                 || deployed.contains(&start.version)
-                || sqlx::query_scalar::<_, i32>(
-                    "SELECT 1 FROM transactions \
-                     WHERE project_id = $1 AND release = $2 AND environment = $3 LIMIT 1",
-                )
-                .bind(project_id)
-                .bind(&start.version)
-                .bind(environment)
-                .fetch_optional(pool)
-                .await?
-                .is_some();
+                || sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(&*in_transactions))
+                    .bind(project_id)
+                    .bind(&start.version)
+                    .bind(&environments)
+                    .fetch_optional(pool)
+                    .await?
+                    .is_some();
             if reached {
                 out.push(start);
             }
@@ -628,7 +634,9 @@ impl ReleaseService {
         project_id: i32,
         filter: &SummaryFilter,
     ) -> AppResult<Vec<ReleaseSummary>> {
-        let env = filter.environment.as_deref();
+        // The environments as one JSON list (`$2`), any of them counting.
+        let env = json_list(filter.environment.as_deref());
+        let env_in = in_list("environment", 2);
         let start = filter.window.map(|w| w.start);
         let minute = crate::services::session::bucket_start(filter.window);
 
@@ -643,7 +651,7 @@ impl ReleaseService {
         // `WHERE`: a release with nothing in it keeps its row and its dates.
         let events_sql = format!(
             "SELECT release, MIN(ingested_at), MAX(ingested_at), \
-                    COUNT(CASE WHEN {} AND ($2 IS NULL OR environment = $2) THEN 1 END) \
+                    COUNT(CASE WHEN {} AND ($2 IS NULL OR {env_in}) THEN 1 END) \
              FROM events \
              WHERE project_id = $1 AND release <> '' \
              GROUP BY release",
@@ -651,7 +659,7 @@ impl ReleaseService {
         );
         let events: Vec<EventRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*events_sql))
             .bind(project_id)
-            .bind(env)
+            .bind(env.as_deref())
             .fetch_all(pool)
             .await?;
 
@@ -660,25 +668,23 @@ impl ReleaseService {
         // environment, the release has to have brought it there: its first
         // release in it, not the issue reaching it later with another one.
         // Read from `issue_environments`, so retention never shrinks it.
-        let new_issues: Vec<(String, i64)> = sqlx::query_as(
+        let new_issues_sql = format!(
             "SELECT first_release, COUNT(*) FROM issues \
              WHERE project_id = $1 AND first_release IS NOT NULL AND first_release <> '' \
                AND issue_category = 'error' \
                AND ($2 IS NULL OR id IN ( \
                    SELECT issue_id FROM issue_environments \
-                   WHERE project_id = $1 AND environment = $2 \
+                   WHERE project_id = $1 AND {env_in} \
                      AND first_release = issues.first_release)) \
-             GROUP BY first_release",
-        )
-        .bind(project_id)
-        .bind(env)
-        .fetch_all(pool)
-        .await?;
-
-        let in_scope = format!(
-            "{} AND ($2 IS NULL OR environment = $2)",
-            since("bucket", minute)
+             GROUP BY first_release"
         );
+        let new_issues: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&*new_issues_sql))
+            .bind(project_id)
+            .bind(env.as_deref())
+            .fetch_all(pool)
+            .await?;
+
+        let in_scope = format!("{} AND ($2 IS NULL OR {env_in})", since("bucket", minute));
         let sessions_sql = format!(
             "SELECT release, MIN(bucket), \
                     CAST(SUM(CASE WHEN {in_scope} THEN total ELSE 0 END) AS BIGINT), \
@@ -689,20 +695,20 @@ impl ReleaseService {
         );
         let sessions: Vec<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*sessions_sql))
             .bind(project_id)
-            .bind(env)
+            .bind(env.as_deref())
             .fetch_all(pool)
             .await?;
 
         let users_sql = format!(
             "SELECT release, COUNT(DISTINCT did), COUNT(DISTINCT CASE WHEN crashed THEN did END) \
              FROM session_users \
-             WHERE project_id = $1 AND ($2 IS NULL OR environment = $2) AND {} \
+             WHERE project_id = $1 AND ($2 IS NULL OR {env_in}) AND {} \
              GROUP BY release",
             since_day("day", start)
         );
         let users: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&*users_sql))
             .bind(project_id)
-            .bind(env)
+            .bind(env.as_deref())
             .fetch_all(pool)
             .await?;
 

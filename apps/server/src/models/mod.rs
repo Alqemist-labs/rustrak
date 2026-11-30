@@ -109,7 +109,6 @@ pub mod invitation;
 pub mod issue;
 pub mod log;
 pub mod monitor;
-pub mod performance;
 pub mod project;
 pub mod rbac;
 pub mod release;
@@ -152,7 +151,7 @@ pub use issue::{
     FeedbackResponse, Issue, IssueResponse, StatusChange, StatusDetailsUpdate, UpdateIssueState,
     STATUS_IGNORED, STATUS_RESOLVED, STATUS_UNRESOLVED,
 };
-pub use log::{LogResponse, LogVolumePoint};
+pub use log::{LogAttribute, LogAttributeType, LogResponse, LogVolumePoint};
 pub use project::{
     CreateProject, Product, Project, ProjectResponse, UpdateProject, MAX_RESOLVE_AGE_HOURS,
     SELECTABLE_PLATFORMS, VALID_PLATFORMS,
@@ -173,8 +172,9 @@ pub use storage::{
     SourceMapGcResult, SourceMapStorage, StorageAge, StorageSummary, TableSize, AGE_BUCKET_DAYS,
 };
 pub use transaction::{
-    span_attributes, SpanColumns, SpanDetailResponse, SpanResponse, TransactionDetailResponse,
-    TransactionPerformanceIssue, TransactionResponse, TransactionStatsResponse,
-    TransactionTimeseriesPoint,
+    span_attributes, OverviewFigures, QueryCall, QueryDetailResponse, QueryStatsResponse,
+    QueryTransaction, SpanColumns, SpanDetailResponse, SpanResponse, TimeBreakdownResponse,
+    TransactionDetailResponse, TransactionOverviewResponse, TransactionPerformanceIssue,
+    TransactionResponse, TransactionStatsResponse, TransactionTimeseriesPoint,
 };
 pub use user::{ChangePasswordRequest, CreateUserRequest, LoginRequest, User, UserRole};

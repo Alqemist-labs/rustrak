@@ -72,7 +72,7 @@ import { Route as AuthenticatedProjectsIdAlertsRuleIdIndexRouteImport } from './
 import { Route as AuthenticatedProjectsIdAlertsRuleIdEditRouteImport } from './routes/_authenticated/projects/$id/alerts/$ruleId/edit';
 import { Route as AuthenticatedProjectsIdEventsSentryEventIdRouteImport } from './routes/_authenticated/projects/$id/events/sentry/$eventId';
 import { Route as AuthenticatedProjectsIdIssuesIssueIdIndexRouteImport } from './routes/_authenticated/projects/$id/issues/$issueId/index';
-import { Route as AuthenticatedProjectsIdPerformanceQueriesQueryIdRouteImport } from './routes/_authenticated/projects/$id/performance/queries/$queryId';
+import { Route as AuthenticatedProjectsIdPerformanceQueriesGroupRouteImport } from './routes/_authenticated/projects/$id/performance/queries/$group';
 import { Route as AuthenticatedProjectsIdPluginsPluginSplatRouteImport } from './routes/_authenticated/projects/$id/plugins/$plugin/$';
 import { Route as AuthenticatedSettingsPluginsPluginIdProjectsProjectIdRouteImport } from './routes/_authenticated/settings/plugins/$pluginId_/projects/$projectId';
 import { Route as AuthenticatedProjectsIdCronsMSlugIndexRouteImport } from './routes/_authenticated/projects/$id/crons/m/$slug/index';
@@ -449,10 +449,10 @@ const AuthenticatedProjectsIdIssuesIssueIdIndexRoute =
     path: '/issues/$issueId/',
     getParentRoute: () => AuthenticatedProjectsIdRoute,
   } as any);
-const AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute =
-  AuthenticatedProjectsIdPerformanceQueriesQueryIdRouteImport.update({
-    id: '/performance/queries/$queryId',
-    path: '/performance/queries/$queryId',
+const AuthenticatedProjectsIdPerformanceQueriesGroupRoute =
+  AuthenticatedProjectsIdPerformanceQueriesGroupRouteImport.update({
+    id: '/performance/queries/$group',
+    path: '/performance/queries/$group',
     getParentRoute: () => AuthenticatedProjectsIdRoute,
   } as any);
 const AuthenticatedProjectsIdPluginsPluginSplatRoute =
@@ -553,7 +553,7 @@ export interface FileRoutesByFullPath {
   '/projects/$id/agents/conversations/$conversationId': typeof AuthenticatedProjectsIdAgentsConversationsConversationIdRoute;
   '/projects/$id/alerts/$ruleId/edit': typeof AuthenticatedProjectsIdAlertsRuleIdEditRoute;
   '/projects/$id/events/sentry/$eventId': typeof AuthenticatedProjectsIdEventsSentryEventIdRoute;
-  '/projects/$id/performance/queries/$queryId': typeof AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute;
+  '/projects/$id/performance/queries/$group': typeof AuthenticatedProjectsIdPerformanceQueriesGroupRoute;
   '/projects/$id/plugins/$plugin/$': typeof AuthenticatedProjectsIdPluginsPluginSplatRoute;
   '/settings/plugins/$pluginId/projects/$projectId': typeof AuthenticatedSettingsPluginsPluginIdProjectsProjectIdRoute;
   '/projects/$id/alerts/$ruleId/': typeof AuthenticatedProjectsIdAlertsRuleIdIndexRoute;
@@ -621,7 +621,7 @@ export interface FileRoutesByTo {
   '/projects/$id/agents/conversations/$conversationId': typeof AuthenticatedProjectsIdAgentsConversationsConversationIdRoute;
   '/projects/$id/alerts/$ruleId/edit': typeof AuthenticatedProjectsIdAlertsRuleIdEditRoute;
   '/projects/$id/events/sentry/$eventId': typeof AuthenticatedProjectsIdEventsSentryEventIdRoute;
-  '/projects/$id/performance/queries/$queryId': typeof AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute;
+  '/projects/$id/performance/queries/$group': typeof AuthenticatedProjectsIdPerformanceQueriesGroupRoute;
   '/projects/$id/plugins/$plugin/$': typeof AuthenticatedProjectsIdPluginsPluginSplatRoute;
   '/settings/plugins/$pluginId/projects/$projectId': typeof AuthenticatedSettingsPluginsPluginIdProjectsProjectIdRoute;
   '/projects/$id/alerts/$ruleId': typeof AuthenticatedProjectsIdAlertsRuleIdIndexRoute;
@@ -694,7 +694,7 @@ export interface FileRoutesById {
   '/_authenticated/projects/$id/agents/conversations/$conversationId': typeof AuthenticatedProjectsIdAgentsConversationsConversationIdRoute;
   '/_authenticated/projects/$id/alerts/$ruleId/edit': typeof AuthenticatedProjectsIdAlertsRuleIdEditRoute;
   '/_authenticated/projects/$id/events/sentry/$eventId': typeof AuthenticatedProjectsIdEventsSentryEventIdRoute;
-  '/_authenticated/projects/$id/performance/queries/$queryId': typeof AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute;
+  '/_authenticated/projects/$id/performance/queries/$group': typeof AuthenticatedProjectsIdPerformanceQueriesGroupRoute;
   '/_authenticated/projects/$id/plugins/$plugin/$': typeof AuthenticatedProjectsIdPluginsPluginSplatRoute;
   '/_authenticated/settings/plugins/$pluginId_/projects/$projectId': typeof AuthenticatedSettingsPluginsPluginIdProjectsProjectIdRoute;
   '/_authenticated/projects/$id/alerts/$ruleId/': typeof AuthenticatedProjectsIdAlertsRuleIdIndexRoute;
@@ -767,7 +767,7 @@ export interface FileRouteTypes {
     | '/projects/$id/agents/conversations/$conversationId'
     | '/projects/$id/alerts/$ruleId/edit'
     | '/projects/$id/events/sentry/$eventId'
-    | '/projects/$id/performance/queries/$queryId'
+    | '/projects/$id/performance/queries/$group'
     | '/projects/$id/plugins/$plugin/$'
     | '/settings/plugins/$pluginId/projects/$projectId'
     | '/projects/$id/alerts/$ruleId/'
@@ -835,7 +835,7 @@ export interface FileRouteTypes {
     | '/projects/$id/agents/conversations/$conversationId'
     | '/projects/$id/alerts/$ruleId/edit'
     | '/projects/$id/events/sentry/$eventId'
-    | '/projects/$id/performance/queries/$queryId'
+    | '/projects/$id/performance/queries/$group'
     | '/projects/$id/plugins/$plugin/$'
     | '/settings/plugins/$pluginId/projects/$projectId'
     | '/projects/$id/alerts/$ruleId'
@@ -907,7 +907,7 @@ export interface FileRouteTypes {
     | '/_authenticated/projects/$id/agents/conversations/$conversationId'
     | '/_authenticated/projects/$id/alerts/$ruleId/edit'
     | '/_authenticated/projects/$id/events/sentry/$eventId'
-    | '/_authenticated/projects/$id/performance/queries/$queryId'
+    | '/_authenticated/projects/$id/performance/queries/$group'
     | '/_authenticated/projects/$id/plugins/$plugin/$'
     | '/_authenticated/settings/plugins/$pluginId_/projects/$projectId'
     | '/_authenticated/projects/$id/alerts/$ruleId/'
@@ -1370,11 +1370,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsIdIssuesIssueIdIndexRouteImport;
       parentRoute: typeof AuthenticatedProjectsIdRoute;
     };
-    '/_authenticated/projects/$id/performance/queries/$queryId': {
-      id: '/_authenticated/projects/$id/performance/queries/$queryId';
-      path: '/performance/queries/$queryId';
-      fullPath: '/projects/$id/performance/queries/$queryId';
-      preLoaderRoute: typeof AuthenticatedProjectsIdPerformanceQueriesQueryIdRouteImport;
+    '/_authenticated/projects/$id/performance/queries/$group': {
+      id: '/_authenticated/projects/$id/performance/queries/$group';
+      path: '/performance/queries/$group';
+      fullPath: '/projects/$id/performance/queries/$group';
+      preLoaderRoute: typeof AuthenticatedProjectsIdPerformanceQueriesGroupRouteImport;
       parentRoute: typeof AuthenticatedProjectsIdRoute;
     };
     '/_authenticated/projects/$id/plugins/$plugin/$': {
@@ -1538,7 +1538,7 @@ interface AuthenticatedProjectsIdRouteChildren {
   AuthenticatedProjectsIdAgentsConversationsConversationIdRoute: typeof AuthenticatedProjectsIdAgentsConversationsConversationIdRoute;
   AuthenticatedProjectsIdAlertsRuleIdEditRoute: typeof AuthenticatedProjectsIdAlertsRuleIdEditRoute;
   AuthenticatedProjectsIdEventsSentryEventIdRoute: typeof AuthenticatedProjectsIdEventsSentryEventIdRoute;
-  AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute: typeof AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute;
+  AuthenticatedProjectsIdPerformanceQueriesGroupRoute: typeof AuthenticatedProjectsIdPerformanceQueriesGroupRoute;
   AuthenticatedProjectsIdPluginsPluginSplatRoute: typeof AuthenticatedProjectsIdPluginsPluginSplatRoute;
   AuthenticatedProjectsIdAlertsRuleIdIndexRoute: typeof AuthenticatedProjectsIdAlertsRuleIdIndexRoute;
   AuthenticatedProjectsIdIssuesIssueIdIndexRoute: typeof AuthenticatedProjectsIdIssuesIssueIdIndexRoute;
@@ -1591,8 +1591,8 @@ const AuthenticatedProjectsIdRouteChildren: AuthenticatedProjectsIdRouteChildren
       AuthenticatedProjectsIdAlertsRuleIdEditRoute,
     AuthenticatedProjectsIdEventsSentryEventIdRoute:
       AuthenticatedProjectsIdEventsSentryEventIdRoute,
-    AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute:
-      AuthenticatedProjectsIdPerformanceQueriesQueryIdRoute,
+    AuthenticatedProjectsIdPerformanceQueriesGroupRoute:
+      AuthenticatedProjectsIdPerformanceQueriesGroupRoute,
     AuthenticatedProjectsIdPluginsPluginSplatRoute:
       AuthenticatedProjectsIdPluginsPluginSplatRoute,
     AuthenticatedProjectsIdAlertsRuleIdIndexRoute:

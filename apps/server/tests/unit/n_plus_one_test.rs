@@ -95,11 +95,24 @@ impl Spans {
     }
 
     fn trace(&self) -> Option<Trace> {
+        self.trace_of("PostsController#index")
+    }
+
+    fn trace_of(&self, transaction: &str) -> Option<Trace> {
         let transaction = json!({
-            "transaction": "PostsController#index",
+            "transaction": transaction,
             "contexts": { "trace": { "span_id": ROOT, "op": "http.server" } },
         });
         Trace::from_transaction(&transaction, &self.spans)
+    }
+
+    /// The fingerprint of the one N+1 found when the transaction is named
+    /// `transaction`.
+    fn fingerprint_in(&self, transaction: &str) -> String {
+        let trace = self.trace_of(transaction).expect("two queries or more");
+        let problems = detect(&trace, &NPlusOneConfig::default());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        problems[0].fingerprint.clone()
     }
 
     fn detect(&self) -> Vec<Problem> {
@@ -116,7 +129,7 @@ fn author(id: u32) -> String {
 }
 
 const POSTS: &str = r#"SELECT "posts".* FROM "posts" WHERE "posts"."status" = 'published'"#;
-const AUTHOR_SHAPE: &str = r#"SELECT "authors".* FROM "authors" WHERE "authors"."id" = ? LIMIT ?"#;
+const AUTHOR_SHAPE: &str = "SELECT * FROM authors WHERE id = %s LIMIT %s";
 
 #[test]
 fn the_same_query_run_once_per_record_is_an_n_plus_one() {
@@ -392,7 +405,7 @@ fn a_loop_of_several_queries_is_an_n_plus_one() {
     assert!(
         problem
             .query
-            .starts_with(r#"SELECT "active_storage_attachments".*"#),
+            .starts_with("SELECT * FROM active_storage_attachments "),
         "named after its smallest shape: {}",
         problem.query
     );
@@ -424,6 +437,7 @@ fn a_loop_is_named_the_same_whichever_record_it_is_caught_at() {
     assert_eq!(a.len(), 1);
     assert_eq!(b.len(), 1);
     assert_eq!(a[0].query, b[0].query);
+    assert_eq!(a[0].fingerprint, b[0].fingerprint);
 }
 
 #[test]
@@ -519,6 +533,109 @@ fn one_query_repeated_in_two_places_is_one_problem() {
     assert!((problems[0].duration_ms - 144.0).abs() < 0.01);
 }
 
+/// A view rendering each post's partial, which loads the post's author
+/// then the author's comments one by one.
+fn partial_n_plus_one(partial: &str, source: &str) -> Spans {
+    let mut spans = Spans::with_view();
+    let partial = spans.add(VIEW, "template.render_partial", partial, 0.0);
+    spans.add(&partial, "db.sql.active_record", source, 4.0);
+    (1..=6).for_each(|i| {
+        spans.add(&partial, "db.sql.active_record", &author(i), 12.0);
+    });
+    spans
+}
+
+#[test]
+fn an_n_plus_one_is_grouped_by_its_parent_and_queries_whatever_the_transaction() {
+    let found = partial_n_plus_one("posts/_post.html.erb", POSTS);
+    let fingerprint = found.fingerprint_in("PostsController#index");
+
+    assert_eq!(fingerprint, found.fingerprint_in("AuthorsController#show"));
+    // Another parent, or another query before the repeats, is another N+1.
+    let other_parent = partial_n_plus_one("feed/_entry.html.erb", POSTS);
+    assert_ne!(
+        fingerprint,
+        other_parent.fingerprint_in("PostsController#index")
+    );
+    let other_source = partial_n_plus_one(
+        "posts/_post.html.erb",
+        r#"SELECT "posts".* FROM "posts" WHERE "posts"."author_id" = 3"#,
+    );
+    assert_ne!(
+        fingerprint,
+        other_source.fingerprint_in("PostsController#index")
+    );
+}
+
+#[test]
+fn queries_straight_under_the_transaction_group_by_its_name() {
+    // Sentry hashes the transaction's own span by its name.
+    let mut spans = Spans::new();
+    spans.add(ROOT, "db.sql.active_record", POSTS, 4.0);
+    (1..=6).for_each(|i| {
+        spans.add(ROOT, "db.sql.active_record", &author(i), 12.0);
+    });
+
+    assert_ne!(
+        spans.fingerprint_in("FeedJob"),
+        spans.fingerprint_in("DigestJob")
+    );
+}
+
+#[test]
+fn one_query_repeated_under_two_parents_is_two_problems() {
+    let mut spans = Spans::with_view();
+    for partial in ["posts/_post.html.erb", "feed/_entry.html.erb"] {
+        let partial = spans.add(VIEW, "template.render_partial", partial, 0.0);
+        spans.add(&partial, "db.sql.active_record", POSTS, 4.0);
+        (1..=6).for_each(|i| {
+            spans.add(&partial, "db.sql.active_record", &author(i), 12.0);
+        });
+    }
+
+    let problems = spans.detect();
+
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert_eq!(problems[0].query, problems[1].query);
+    assert_ne!(problems[0].fingerprint, problems[1].fingerprint);
+}
+
+#[test]
+fn a_query_is_shaped_as_the_queries_tab_shapes_it() {
+    let mut spans = Spans::with_view();
+    spans.query(POSTS, 4.0);
+    (1..=6).for_each(|i| {
+        // MySQL reads a double quote as a string.
+        spans.add_with(
+            VIEW,
+            "db.sql.query",
+            &format!(r#"SELECT * FROM authors WHERE name = "author {i}""#),
+            12.0,
+            json!({ "db.system": "mysql" }),
+        );
+    });
+
+    let problems = spans.detect();
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].query, "SELECT * FROM authors WHERE name = %s");
+}
+
+#[test]
+fn commands_of_a_store_that_is_not_sql_are_compared_as_sent() {
+    let find = r#"{"find":"authors","filter":{"_id":"?"}}"#;
+    let mut spans = Spans::with_view();
+    spans.query(POSTS, 4.0);
+    (1..=6).for_each(|_| {
+        spans.add_with(VIEW, "db", find, 12.0, json!({ "db.system": "mongodb" }));
+    });
+
+    let problems = spans.detect();
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].query, find);
+}
+
 /// Three posts, each loading its author then the author's comments one
 /// by one: `[R, Q x 5]` three times, a plain N+1 inside a loop.
 fn loop_around_an_n_plus_one(record: &str, repeated: impl Fn(u32) -> String) -> Spans {
@@ -557,14 +674,14 @@ fn an_n_plus_one_inside_a_loop_is_counted_once() {
     let posts = r#"SELECT "posts".* FROM "posts" WHERE "posts"."id" = 1 LIMIT 1"#;
     let problems = loop_around_an_n_plus_one(posts, comments).detect();
     assert_counted_once(&problems);
-    assert!(problems[0].query.starts_with(r#"SELECT "comments""#));
+    assert!(problems[0].query.starts_with("SELECT * FROM comments "));
 
     // The other way round, the loop would be named after the record.
     let users =
         |id: u32| format!(r#"SELECT "users".* FROM "users" WHERE "users"."id" = {id} LIMIT 1"#);
     let problems = loop_around_an_n_plus_one(posts, users).detect();
     assert_counted_once(&problems);
-    assert!(problems[0].query.starts_with(r#"SELECT "users""#));
+    assert!(problems[0].query.starts_with("SELECT * FROM users "));
 }
 
 #[test]

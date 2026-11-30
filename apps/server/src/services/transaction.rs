@@ -1,17 +1,18 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
 use crate::config::NPlusOneConfig;
-use crate::db::dialect::{like_pattern, since_utc};
+use crate::db::dialect::{in_list, json_list, like_pattern, push_in_list, since_utc};
 use crate::db::payload::Stored;
 use crate::db::DbPool;
 use crate::digest::performance::grouping_key;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    SpanResponse, TransactionDetailResponse, TransactionPerformanceIssue, TransactionResponse,
+    OverviewFigures, SpanResponse, TimeBreakdownResponse, TransactionDetailResponse,
+    TransactionOverviewResponse, TransactionPerformanceIssue, TransactionResponse,
     TransactionStatsResponse, TransactionTimeseriesPoint,
 };
 use crate::routes::period::Window;
@@ -114,12 +115,20 @@ impl TransactionFilters {
             ("transaction_name", &self.name),
             ("op", &self.op),
             ("status", &self.status),
-            ("environment", &self.environment),
-            ("release", &self.release),
         ] {
             if let Some(value) = value {
                 qb.push(format!(" AND {column} = "))
                     .push_bind(value.clone());
+            }
+        }
+        // Several, comma-separated, are any of them.
+        for (column, value) in [
+            ("environment", &self.environment),
+            ("release", &self.release),
+        ] {
+            if let Some(list) = json_list(value.as_deref()) {
+                qb.push(" AND ");
+                push_in_list(qb, column, list);
             }
         }
         qb.push(" AND ")
@@ -538,7 +547,7 @@ impl TransactionService {
 
         let hashes: Vec<String> = problems
             .iter()
-            .map(|p| hash_grouping_key(&grouping_key(&transaction.transaction_name, &p.query)))
+            .map(|p| hash_grouping_key(&grouping_key(&p.fingerprint)))
             .collect();
         let mut query = QueryBuilder::<crate::db::Db>::new(
             "SELECT grouping_key_hash, issue_id FROM groupings WHERE project_id = ",
@@ -624,8 +633,8 @@ impl TransactionService {
         let like = filter.like();
         let row: (i64, f64) = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
             .bind(project_id)
-            .bind(filter.environment.as_deref())
-            .bind(filter.environment.as_deref())
+            .bind(filter.environments())
+            .bind(filter.environments())
             .bind(like.as_deref())
             .bind(like.as_deref())
             .fetch_one(pool)
@@ -678,8 +687,8 @@ impl TransactionService {
         let like = filter.like();
         let mut query = sqlx::query(sqlx::AssertSqlSafe(&*sql))
             .bind(project_id)
-            .bind(filter.environment.as_deref())
-            .bind(filter.environment.as_deref())
+            .bind(filter.environments())
+            .bind(filter.environments())
             .bind(like.as_deref())
             .bind(like.as_deref());
         if let Some((name, op)) = group {
@@ -753,8 +762,8 @@ impl TransactionService {
         let like = filter.like();
         let rows: Vec<(f64,)> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
             .bind(project_id)
-            .bind(filter.environment.as_deref())
-            .bind(filter.environment.as_deref())
+            .bind(filter.environments())
+            .bind(filter.environments())
             .bind(like.as_deref())
             .bind(like.as_deref())
             .bind(name)
@@ -783,19 +792,19 @@ impl TransactionService {
             "SELECT timestamp, duration_ms, status FROM transactions \
              WHERE project_id = $1 AND transaction_name = $2 \
                AND (op = $3 OR (op IS NULL AND $4 IS NULL)) \
-               AND duration_ms IS NOT NULL AND ($5 IS NULL OR environment = $6) AND {}",
+               AND duration_ms IS NOT NULL AND ($5 IS NULL OR {}) AND {}",
+            in_list("environment", 6),
             since_utc("timestamp", window.map(|w| w.start))
         );
-        let rows: Vec<(DateTime<Utc>, f64, Option<String>)> =
-            sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
-                .bind(project_id)
-                .bind(name)
-                .bind(op)
-                .bind(op)
-                .bind(environment)
-                .bind(environment)
-                .fetch_all(pool)
-                .await?;
+        let rows: Vec<Sample> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
+            .bind(project_id)
+            .bind(name)
+            .bind(op)
+            .bind(op)
+            .bind(json_list(environment))
+            .bind(json_list(environment))
+            .fetch_all(pool)
+            .await?;
 
         // All time: back to the oldest call, and never under a day.
         let window = window.unwrap_or_else(|| {
@@ -803,39 +812,305 @@ impl TransactionService {
             let oldest = rows.iter().map(|(ts, ..)| ts.timestamp()).min();
             Window::last_hours(oldest.map_or(24, |ts| ((now.timestamp() - ts) / 3600 + 1).max(24)))
         });
-        let now = window.end.timestamp();
-        let interval = bucket_secs(window.seconds());
-        let align = |ts: i64| ts.div_euclid(interval) * interval;
-        let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = BTreeMap::new();
-        let mut at = align(window.start.timestamp());
-        while at <= align(now) {
-            buckets.insert(at, (Vec::new(), 0));
-            at += interval;
+        Ok(series(&rows, window))
+    }
+
+    /// Where one endpoint's time goes over its latest calls in the window
+    /// (see [`TimeBreakdownResponse`]).
+    pub async fn breakdown(
+        pool: &DbPool,
+        project_id: i32,
+        name: &str,
+        op: Option<&str>,
+        filter: &StatsFilter,
+    ) -> AppResult<TimeBreakdownResponse> {
+        let sql = format!(
+            "SELECT id, start_timestamp, timestamp, trace_id, span_id FROM transactions \
+             WHERE project_id = $1 AND {} \
+               AND transaction_name = $6 AND (op = $7 OR (op IS NULL AND $8 IS NULL)) \
+             ORDER BY timestamp DESC LIMIT $9",
+            filter.condition()
+        );
+        type Call = (
+            Uuid,
+            DateTime<Utc>,
+            DateTime<Utc>,
+            Option<String>,
+            Option<String>,
+        );
+        let calls: Vec<Call> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
+            .bind(project_id)
+            .bind(filter.environments())
+            .bind(filter.environments())
+            .bind(None::<String>)
+            .bind(None::<String>)
+            .bind(name)
+            .bind(op)
+            .bind(op)
+            .bind(BREAKDOWN_SAMPLE)
+            .fetch_all(pool)
+            .await?;
+        if calls.is_empty() {
+            return Ok(TimeBreakdownResponse::default());
         }
-        for (timestamp, duration, status) in rows {
-            // A clock running ahead still counts, in the current bucket, as
-            // the stats count it.
-            let at = align(timestamp.timestamp().min(now));
-            if let Some((durations, failures)) = buckets.get_mut(&at) {
-                durations.push(duration);
-                *failures += i64::from(is_failure(status.as_deref()));
+
+        let mut query = QueryBuilder::new(
+            "SELECT transaction_id, op, start_timestamp, timestamp FROM spans \
+             WHERE start_timestamp IS NOT NULL AND timestamp IS NOT NULL \
+               AND transaction_id IN (",
+        );
+        let mut ids = query.separated(", ");
+        for (id, ..) in &calls {
+            ids.push_bind(*id);
+        }
+        query.push(")");
+        type TimedSpan = (Uuid, Option<String>, DateTime<Utc>, DateTime<Utc>);
+        let mut spans: Vec<TimedSpan> = query.build_query_as().fetch_all(pool).await?;
+        // A call made from a streamed segment has none of its own: its
+        // spans are the segment's ([`Self::add_segment`]), but for the root,
+        // which is the call itself. Sentry breaks a segment down the same way.
+        // One read per such call, 500 at most: join them if streamed segments
+        // ever make most calls.
+        let with_spans: HashSet<Uuid> = spans.iter().map(|(id, ..)| *id).collect();
+        for (id, _, _, trace_id, root) in &calls {
+            let (Some(trace_id), Some(root)) = (trace_id, root) else {
+                continue;
+            };
+            if with_spans.contains(id) {
+                continue;
+            }
+            let segment: Vec<(Option<String>, DateTime<Utc>, DateTime<Utc>)> =
+                sqlx::query_as(concat!(
+                    "SELECT op, start_timestamp, timestamp ",
+                    spans_of_segment!(),
+                    " AND span_id <> $3 AND start_timestamp IS NOT NULL \
+                     AND timestamp IS NOT NULL LIMIT $5"
+                ))
+                .bind(project_id)
+                .bind(trace_id)
+                .bind(root)
+                .bind(hex_id(root))
+                .bind(SEGMENT_SPANS)
+                .fetch_all(pool)
+                .await?;
+            spans.extend(
+                segment
+                    .into_iter()
+                    .map(|(op, start, end)| (*id, op, start, end)),
+            );
+        }
+        let mut by_call: HashMap<Uuid, Vec<(usize, i64, i64)>> = HashMap::new();
+        for (id, op, start, end) in spans {
+            if let Some(category) = span_category(op.as_deref()) {
+                by_call.entry(id).or_default().push((
+                    category,
+                    start.timestamp_micros(),
+                    end.timestamp_micros(),
+                ));
             }
         }
 
-        Ok(buckets
-            .into_iter()
-            .map(|(at, (mut durations, failures))| {
-                durations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                TransactionTimeseriesPoint {
-                    bucket: DateTime::from_timestamp(at, 0).unwrap_or_default(),
-                    count: durations.len() as i64,
-                    failures,
-                    p50_ms: percentile_cont(&durations, 0.50),
-                    p95_ms: percentile_cont(&durations, 0.95),
-                }
-            })
-            .collect())
+        // Microseconds per category, then all of them together.
+        // The duration in the same microseconds, so the parts add up to it.
+        let mut sums = [0i64; 5];
+        let mut total = 0i64;
+        for (id, start, end, ..) in &calls {
+            let (start, end) = (start.timestamp_micros(), end.timestamp_micros());
+            let spans = by_call.remove(id).unwrap_or_default();
+            let clamp = |s: &(usize, i64, i64)| (s.1.max(start), s.2.min(end));
+            for (category, sum) in sums.iter_mut().enumerate().take(4) {
+                *sum += covered(spans.iter().filter(|s| s.0 == category).map(clamp));
+            }
+            sums[4] += covered(spans.iter().map(clamp));
+            total += end - start;
+        }
+        let n = calls.len() as f64;
+        let avg = |micros: i64| micros as f64 / 1000.0 / n;
+        let avg_ms = avg(total);
+        Ok(TimeBreakdownResponse {
+            sampled: calls.len() as i64,
+            avg_ms,
+            db_ms: avg(sums[0]),
+            http_ms: avg(sums[1]),
+            cache_ms: avg(sums[2]),
+            template_ms: avg(sums[3]),
+            app_ms: (avg_ms - avg(sums[4])).max(0.0),
+        })
     }
+
+    /// The whole project over the filter's window, against the window of
+    /// the same length just before it, and the window's trend.
+    // Reads every sample of both windows and sums them here, as
+    // group_timeseries does; aggregate in SQL if a project's window ever
+    // holds millions of transactions.
+    pub async fn overview(
+        pool: &DbPool,
+        project_id: i32,
+        filter: &OverviewFilter,
+    ) -> AppResult<TransactionOverviewResponse> {
+        let window = filter.window;
+        let sql = format!(
+            "SELECT timestamp, duration_ms, status FROM transactions \
+             WHERE project_id = $1 AND duration_ms IS NOT NULL \
+               AND ($2 IS NULL OR {}) AND {} AND {}",
+            in_list("environment", 3),
+            filter.kind.condition(),
+            since_utc("timestamp", Some(window.previous().start))
+        );
+        let environments = json_list(filter.environment.as_deref());
+        let rows: Vec<Sample> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
+            .bind(project_id)
+            .bind(environments.as_deref())
+            .bind(environments.as_deref())
+            .fetch_all(pool)
+            .await?;
+
+        let (current, previous): (Vec<_>, Vec<_>) =
+            rows.into_iter().partition(|(at, ..)| *at >= window.start);
+        Ok(TransactionOverviewResponse {
+            series: series(&current, window),
+            current: figures(&current),
+            previous: figures(&previous),
+        })
+    }
+}
+
+/// A transaction as the trends read it: when it ended, how long it took
+/// and its trace status.
+pub(crate) type Sample = (DateTime<Utc>, f64, Option<String>);
+
+/// Samples bucket by bucket over `window`, every bucket present, oldest
+/// first: how many ran and failed, and their p50 and p95.
+pub(crate) fn series(rows: &[Sample], window: Window) -> Vec<TransactionTimeseriesPoint> {
+    let now = window.end.timestamp();
+    let interval = bucket_secs(window.seconds());
+    let align = |ts: i64| ts.div_euclid(interval) * interval;
+    let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = BTreeMap::new();
+    let mut at = align(window.start.timestamp());
+    while at <= align(now) {
+        buckets.insert(at, (Vec::new(), 0));
+        at += interval;
+    }
+    for (timestamp, duration, status) in rows {
+        // A clock running ahead still counts, in the current bucket, as
+        // the stats count it.
+        let at = align(timestamp.timestamp().min(now));
+        if let Some((durations, failures)) = buckets.get_mut(&at) {
+            durations.push(*duration);
+            *failures += i64::from(is_failure(status.as_deref()));
+        }
+    }
+
+    buckets
+        .into_iter()
+        .map(|(at, (mut durations, failures))| {
+            durations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            TransactionTimeseriesPoint {
+                bucket: DateTime::from_timestamp(at, 0).unwrap_or_default(),
+                count: durations.len() as i64,
+                failures,
+                p50_ms: percentile_cont(&durations, 0.50),
+                p95_ms: percentile_cont(&durations, 0.95),
+            }
+        })
+        .collect()
+}
+
+/// The latest calls a breakdown is read from: enough for a steady average,
+/// few enough that their spans are read in one go.
+const BREAKDOWN_SAMPLE: i64 = 500;
+
+/// A span's breakdown category by its op: database, outgoing HTTP, cache,
+/// templates; `None` for the rest, which counts as the app's own time.
+/// `view.*` is not rendering: Rails names its whole controller action
+/// `view.process_action.action_controller`, Django its view `view.render`.
+fn span_category(op: Option<&str>) -> Option<usize> {
+    let op = op?;
+    let is = |prefix: &str| op == prefix || op.starts_with(&format!("{prefix}."));
+    if is("db") {
+        Some(0)
+    } else if is("http") && op != "http.server" {
+        Some(1)
+    } else if is("cache") {
+        Some(2)
+    } else if is("template") {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+/// How long a set of intervals covers, overlaps counted once.
+fn covered(intervals: impl Iterator<Item = (i64, i64)>) -> i64 {
+    let mut intervals: Vec<_> = intervals.filter(|(s, e)| e > s).collect();
+    intervals.sort_unstable();
+    let mut total = 0;
+    let mut current: Option<(i64, i64)> = None;
+    for (s, e) in intervals {
+        match current {
+            Some((cs, ce)) if s <= ce => current = Some((cs, ce.max(e))),
+            _ => {
+                if let Some((cs, ce)) = current {
+                    total += ce - cs;
+                }
+                current = Some((s, e));
+            }
+        }
+    }
+    total + current.map_or(0, |(s, e)| e - s)
+}
+
+/// The figures of a window's samples.
+fn figures(rows: &[Sample]) -> OverviewFigures {
+    let mut durations: Vec<f64> = rows.iter().map(|(_, d, _)| *d).collect();
+    durations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let failures = rows
+        .iter()
+        .filter(|(.., s)| is_failure(s.as_deref()))
+        .count();
+    OverviewFigures {
+        count: rows.len() as i64,
+        failure_rate: if rows.is_empty() {
+            0.0
+        } else {
+            failures as f64 / rows.len() as f64
+        },
+        p50_ms: percentile_cont(&durations, 0.50),
+        p95_ms: percentile_cont(&durations, 0.95),
+    }
+}
+
+/// Which transactions a read counts: all of them, the web requests a
+/// server answers, or the background jobs a worker runs.
+#[derive(Debug, Default, Clone, Copy, serde::Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum TransactionKind {
+    #[default]
+    All,
+    /// `http.server`, the one op Sentry's backend overview counts as a request.
+    Web,
+    /// Any `queue.*` op: `queue.process`, `queue.task.celery` and the like.
+    Jobs,
+}
+
+impl TransactionKind {
+    /// Its condition on `op`, as SQL.
+    fn condition(self) -> &'static str {
+        match self {
+            Self::All => "1 = 1",
+            Self::Web => "op = 'http.server'",
+            Self::Jobs => "op LIKE 'queue.%'",
+        }
+    }
+}
+
+/// What narrows the overview.
+#[derive(Debug, Clone)]
+pub struct OverviewFilter {
+    pub environment: Option<String>,
+    pub window: Window,
+    pub kind: TransactionKind,
 }
 
 /// Builds one group's response from a row whose percentiles were already
@@ -845,12 +1120,12 @@ impl TransactionService {
 /// A failed sample: a trace status other than the ones Sentry counts as
 /// neither a success nor a failure (`ok`, `cancelled`, `unknown`), so the
 /// **Failures** figures match Sentry's for the same data. As SQL, [`FAILS`].
-pub(crate) fn is_failure(status: Option<&str>) -> bool {
+fn is_failure(status: Option<&str>) -> bool {
     status.is_some_and(|s| !matches!(s, "ok" | "cancelled" | "unknown"))
 }
 
 /// How many samples failed, as an aggregate.
-pub(crate) const FAILS: &str = "SUM(CASE WHEN status IS NOT NULL AND status NOT IN ('ok', 'cancelled', 'unknown') THEN 1 ELSE 0 END)";
+const FAILS: &str = "SUM(CASE WHEN status IS NOT NULL AND status NOT IN ('ok', 'cancelled', 'unknown') THEN 1 ELSE 0 END)";
 
 /// How the endpoints are ranked.
 #[derive(Debug, Default, Clone, Copy, serde::Deserialize, PartialEq, Eq, schemars::JsonSchema)]
@@ -879,28 +1154,6 @@ impl StatsSort {
     }
 }
 
-/// Web requests or background jobs, by the transaction's op: a job's is
-/// `queue.*` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`...),
-/// as Sentry's queue module reads it. Anything else is a request, a page
-/// load included.
-#[derive(Debug, Clone, Copy, serde::Deserialize, PartialEq, Eq, schemars::JsonSchema)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum TransactionKind {
-    Web,
-    Background,
-}
-
-impl TransactionKind {
-    /// The transactions of this kind, as a condition on their `op`.
-    pub(crate) fn condition(self) -> &'static str {
-        match self {
-            Self::Web => "(op IS NULL OR op NOT LIKE 'queue.%')",
-            Self::Background => "op LIKE 'queue.%'",
-        }
-    }
-}
-
 /// What narrows the endpoint stats.
 #[derive(Debug, Default, Clone)]
 pub struct StatsFilter {
@@ -909,24 +1162,26 @@ pub struct StatsFilter {
     pub window: Option<Window>,
     /// Keeps the endpoints whose name contains it, ignoring case.
     pub query: Option<String>,
-    /// Only web requests or only background jobs.
-    pub kind: Option<TransactionKind>,
     pub sort: StatsSort,
+    pub kind: TransactionKind,
 }
 
 impl StatsFilter {
-    /// The condition after `project_id = $1`, binding `$2..=$5`: environment
-    /// twice and [`Self::like`] twice.
+    /// The condition after `project_id = $1`, binding `$2..=$5`: the
+    /// environments ([`Self::environments`]) twice and [`Self::like`] twice.
     fn condition(&self) -> String {
         format!(
-            "duration_ms IS NOT NULL AND ($2 IS NULL OR environment = $3) \
-             AND ($4 IS NULL OR LOWER(transaction_name) LIKE $5 ESCAPE '\\') AND {}{}",
+            "duration_ms IS NOT NULL AND ($2 IS NULL OR {}) \
+             AND ($4 IS NULL OR LOWER(transaction_name) LIKE $5 ESCAPE '\\') AND {} AND {}",
+            in_list("environment", 3),
             since_utc("timestamp", self.window.map(|w| w.start)),
-            match self.kind {
-                Some(kind) => format!(" AND {}", kind.condition()),
-                None => String::new(),
-            }
+            self.kind.condition()
         )
+    }
+
+    /// The environments, comma-separated, as the JSON list `in_list` binds.
+    fn environments(&self) -> Option<String> {
+        json_list(self.environment.as_deref())
     }
 
     /// The query as a LIKE pattern, its own `%`, `_` and `\` taken literally.

@@ -1020,14 +1020,16 @@ impl ErrorProcessor {
         // window is full. Dropping here skips the write lock and the rows a
         // rollback would undo; the quota in the transaction stays the one
         // that decides a race. An event already stored is a replay, not a
-        // new event: it goes on to the transaction, which finds it.
-        if RateLimitService::check_quota(
-            &installation_quota,
-            &project,
-            &self.rate_limit_config,
-            Default::default(),
-        )
-        .is_some()
+        // new event: it goes on to the transaction, which finds it. An N+1
+        // occurrence is not counted: its transaction was not either.
+        if occurrence.is_none()
+            && RateLimitService::check_quota(
+                &installation_quota,
+                &project,
+                &self.rate_limit_config,
+                Default::default(),
+            )
+            .is_some()
             && !check!(EventService::exists(pool, project_id, event_id).await)
         {
             return match self.drop_rate_limited(pool, project_id, event_id).await {
@@ -1038,7 +1040,7 @@ impl ErrorProcessor {
 
         // Calculate grouping key and hash. Every feedback is its own issue:
         // Sentry gives each one a random fingerprint. An N+1 groups by its
-        // transaction and query.
+        // fingerprint.
         let grouping_key = match (&feedback, &occurrence) {
             (Some(_), _) => format!("feedback:{}", event_id.simple()),
             (None, Some(occurrence)) => occurrence.grouping_key.clone(),

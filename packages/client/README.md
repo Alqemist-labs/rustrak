@@ -379,6 +379,8 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `logs.attributeValues({ path })` | `GET /api/projects/{project_id}/logs/attributes/{key}/values` | Lists the values a string attribute takes in a project's recent logs, the most common first. |
+| `logs.attributes({ path })` | `GET /api/projects/{project_id}/logs/attributes` | Lists the attributes a project's recent logs carry, each with its type, for the search to offer as filters. |
 | `logs.get({ path })` | `GET /api/projects/{project_id}/logs/{log_id}` | Returns one of a project's logs, wherever it falls in the list. |
 | `logs.list({ path, query? })` | `GET /api/projects/{project_id}/logs` | Lists logs for a project with offset-based pagination (newest first by log timestamp), optionally filtered by level, trace id, message and window. |
 | `logs.volume({ path, query? })` | `GET /api/projects/{project_id}/logs/volume` | Counts a project's logs per level over time, with the list's filters. |
@@ -412,15 +414,6 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | `oauth.getAuthorization({ query })` | `GET /api/oauth/authorize` | Verifies an authorization request and says who is asking. |
 | `oauth.listGrants()` | `GET /api/oauth/grants` | Lists the assistants connected to the signed-in user's account. |
 | `oauth.revokeGrant({ path })` | `DELETE /api/oauth/grants/{id}` | Disconnects an assistant: its tokens stop working at once. |
-
-### Performance
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `performance.getBreakdown({ path, query? })` | `GET /api/projects/{project_id}/performance/breakdown` | Returns where the transactions' time goes over the window and bucket by bucket: database, outgoing HTTP, cache, template rendering and the rest, measured on a sample of up to 2000 transactions (`sampled` of `count`). |
-| `performance.getOverview({ path, query? })` | `GET /api/projects/{project_id}/performance` | Returns the project's transactions over the window at a glance: how many ran, their p50 and p95, how many failed, the same for the window of the same length before it, and the trend bucket by bucket. |
-| `performance.getQuery({ path, query? })` | `GET /api/projects/{project_id}/performance/queries/{query_id}` | Returns one database statement shape over the window: its figures with p50 and p95, the slowest call's statement, its trend, the endpoints and jobs it runs in and its slowest calls with their transactions. |
-| `performance.listQueries({ path, query? })` | `GET /api/projects/{project_id}/performance/queries` | Returns the database statements of the window grouped by shape (the same SQL with different values is one), with their calls, time, mean, slowest call and share of all database time, ranked by `sort`. |
 
 ### Projects
 
@@ -586,12 +579,16 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | Method | Endpoint | Description |
 |---|---|---|
 | `transactions.get({ path })` | `GET /api/projects/{project_id}/transactions/{transaction_id}` | Returns a single transaction with its full Sentry payload (spans, contexts, measurements, tags) for the performance detail view. |
+| `transactions.getOverview({ path, query? })` | `GET /api/projects/{project_id}/transactions/overview` | Returns how the project is doing over a window: calls, failure rate, p50 and p95 against the window of the same length just before it, and the window's trend bucket by bucket. |
 | `transactions.getPerformanceIssues({ path })` | `GET /api/projects/{project_id}/transactions/{transaction_id}/performance-issues` | Lists the N+1 queries of a transaction, with the spans they repeat and the performance issue each one is grouped in. |
+| `transactions.getQuery({ path, query? })` | `GET /api/projects/{project_id}/transactions/queries/{group}` | Returns one query shape over a window: how often it ran, its average and p95, its trend, the endpoints and jobs it runs in and its slowest calls. |
 | `transactions.getSpans({ path })` | `GET /api/projects/{project_id}/transactions/{transaction_id}/spans` | Returns the indexed spans extracted from a transaction, ordered for the waterfall view (by start_timestamp ascending). |
 | `transactions.getStatGroup({ path, query })` | `GET /api/projects/{project_id}/transactions/stats/group` | Returns the aggregate stats for a single transaction group — a direct lookup so the summary header works regardless of how many groups the project has. |
+| `transactions.getStatGroupBreakdown({ path, query })` | `GET /api/projects/{project_id}/transactions/stats/group/breakdown` | Returns where one endpoint's time goes, averaged per call over its latest calls in the window: database, outgoing HTTP, cache, templates and the app's own code. |
 | `transactions.getStatGroupTimeseries({ path, query })` | `GET /api/projects/{project_id}/transactions/stats/group/timeseries` | Returns one endpoint's trend over the window, every bucket present: how often it ran and failed, and its p50 and p95. |
 | `transactions.getStats({ path, query? })` | `GET /api/projects/{project_id}/transactions/stats` | Returns paginated aggregate performance stats (count, time spent, p50/p95/p99 latency, failure rate) grouped by transaction name + op, the most time spent first unless `sort` asks otherwise. |
 | `transactions.list({ path, query? })` | `GET /api/projects/{project_id}/transactions` | Lists transactions for a project with offset-based pagination (newest or slowest first), over a window of 90 days at most. |
+| `transactions.listQueries({ path, query? })` | `GET /api/projects/{project_id}/transactions/queries` | Lists the database queries of a window grouped by their shape (values, comments and layout taken out), the most time spent in the database first, with how often each ran, its average, its slowest run and its share of that time. |
 
 ### Web Vitals
 

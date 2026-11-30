@@ -28,7 +28,11 @@ export function NPlusOnePanel({
       </header>
       <ul className="flex flex-col gap-4">
         {issues.map((issue) => (
-          <li key={issue.query} className="flex min-w-0 flex-col gap-2">
+          // One query can repeat under two parents: its spans tell them apart.
+          <li
+            key={issue.offender_span_ids[0]}
+            className="flex min-w-0 flex-col gap-2"
+          >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta">
               <Tag tone="warning" variant="soft">
                 {t('mark')}

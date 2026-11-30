@@ -7,7 +7,7 @@ const occurrence = (evidence: Record<string, unknown>) => ({
   occurrence: {
     type: 'n_plus_one_db',
     title: 'N+1 Query',
-    subtitle: 'SELECT * FROM authors WHERE id = ?',
+    subtitle: 'SELECT * FROM authors WHERE id = %s',
     evidence,
   },
 });
@@ -26,10 +26,10 @@ describe('readNPlusOne', () => {
           transaction_id: '0f4c1b3e-0000-4000-8000-000000000001',
           transaction_duration_ms: 400,
           op: 'db.sql.active_record',
-          query: 'SELECT * FROM authors WHERE id = ?',
+          query: 'SELECT * FROM authors WHERE id = %s',
           pattern: [
-            'SELECT * FROM authors WHERE id = ?',
-            'SELECT COUNT(*) FROM posts WHERE author_id = ?',
+            'SELECT * FROM authors WHERE id = %s',
+            'SELECT COUNT(*) FROM posts WHERE author_id = %s',
           ],
           parent_span: 'view.process_action - PostsController#index',
           repeats: 12,
@@ -37,10 +37,10 @@ describe('readNPlusOne', () => {
         }),
       ),
     ).toEqual({
-      query: 'SELECT * FROM authors WHERE id = ?',
+      query: 'SELECT * FROM authors WHERE id = %s',
       pattern: [
-        'SELECT * FROM authors WHERE id = ?',
-        'SELECT COUNT(*) FROM posts WHERE author_id = ?',
+        'SELECT * FROM authors WHERE id = %s',
+        'SELECT COUNT(*) FROM posts WHERE author_id = %s',
       ],
       op: 'db.sql.active_record',
       repeats: 12,
@@ -54,8 +54,8 @@ describe('readNPlusOne', () => {
 
   it('falls back to the subtitle and a one-query pattern', () => {
     const read = readNPlusOne(occurrence({ repeats: 'many' }));
-    expect(read?.query).toBe('SELECT * FROM authors WHERE id = ?');
-    expect(read?.pattern).toEqual(['SELECT * FROM authors WHERE id = ?']);
+    expect(read?.query).toBe('SELECT * FROM authors WHERE id = %s');
+    expect(read?.pattern).toEqual(['SELECT * FROM authors WHERE id = %s']);
     expect(read?.repeats).toBe(0);
     expect(read?.transactionId).toBeNull();
     expect(read?.transactionDurationMs).toBeNull();

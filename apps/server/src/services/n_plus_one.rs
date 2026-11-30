@@ -14,13 +14,24 @@
 //!
 //! Either is reported only when the repeated spans took
 //! [`NPlusOneConfig::min_duration_ms`] or more. Two queries are the same
-//! when their [`fingerprint`]s are, so values written inline (`"id" = 42`)
-//! do not make a new query.
+//! when their shapes are ([`query_shape`], what `spans.query_group` stores),
+//! so values written inline (`"id" = 42`) do not make a new query.
+//!
+//! An N+1 is grouped as Sentry groups it ([`Problem::fingerprint`]): by the
+//! op and hash of the span the queries run under and the hashes of the
+//! queries, not by the transaction's name. A span's hash is the group of
+//! its shape, or of its description when it is not a query; the
+//! transaction's own span hashes its name, as in Sentry
+//! (`get_transaction_span_group`), so queries run straight under it still
+//! group per transaction.
 //!
 //! Where it departs from Sentry:
 //!
 //! - Sentry compares query hashes, and the repeats pass the descriptions
 //!   too, so there a value written inline makes a new query.
+//! - A cycle is fingerprinted by the smallest shape among its queries, where
+//!   Sentry takes the first query it caught: the same loop caught one record
+//!   later is the same issue.
 //! - A cycle whose only common parent is the transaction itself is reported
 //!   (Sentry looks the parent up among the child spans and never finds the
 //!   root, which leaves background jobs out).
@@ -35,19 +46,21 @@
 //! - Sentry's rule that a cycle never starts at a Prisma `serialize` span is
 //!   not applied.
 //! - Sentry's extra rules for MongoDB spans, which read the description
-//!   Relay rewrites (`sentry_tags`), are not applied.
+//!   Relay rewrites (`sentry_tags`), are not applied: a command of a store
+//!   that is not SQL is compared by its description as the SDK sent it.
 //! - A connection span is never the query before a run of repeats.
 //! - A loop whose only database spans are `db.cursor` is not reported.
 //! - Redis commands do not count toward a loop's share of query time.
 //!
-//! The cost is linear in the number of spans: each is fingerprinted once,
+//! The cost is linear in the number of spans: each is shaped once,
 //! and the cycle search compares integer keys within a window of
 //! [`MAX_CYCLE_LENGTH`].
 
 use crate::config::NPlusOneConfig;
-use crate::services::sql_fingerprint::fingerprint;
+use crate::services::query_shape;
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// The longest cycle of spans the cycle pass looks for (Sentry's
@@ -91,6 +104,8 @@ pub struct Span {
     pub cached: bool,
     /// A Redis command, which Sentry never counts as a query.
     pub redis: bool,
+    /// `db.system` in its data, as [`query_shape::of_span`] reads it.
+    pub db_system: Option<String>,
 }
 
 /// One transaction's spans and its root, the trace context.
@@ -176,6 +191,13 @@ impl Span {
             cached,
             redis,
             cache_key,
+            // As the span processor reads it, so a shape here is the one
+            // stored: `db.system` is the older name of `db.system.name`.
+            db_system: span
+                .get("data")
+                .and_then(|d| d.get("db.system").or_else(|| d.get("db.system.name")))
+                .and_then(Value::as_str)
+                .map(str::to_string),
         })
     }
 }
@@ -269,6 +291,10 @@ pub struct Problem {
     pub op: String,
     /// Every query shape of the loop, in order: one for a plain N+1.
     pub pattern: Vec<String>,
+    /// What the N+1 is grouped by, whatever transaction it was found in:
+    /// the parent span's op and hash and the hashes of the queries.
+    #[serde(skip)]
+    pub fingerprint: String,
     /// The span the queries run under.
     pub parent_span_id: String,
     /// That span as Sentry shows it, `op - description`.
@@ -285,7 +311,7 @@ pub struct Problem {
     pub duration_ms: f64,
 }
 
-/// The N+1 queries of `trace`, at most one per query shape, the slowest
+/// The N+1 queries of `trace`, at most one per fingerprint, the slowest
 /// first.
 pub fn detect(trace: &Trace, config: &NPlusOneConfig) -> Vec<Problem> {
     let walk = Walk::new(trace);
@@ -298,11 +324,14 @@ pub fn detect(trace: &Trace, config: &NPlusOneConfig) -> Vec<Problem> {
         .collect();
     found.extend(loops);
 
-    // One per shape: the same loop met twice in a transaction is one N+1,
-    // described by its slowest run.
+    // One per fingerprint: the same loop met twice under the same kind of
+    // parent is one N+1, described by its slowest run.
     let mut merged: Vec<Problem> = Vec::new();
     for mut problem in found {
-        match merged.iter_mut().find(|p| p.query == problem.query) {
+        match merged
+            .iter_mut()
+            .find(|p| p.fingerprint == problem.fingerprint)
+        {
             Some(existing) => {
                 if problem.duration_ms > existing.duration_ms {
                     std::mem::swap(existing, &mut problem);
@@ -372,7 +401,7 @@ impl<'a> Walk<'a> {
             let connection =
                 span.op.starts_with("db") && CONNECTION_DESCRIPTIONS.contains(&description);
             let shape = (db && !connection && !description.is_empty())
-                .then(|| intern(format!("{}\u{0}{}", span.op, fingerprint(description))));
+                .then(|| intern(format!("{}\u{0}{}", span.op, shape_of(span))));
             let key = if span.op.is_empty() {
                 None
             } else if span.op.starts_with("db") {
@@ -412,11 +441,38 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// A shape as reported: the fingerprint, without the op it was keyed with.
+    /// A shape as reported, without the op it was keyed with.
     fn shape(&self, id: u32) -> &str {
         let text = &self.shapes[id as usize];
         text.split_once('\u{0}')
             .map_or(text.as_str(), |(_, shape)| shape)
+    }
+
+    /// The parent span's op and hash, the first half of a fingerprint. The
+    /// transaction's own span hashes its name.
+    fn parent_key(&self, span_id: &str) -> (&str, String) {
+        if self.trace.root_span_id.as_deref() == Some(span_id) {
+            return (&self.trace.root_op, hash(&self.trace.root_description));
+        }
+        self.by_id
+            .get(span_id)
+            .map_or(("", hash("")), |span| (&span.op, hash(&shape_of(span))))
+    }
+
+    /// The fingerprint of the N+1 `kind` found under `parent_span_id` with
+    /// the query shapes `queries`: Sentry's `_fingerprint`.
+    fn fingerprint(&self, kind: &str, parent_span_id: &str, queries: &[u32]) -> String {
+        let (parent_op, parent_hash) = self.parent_key(parent_span_id);
+        let mut digest = Sha256::new()
+            .chain_update(kind)
+            .chain_update([0])
+            .chain_update(parent_op)
+            .chain_update([0])
+            .chain_update(parent_hash);
+        for &query in queries {
+            digest.update(hash(self.shape(query)));
+        }
+        hex::encode(&digest.finalize()[..16])
     }
 
     /// A parent span as Sentry's evidence shows it.
@@ -428,6 +484,21 @@ impl<'a> Walk<'a> {
             label(&span.op, span.description.as_deref().unwrap_or(""))
         })
     }
+}
+
+/// What a span is compared by: its query shape, or its description when
+/// it is not a query the Queries tab would list (another kind of span, or a
+/// command of a store that is not SQL).
+fn shape_of(span: &Span) -> String {
+    let description = span.description.as_deref().unwrap_or("").trim();
+    query_shape::of_span(Some(&span.op), Some(description), span.db_system.as_deref())
+        .unwrap_or_else(|| description.to_string())
+}
+
+/// A span's hash, 16 hex digits: its [`query_shape::group_of`], the number
+/// `spans.query_group` holds for a query.
+fn hash(text: &str) -> String {
+    format!("{:016x}", query_shape::group_of(text))
 }
 
 fn label(op: &str, description: &str) -> String {
@@ -531,7 +602,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
         };
         // The source needs a query, the repeats a whole one: a cut
         // description could hide a difference.
-        if run.len() < config.min_repeats || source.shape.is_none() || !first.complete {
+        if run.len() < config.min_repeats || !first.complete {
             return;
         }
         let duration_ms = covered_ms(run.iter().map(|s| s.span));
@@ -541,7 +612,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
         let Some(parent_span_id) = source.span.parent_span_id.clone() else {
             return;
         };
-        let Some(shape) = first.shape else {
+        let (Some(source_shape), Some(shape)) = (source.shape, first.shape) else {
             return;
         };
         let query = walk.shape(shape).to_string();
@@ -549,6 +620,7 @@ fn repeats(walk: &Walk, config: &NPlusOneConfig) -> Vec<Problem> {
             pattern: vec![query.clone()],
             query,
             op: first.span.op.clone(),
+            fingerprint: walk.fingerprint("n+1", &parent_span_id, &[source_shape, shape]),
             parent_span: walk.parent_label(&parent_span_id),
             parent_span_id,
             cause_span_ids: vec![source.span.span_id.clone()],
@@ -737,6 +809,7 @@ fn cycle_problem(
         query: walk.shape(named).to_string(),
         op,
         pattern: shapes.iter().map(|&s| walk.shape(s).to_string()).collect(),
+        fingerprint: walk.fingerprint("mn+1", parent_span_id, &[named]),
         parent_span: walk.parent_label(parent_span_id),
         parent_span_id: parent_span_id.to_string(),
         cause_span_ids: queries.iter().map(|s| s.span.span_id.clone()).collect(),

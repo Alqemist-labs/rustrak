@@ -26,7 +26,7 @@ import {
 } from '@/shared/lib/period';
 import { searchOneOf } from '@/shared/lib/search-params';
 import {
-  filterValue,
+  filterList,
   pageBeyondEnd,
   type TableSearch,
   tableSearch,
@@ -55,7 +55,7 @@ function releasesList(projectId: number, search: ReleasesSearch) {
   const query = table.read(search);
   const period = search.period ?? DEFAULT_PERIOD;
   return releaseQueries.list(projectId, {
-    environment: filterValue(query, 'environment'),
+    environment: filterList(query, 'environment'),
     query: query.search || undefined,
     period: apiPeriod(period),
     page: query.pagination.pageIndex + 1,
@@ -165,13 +165,9 @@ function ReleasesScreen({
   const navigate = Route.useNavigate();
   const query = table.read(search);
   const period = search.period ?? DEFAULT_PERIOD;
-  const latest = useLatestRelease(
-    projectId,
-    filterValue(query, 'environment'),
-    {
-      enabled: !!project,
-    },
-  );
+  const latest = useLatestRelease(projectId, filterList(query, 'environment'), {
+    enabled: !!project,
+  });
 
   // What the bar can suggest; not the list, so the list does not wait for
   // it, and no suggestions while it loads or when it fails.
@@ -233,7 +229,7 @@ function ReleasesScreen({
               })
             }
             scope={{
-              environment: filterValue(query, 'environment'),
+              environment: filterList(query, 'environment'),
               period: search.period,
             }}
             period={

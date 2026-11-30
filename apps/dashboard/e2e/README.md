@@ -54,8 +54,14 @@ watching that test, and only that test, go red.
 | **Everything else an SDK sends** | | |
 | A release lists the issues first seen in it | `telemetry` | The release page reading another release |
 | A transaction shows its duration and opens its spans | `telemetry` | Samples filtered away |
+| Jobs narrows the performance figures and endpoints, after a reload too | `telemetry` | The kind not sent to one of the two reads |
+| The Queries tab groups a query run with other values, keeps the tab after a reload and opens where it runs | `telemetry` | The tab not read back from the URL, or a row opening the wrong query |
+| The overview lists the queries that take the most time, and one opens its page | `telemetry` | The panel reading nothing, or a row opening the wrong query |
+| The Queries tab ranks by the slowest run when the address asks for it | `telemetry` | The sort dropped before it reaches the API |
 | Logs can be searched by message | `telemetry` | The search ignored |
 | Logs narrowed to one environment stay narrowed after a reload, and a line opens in place with its attributes | `telemetry` | The environment not sent to the API |
+| A long log attribute opens in full from its row, line breaks kept | `telemetry` | A stack trace cut to one line with an ellipsis (#649) |
+| Opening another log line keeps it where it was clicked, with one open above it | `telemetry` | The router's scroll restoration moving the list on `?selected=` |
 | Resolved feedback leaves the inbox | `telemetry` | Feedback muted instead of resolved |
 | A failed check-in through the page's URL marks the monitor failing | `crons` | A failed run reported as OK |
 | A new-issue alert POSTs to its webhook | `alerts` | An alert saved without its channel |

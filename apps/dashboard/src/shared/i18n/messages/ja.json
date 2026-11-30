@@ -269,7 +269,12 @@
     "span": "スパン",
     "sameTrace": "このトレースのログ",
     "level": "レベル",
-    "search": "メッセージを検索、または level: や trace: でフィルター",
+    "search": "メッセージを検索、または level:、trace:、属性:値 でフィルター",
+    "attributeTypes": {
+      "string": "文字列",
+      "number": "数値",
+      "boolean": "真偽値"
+    },
     "volume": "レベル別のログ推移",
     "count": "{count} 件のログ",
     "levels": {
@@ -1928,6 +1933,11 @@
         "recent": "最近のアクティビティ",
         "oldest": "古い順",
         "name": "名前"
+      },
+      "layout": {
+        "label": "表示",
+        "cards": "カード",
+        "list": "リスト"
       }
     },
     "newProject": {
@@ -1962,8 +1972,6 @@
       "eventsInWindow": "この期間内のイベント {count} 件",
       "thisPeriod": "今期",
       "previousPeriod": "前期",
-      "sinceDeploy": "このデプロイ以降",
-      "beforeDeploy": "このデプロイ前",
       "levelError": "エラー",
       "levelWarning": "警告",
       "levelInfo": "情報",
@@ -1986,17 +1994,19 @@
         "14d": "過去 14 日間",
         "30d": "過去 30 日間",
         "90d": "過去 90 日間",
+        "all": "全期間",
+        "allShort": "すべて",
         "release": "最新リリース以降",
         "releaseOf": "{version} 以降",
         "releaseNone": "リリースはまだありません",
         "releaseTooOld": "最新リリースは 90 日以上前のものです",
         "releaseFallback": "90d、リリースなし",
-        "releaseDeployed": "{day} {time} にデプロイ",
-        "all": "全期間",
-        "allShort": "すべて"
+        "releaseDeployed": "{day} {time} にデプロイ"
       },
       "environment": "環境",
-      "release": "リリース"
+      "release": "リリース",
+      "sinceDeploy": "このデプロイ以降",
+      "beforeDeploy": "このデプロイ前"
     },
     "issues": {
       "title": "イシュー",
@@ -2145,11 +2155,6 @@
       "back": "一覧に戻る"
     },
     "spanCount": "{count} 件のスパン",
-    "query": {
-      "meta": {
-        "title": "クエリ | パフォーマンス | Rustrak"
-      }
-    },
     "releaseMarker": "{version} · {day} {time} にデプロイ"
   },
   "settings": {
@@ -2271,7 +2276,7 @@
         "step2": "アシスタントに MCP サーバーまたはカスタムコネクタとして追加します。",
         "step3": "求められたら Rustrak にログインし、アクセスを承認します。",
         "note": "あなたと同じ権限で動作します。「接続済みアシスタント」からいつでも切断できます。",
-        "needsPublicUrl": "ログインはオフです：サーバーの PUBLIC_URL に、アシスタントがアクセスするアドレス（例：https://rustrak.example.com）を設定して再起動してください。それまでは API トークンをご利用ください。"
+        "needsPublicUrl": "ログインはオフです：サーバーの DASHBOARD_URL または PUBLIC_URL に、アシスタントがアクセスするアドレス（例：https://rustrak.example.com）を設定して再起動してください。それまでは API トークンをご利用ください。"
       },
       "token": {
         "title": "API トークン",
@@ -2312,7 +2317,7 @@
         "enable": "オンにする",
         "connect": "アシスタントを接続",
         "webHint": "カスタムコネクタを追加し、上記の URL を貼り付けます。Rustrak にログインして承認します。",
-        "tokenHint": "このサーバーには PUBLIC_URL が設定されていないため、アシスタントは API トークンで接続します。",
+        "tokenHint": "このサーバーには DASHBOARD_URL も PUBLIC_URL も設定されていないため、アシスタントは API トークンで接続します。",
         "help": "仕組み",
         "helpTitle": "2 つの接続方法",
         "helpIntro": "両方を同時に使えます：アシスタントが対応している方をご利用ください。",
@@ -2324,7 +2329,7 @@
         "token1": "スクリプト、CI、ログインできないクライアント",
         "token2": "クライアントにトークンを貼り付けます",
         "token3": "トークンを取り消すと切断されます",
-        "publicUrl": "ログインには PUBLIC_URL が必要です：このサーバーにアクセスするアドレスです。",
+        "publicUrl": "ログインには DASHBOARD_URL または PUBLIC_URL が必要です：このサーバーにアクセスするアドレスです。",
         "tokenSetup": "トークンでセットアップ"
       }
     },
@@ -2949,7 +2954,6 @@
     "columns": {
       "endpoint": "エンドポイント",
       "timeSpent": "所要時間",
-      "timeSpentOf": "所要時間（{kind}）",
       "calls": "呼び出し",
       "avg": "平均",
       "failures": "失敗",
@@ -2985,7 +2989,20 @@
       "duration": "所要時間",
       "release": "リリース",
       "status": "ステータス",
-      "when": "日時"
+      "when": "日時",
+      "breakdown": {
+        "title": "時間の内訳",
+        "hint": "スパンの種類別に見た平均的な呼び出し",
+        "empty": "この期間に呼び出しはありません",
+        "sampled": "期間内の直近 {count} 件の呼び出しから",
+        "parts": {
+          "db": "データベース",
+          "http": "外部 HTTP",
+          "cache": "キャッシュ",
+          "template": "テンプレート",
+          "app": "アプリケーションコード"
+        }
+      }
     },
     "transaction": {
       "unnamed": "（名前なし）",
@@ -3015,81 +3032,63 @@
         "openIssue": "イシューを開く"
       }
     },
-    "tabs": {
-      "overview": "概要",
-      "endpoints": "エンドポイント",
-      "queries": "クエリ"
-    },
     "overview": {
-      "throughput": "スループット",
-      "perMinute": "{rate}/分",
-      "previous": "前期：{value}",
-      "previousRelease": "このデプロイ前：{value}",
-      "failureRate": "失敗率",
-      "responseTime": "応答時間",
-      "breakdown": "時間の内訳",
-      "breakdownHint": "各区間の平均的なトランザクションと、その時間の使われ方",
-      "breakdownSampled": "各区間の平均的なトランザクション（{count, number} 件中 {sampled, number} 件で計測）",
-      "categories": {
-        "database_ms": "データベース",
-        "http_ms": "外部 HTTP",
-        "cache_ms": "キャッシュ",
-        "view_ms": "テンプレート",
-        "other_ms": "アプリケーションコード"
-      },
-      "endpoint": "名前",
-      "query": "クエリ",
-      "impact": "データベース時間",
-      "mean": "平均",
-      "noQueries": "この期間にデータベースクエリはありません",
-      "topWeb": "Web リクエスト",
-      "topJobs": "バックグラウンドジョブ",
-      "topHint": "合計所要時間が長い順",
-      "noWeb": "この期間に Web リクエストはありません",
-      "noJobs": "この期間にバックグラウンドジョブはありません",
-      "topQueries": "クエリ",
-      "topQueriesHint": "合計データベース時間が長い順",
-      "allQueries": "すべてのクエリ",
+      "title": "概要",
+      "kind": "トランザクション",
       "kinds": {
-        "label": "トランザクション",
         "all": "すべて",
         "web": "Web",
-        "background": "ジョブ"
+        "jobs": "ジョブ"
       },
-      "windowSplit": "期間全体："
+      "callsPerMinute": "1分あたりの呼び出し",
+      "failures": "失敗",
+      "vsPrevious": "前の期間比 {change}",
+      "vsPreviousRelease": "このデプロイ前比 {change}",
+      "points": "{change} ポイント",
+      "noPrevious": "まだ比較できるデータがありません",
+      "latencyHint": "すべての呼び出しの p50 と p95",
+      "callsHint": "実行回数と失敗回数",
+      "ranking": {
+        "all": "エンドポイントとジョブ",
+        "web": "エンドポイント",
+        "jobs": "ジョブ"
+      },
+      "topQueries": {
+        "title": "時間別のクエリ",
+        "hint": "すべてのトランザクションのデータベースクエリを、データベースで費やした時間の割合順に表示",
+        "viewAll": "すべてのクエリ",
+        "empty": "この期間のデータベースクエリはありません"
+      }
+    },
+    "tabs": {
+      "overview": "概要",
+      "queries": "クエリ"
     },
     "queries": {
+      "count": "{count, plural, other {# 件のクエリ}}",
+      "title": "クエリ",
       "search": "クエリを検索…",
-      "empty": "データベースクエリはありません",
+      "environment": "環境",
+      "emptyWindow": "クエリはありません",
       "columns": {
         "query": "クエリ",
-        "impact": "データベース時間",
-        "impactOf": "データベース時間（{kind}）",
-        "mean": "平均",
-        "max": "最大"
+        "timeSpent": "所要時間",
+        "runs": "実行回数",
+        "avg": "平均",
+        "max": "最長",
+        "total": "合計時間"
       },
-      "detail": {
-        "crumb": "クエリ",
-        "mean": "平均",
-        "max": "最大 {time}",
-        "impact": "データベース時間",
-        "durationHint": "期間内の平均と p95",
-        "throughputHint": "実行された回数",
-        "endpoints": "実行される場所",
-        "endpointsHint": "1 トランザクションで複数回呼ばれる場合、同じクエリがループで実行されています",
-        "noEndpoints": "単独で送信されたスパンのみです",
-        "endpoint": "エンドポイントまたはジョブ",
-        "share": "割合",
-        "perTransaction": "トランザクションあたり",
-        "slowest": "最も遅い呼び出し",
-        "transaction": "トランザクション",
-        "streamed": "単独で送信されたスパン",
-        "statement": "ステートメント",
-        "slowestStatement": "最も遅い呼び出しの実際のステートメント",
-        "noCalls": "この期間に呼び出しはありません",
-        "noCallsDescription": "このクエリはこの期間に実行されていません。より長い期間を選択してください。"
-      },
-      "count": "{count} 件のクエリ"
+      "perMinute": "1分あたり {rate}",
+      "p95": "p95 {time}",
+      "endpoint": "エンドポイント",
+      "noEndpoints": "トランザクション内で実行されていません",
+      "standalone": "単独で送信",
+      "latencyHint": "すべての実行の p50 と p95",
+      "runsTitle": "実行回数",
+      "runsHint": "実行回数と失敗回数",
+      "endpointsTitle": "実行される場所",
+      "endpointsHint": "実行されるエンドポイントとジョブ（時間の長い順）",
+      "slowestHint": "開くとトレース内で確認できます"
     }
   },
   "access": {

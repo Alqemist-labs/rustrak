@@ -71,7 +71,7 @@ impl ReleasesQuery {
     tag = "Releases",
     params(
         ("project_id" = i32, Path, description = "Project ID"),
-        ("environment" = Option<String>, Query, description = "Only the releases seen in this environment, and count only it"),
+        ("environment" = Option<String>, Query, description = "Only the releases seen in one of these environments, comma-separated, and count only them"),
         ("period" = Option<String>, Query, description = "Count only this window (24h, 7d, 14d..., or release for since the latest release went out); all time if absent"),
         ("query" = Option<String>, Query, description = "Only the versions containing this text, ignoring case"),
         ("page" = Option<i64>, Query, description = "Page number (1-indexed, default: 1)"),
@@ -101,9 +101,16 @@ pub async fn list_releases(
     let page = query.page.max(1);
     let filter = query.filter(pool.get_ref(), project_id).await?;
     let mut all = ReleaseService::summaries(pool.get_ref(), project_id, &filter).await?;
-    // As Sentry's list: an environment keeps the releases seen in it.
-    if let Some(environment) = &filter.environment {
-        all.retain(|release| release.environments.contains(environment));
+    // As Sentry's list: an environment keeps the releases seen in it, and
+    // several (comma-separated) the ones seen in any of them.
+    if let Some(environments) = &filter.environment {
+        let asked: Vec<&str> = environments.split(',').map(str::trim).collect();
+        all.retain(|release| {
+            release
+                .environments
+                .iter()
+                .any(|seen| asked.contains(&seen.as_str()))
+        });
     }
     let total = all.len() as i64;
     let items: Vec<_> = all
@@ -123,7 +130,8 @@ pub async fn list_releases(
 #[derive(serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct ReleaseStartsQuery {
-    /// Only the releases that reached this environment.
+    /// Only the releases that reached one of these environments,
+    /// comma-separated.
     pub environment: Option<String>,
     /// The window to list the starts of (`24h`, `7d`..., or `release`); 90
     /// days if absent.
@@ -194,7 +202,7 @@ pub async fn list_release_starts(
     params(
         ("project_id" = i32, Path, description = "Project ID"),
         ("release" = String, Path, description = "Release version"),
-        ("environment" = Option<String>, Query, description = "Count only this environment"),
+        ("environment" = Option<String>, Query, description = "Count only these environments, comma-separated"),
         ("period" = Option<String>, Query, description = "Count only this window (24h, 7d..., or release); all time if absent"),
     ),
     responses(

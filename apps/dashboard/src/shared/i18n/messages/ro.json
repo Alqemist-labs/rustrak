@@ -269,7 +269,12 @@
     "span": "Span",
     "sameTrace": "Jurnalele acestui trace",
     "level": "Nivel",
-    "search": "Caută în mesaje sau filtrează după level: sau trace:",
+    "search": "Caută în mesaje sau filtrează după level:, trace: sau atribut:valoare",
+    "attributeTypes": {
+      "string": "Text",
+      "number": "Număr",
+      "boolean": "Boolean"
+    },
     "volume": "Jurnale în timp, pe niveluri",
     "count": "{count, plural, one {# jurnal} few {# jurnale} other {# de jurnale}}",
     "levels": {
@@ -1928,6 +1933,11 @@
         "recent": "Activitate recentă",
         "oldest": "Cele mai vechi",
         "name": "Nume"
+      },
+      "layout": {
+        "label": "Afișare",
+        "cards": "Carduri",
+        "list": "Listă"
       }
     },
     "newProject": {
@@ -1962,8 +1972,6 @@
       "eventsInWindow": "{count} evenimente în această perioadă",
       "thisPeriod": "Perioada aceasta",
       "previousPeriod": "Perioada anterioară",
-      "sinceDeploy": "De la această lansare",
-      "beforeDeploy": "Înainte de această lansare",
       "levelError": "Eroare",
       "levelWarning": "Avertisment",
       "levelInfo": "Info",
@@ -1986,17 +1994,19 @@
         "14d": "Ultimele 14 zile",
         "30d": "Ultimele 30 de zile",
         "90d": "Ultimele 90 de zile",
+        "all": "Tot istoricul",
+        "allShort": "Tot",
         "release": "De la ultima versiune",
         "releaseOf": "De la {version}",
         "releaseNone": "Încă nicio versiune",
         "releaseTooOld": "Ultima versiune are peste 90 de zile",
         "releaseFallback": "90 z, nicio versiune",
-        "releaseDeployed": "Lansată pe {day} la {time}",
-        "all": "Tot istoricul",
-        "allShort": "Tot"
+        "releaseDeployed": "Lansată pe {day} la {time}"
       },
       "environment": "Mediu",
-      "release": "Release"
+      "release": "Release",
+      "sinceDeploy": "De la această lansare",
+      "beforeDeploy": "Înainte de această lansare"
     },
     "issues": {
       "title": "Probleme",
@@ -2145,11 +2155,6 @@
       "back": "Înapoi la listă"
     },
     "spanCount": "{count, plural, one {# span} few {# span-uri} other {# de span-uri}}",
-    "query": {
-      "meta": {
-        "title": "Interogare | Performanță | Rustrak"
-      }
-    },
     "releaseMarker": "{version} · lansată pe {day} la {time}"
   },
   "settings": {
@@ -2271,7 +2276,7 @@
         "step2": "Adaugă-l în asistent ca server MCP sau conector personalizat.",
         "step3": "Autentifică-te în Rustrak când ți se cere și aprobă accesul.",
         "note": "Acționează cu permisiunile tale. Îl poți deconecta oricând din Asistenți conectați.",
-        "needsPublicUrl": "Autentificarea este dezactivată: setează PUBLIC_URL pe server la adresa la care îl accesează asistenții (de ex. https://rustrak.example.com) și repornește-l. Până atunci, folosește un token API."
+        "needsPublicUrl": "Autentificarea este dezactivată: setează DASHBOARD_URL sau PUBLIC_URL pe server la adresa la care îl accesează asistenții (de ex. https://rustrak.example.com) și repornește-l. Până atunci, folosește un token API."
       },
       "token": {
         "title": "Token API",
@@ -2312,7 +2317,7 @@
         "enable": "Pornește",
         "connect": "Conectează un asistent",
         "webHint": "Adaugă un conector personalizat și lipește URL-ul de mai sus. Te autentifici în Rustrak și aprobi.",
-        "tokenHint": "Acest server nu are PUBLIC_URL, așa că asistenții se conectează cu un token API.",
+        "tokenHint": "Acest server nu are nici DASHBOARD_URL, nici PUBLIC_URL, așa că asistenții se conectează cu un token API.",
         "help": "Cum funcționează",
         "helpTitle": "Două moduri de conectare",
         "helpIntro": "Ambele funcționează în același timp: folosește-l pe cel acceptat de asistentul tău.",
@@ -2324,7 +2329,7 @@
         "token1": "Scripturi, CI, clienți fără autentificare",
         "token2": "Lipești un token în client",
         "token3": "Revocarea tokenului îl deconectează",
-        "publicUrl": "Autentificarea necesită PUBLIC_URL: adresa la care se ajunge la acest server.",
+        "publicUrl": "Autentificarea necesită DASHBOARD_URL sau PUBLIC_URL: adresa la care se ajunge la acest server.",
         "tokenSetup": "Configurează cu un token"
       }
     },
@@ -2949,7 +2954,6 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Timp total",
-      "timeSpentOf": "Timp total ({kind})",
       "calls": "Apeluri",
       "avg": "Medie",
       "failures": "Eșecuri",
@@ -2985,7 +2989,20 @@
       "duration": "Durată",
       "release": "Versiune",
       "status": "Stare",
-      "when": "Când"
+      "when": "Când",
+      "breakdown": {
+        "title": "Unde se duce timpul",
+        "hint": "Un apel mediu, după ce fac span-urile lui",
+        "empty": "Niciun apel în această perioadă",
+        "sampled": "Din {count, plural, one {ultimul apel} few {ultimele # apeluri} other {ultimele # de apeluri}} din perioadă",
+        "parts": {
+          "db": "Bază de date",
+          "http": "HTTP extern",
+          "cache": "Cache",
+          "template": "Șabloane",
+          "app": "Codul aplicației"
+        }
+      }
     },
     "transaction": {
       "unnamed": "(fără nume)",
@@ -3015,81 +3032,63 @@
         "openIssue": "Deschide problema"
       }
     },
-    "tabs": {
-      "overview": "Prezentare",
-      "endpoints": "Endpointuri",
-      "queries": "Interogări"
-    },
     "overview": {
-      "throughput": "Debit",
-      "perMinute": "{rate}/min",
-      "previous": "Înainte: {value}",
-      "previousRelease": "Înainte de această lansare: {value}",
-      "failureRate": "Rata de eșec",
-      "responseTime": "Timp de răspuns",
-      "breakdown": "Unde se duce timpul",
-      "breakdownHint": "Tranzacția medie din fiecare interval, după ce i-a luat timpul",
-      "breakdownSampled": "Tranzacția medie din fiecare interval, măsurată pe {sampled, number} din {count, number} tranzacții",
-      "categories": {
-        "database_ms": "Bază de date",
-        "http_ms": "HTTP de ieșire",
-        "cache_ms": "Cache",
-        "view_ms": "Șabloane",
-        "other_ms": "Codul aplicației"
-      },
-      "endpoint": "Nume",
-      "query": "Interogare",
-      "impact": "Timp în baza de date",
-      "mean": "Medie",
-      "noQueries": "Nicio interogare în baza de date în această perioadă",
-      "topWeb": "Cereri web",
-      "topJobs": "Joburi în fundal",
-      "topHint": "Cel mai mult timp în total",
-      "noWeb": "Nicio cerere web în această perioadă",
-      "noJobs": "Niciun job în această perioadă",
-      "topQueries": "Interogări",
-      "topQueriesHint": "Cel mai mult timp în baza de date",
-      "allQueries": "Toate interogările",
+      "title": "Prezentare generală",
+      "kind": "Tranzacții",
       "kinds": {
-        "label": "Tranzacții",
         "all": "Toate",
         "web": "Web",
-        "background": "Joburi"
+        "jobs": "Joburi"
       },
-      "windowSplit": "Pe întreaga perioadă:"
+      "callsPerMinute": "Apeluri pe minut",
+      "failures": "Eșecuri",
+      "vsPrevious": "{change} față de perioada anterioară",
+      "vsPreviousRelease": "{change} față de înainte de această lansare",
+      "points": "{change} pp",
+      "noPrevious": "Nimic de comparat încă",
+      "latencyHint": "p50 și p95 pentru toate apelurile",
+      "callsHint": "De câte ori au rulat și de câte ori au eșuat",
+      "ranking": {
+        "all": "Endpointuri și joburi",
+        "web": "Endpointuri",
+        "jobs": "Joburi"
+      },
+      "topQueries": {
+        "title": "Interogări după timp",
+        "hint": "Interogările de bază de date ale tuturor tranzacțiilor, după partea lor din timpul petrecut în baza de date",
+        "viewAll": "Toate interogările",
+        "empty": "Nicio interogare de bază de date în această perioadă"
+      }
+    },
+    "tabs": {
+      "overview": "Prezentare generală",
+      "queries": "Interogări"
     },
     "queries": {
+      "count": "{count, plural, one {# interogare} few {# interogări} other {# de interogări}}",
+      "title": "Interogare",
       "search": "Caută interogări…",
-      "empty": "Nicio interogare în baza de date",
+      "environment": "Mediu",
+      "emptyWindow": "Nicio interogare",
       "columns": {
         "query": "Interogare",
-        "impact": "Timp în baza de date",
-        "impactOf": "Timp în baza de date ({kind})",
-        "mean": "Medie",
-        "max": "Cea mai lentă"
+        "timeSpent": "Timp petrecut",
+        "runs": "Rulări",
+        "avg": "Medie",
+        "max": "Cea mai lentă",
+        "total": "Timp total"
       },
-      "detail": {
-        "crumb": "Interogare",
-        "mean": "Medie",
-        "max": "Cea mai lentă {time}",
-        "impact": "Timp în baza de date",
-        "durationHint": "Media și p95 în perioadă",
-        "throughputHint": "De câte ori a rulat",
-        "endpoints": "Unde rulează",
-        "endpointsHint": "Mai mult de un apel pe tranzacție înseamnă aceeași interogare într-o buclă",
-        "noEndpoints": "Doar în spanuri trimise separat",
-        "endpoint": "Endpoint sau job",
-        "share": "Pondere",
-        "perTransaction": "Pe tranzacție",
-        "slowest": "Cele mai lente apeluri",
-        "transaction": "Tranzacție",
-        "streamed": "Span trimis separat",
-        "statement": "Interogare",
-        "slowestStatement": "Cel mai lent apel, așa cum a rulat",
-        "noCalls": "Niciun apel în această perioadă",
-        "noCallsDescription": "Această interogare nu a rulat în perioadă. Alege una mai lungă."
-      },
-      "count": "{count, plural, one {# interogare} few {# interogări} other {# de interogări}}"
+      "perMinute": "{rate} pe minut",
+      "p95": "p95 {time}",
+      "endpoint": "Endpoint",
+      "noEndpoints": "Nu a rulat într-o tranzacție",
+      "standalone": "Trimisă separat",
+      "latencyHint": "p50 și p95 pentru toate rulările",
+      "runsTitle": "Rulări",
+      "runsHint": "De câte ori a rulat și de câte ori a eșuat",
+      "endpointsTitle": "Unde rulează",
+      "endpointsHint": "Endpointurile și joburile în care rulează, cele cu cel mai mult timp primele",
+      "slowestHint": "Deschide una pentru a o vedea în trace"
     }
   },
   "access": {

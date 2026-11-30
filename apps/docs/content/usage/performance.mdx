@@ -1,10 +1,10 @@
 ---
-description: "Track throughput, latency and failure rate in Rustrak, see where request time goes, and find the slowest database queries, from the transactions Sentry SDKs send when tracing is on."
+description: "Track endpoint and page-load latency, throughput and failure rate in Rustrak from the transactions Sentry SDKs send when tracing is on."
 ---
 
 # Performance
 
-Performance shows how the whole project is doing, where its time goes, how long each endpoint, page load or job takes, and which database queries cost the most, from the transactions your SDK sends. It has three tabs: **Overview**, **Endpoints** and **Queries**. The environment, the window and **All**, **Web** or **Jobs** follow you from one tab to the next.
+Performance shows how long each endpoint or page load takes, how often it runs and how often it fails, from the transactions your SDK sends.
 
 ## Turn on tracing
 
@@ -27,40 +27,14 @@ The SDK names each transaction after the route or page (`POST /api/orders`, `/ch
 
 The JavaScript SDKs from version 11 send no transactions by default (`traceLifecycle: 'stream'`): each span is sent when it ends, and the one at the root of a request or page load is marked as its segment's root. Rustrak shows that root as a transaction, and the segment's other spans as its waterfall, so these pages work the same in both modes and no SDK option is needed. A span that ends after its root, like the LCP of a page, joins the transaction when it arrives.
 
-Three things differ from a transaction the SDK sends whole:
+Two things differ from a transaction the SDK sends whole:
 
 - **Status** is `ok` or `error`. The SDK sends the specific one (`not_found`, `internal_error`) as the `sentry.status.message` attribute of the root.
 - **Platform** is the SDK's language (`javascript` for `sentry.javascript.nextjs`), because a streamed span carries none.
-- **Where the time goes** counts all of its time as application code, and a query's page lists no endpoint for its calls. Both read the spans tied to a transaction, and Rustrak does not tie a segment's spans to its root.
-
-## The overview
-
-The **Overview** tab answers how the project is doing over the window, with **All**, **Web** or **Jobs** at the top. A transaction whose operation starts with `queue.` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`) is a job; any other is a web request. Keep them apart when you read latency: a job's minutes and a page's milliseconds make one p95 that describes neither.
-
-- **Throughput, p50, p95 and failure rate**, each compared with the window of the same length just before: [since the latest release](/usage/releases#since-the-latest-release), the same time before that release went out. A window longer than 45 days, such as 90 days, has nothing before it to compare with.
-- **Response time and throughput** over the window.
-
-On these charts, on the time breakdown and on an endpoint's or a query's charts, a thin dashed line marks each release that went out in the window, on the bar it went out in, in the environment you filter on. Hover that bar to read which release and when: its release date, else when it was first seen, as for [since the latest release](/usage/releases#since-the-latest-release).
-- **Where the time goes**: the average transaction of each interval, stacked by what its time went to:
-
-| Layer | Spans |
-|---|---|
-| **Database** | `db`, `db.*` |
-| **Outgoing HTTP** | `http.client` |
-| **Cache** | `cache.*`, less the database and HTTP time inside them |
-| **Templates** | `template.*`, less the database, HTTP and cache time inside them |
-| **Application code** | The rest of the transaction: your own code, and spans of no layer above |
-
-Time is attributed by when spans ran, not by which span is their parent. Some SDKs record a template and the queries it runs side by side: sentry-ruby puts both under the controller action. Each moment of a transaction goes to the first layer of the table with a span running then, so the layers add up to the transaction's duration. `view.*` spans are not templates: Rails names its whole controller action `view.process_action.action_controller`, and its own time is the application's.
-
-Over a busy window the breakdown is measured on 2000 transactions at most, picked at random across the window, and the panel says so.
-
-- **Web requests** and **Background jobs**: the five that took the most time in all. Click one to open its page.
-- **Queries**: the five statements that took the most database time.
 
 ## The endpoint list
 
-The **Endpoints** tab groups transactions by name and operation (`http.server`, `pageload`) into endpoints:
+**Performance** groups transactions by name and operation (`http.server`, `pageload`) into endpoints:
 
 | Column | What it is |
 |---|---|
@@ -70,32 +44,17 @@ The **Endpoints** tab groups transactions by name and operation (`http.server`, 
 | **p95** | 95% of calls were faster than this |
 | **Failures** | Share of calls whose trace status is not `ok` |
 
-**All**, **Web** or **Jobs** beside the search keeps web requests or background jobs apart, as on the overview; with one of them, **Time spent** is a share of that kind's time only. The window button (`14d` by default, 90 days at most, or since the latest release) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
+The window button (`14d` by default, 90 days at most, or [since the latest release](/usage/releases#since-the-latest-release)) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
 
 ## An endpoint's page
 
 Click an endpoint to see calls per minute, p50 and p95, failures and time spent, then latency and calls over time, and the slowest samples of the window.
 
+On the latency and calls charts of the overview, of an endpoint and of a query, a thin dashed line marks each release that went out in the window, on the bar it went out in, in the environments you filter on. Hover that bar to read which release and when.
+
 Open a sample to see its trace: the transaction and its spans as a waterfall. Click a span for its operation, description, duration, start, status and self time (its duration minus its children's). The request, tags and user the SDK attached are next to the trace.
 
 <InteractiveDemo src="/demos/performance.openshowcase" />
-
-## Slow queries
-
-The **Queries** tab groups database spans by the shape of their statement: values are replaced with `?`, lists collapse to one item, and comments such as Rails query log tags are dropped. `SELECT * FROM posts WHERE id = 42` and `... id = 7` are one query.
-
-| Column | What it is |
-|---|---|
-| **Database time** | This query's share of all database time in the window. Start here |
-| **Calls** | How often it ran. Hover for calls per minute |
-| **Mean** | Mean duration |
-| **Slowest** | The slowest call |
-
-Click a query to see its p50 and p95, its duration and calls over time, the endpoints and jobs it runs in, and its slowest calls. A call opens its trace when it belongs to a transaction. **Per transaction** is how often it runs in a transaction of that endpoint, counting only the transactions that run it: more than one is usually the same query in a loop. The rail shows the slowest call's statement as it ran, values included.
-
-**Web** or **Jobs** keeps the queries run by web requests or by background jobs, through the transaction each one ran in, and **Database time** becomes a share of that kind's database time. A span sent on its own, outside a transaction, is in neither. A query's page always counts all of its calls.
-
-Slow queries read every database span of the window, so a long window on a busy project takes longer to load than the other tabs.
 
 ## API
 
@@ -113,16 +72,7 @@ curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \
 | `period` | Window such as `24h`, `7d`, `14d`, or `release` for since the latest release. 90 days when absent, and at most |
 | `page`, `per_page` | Pagination. `per_page` is 20 by default, at most 100 |
 
-`GET /api/projects/{id}/transactions/stats` returns the endpoint list (`kind=web` or `kind=background` for one of the two), and `GET /api/projects/{id}/spans` lists spans, filtered by `op`, `status`, `trace_id` or `operation_type` over the same kind of window. With a `trace_id` and no `period`, it returns every span of that trace, whatever its age.
-
-The overview and the queries have their own reads, each taking `environment` and `period`:
-
-| Endpoint | What it returns |
-|---|---|
-| `GET /api/projects/{id}/performance` | Throughput, p50, p95 and failures for the window and the one before it, and their trend. Takes `kind` |
-| `GET /api/projects/{id}/performance/breakdown` | Time by layer over the window and per interval. Takes `kind` |
-| `GET /api/projects/{id}/performance/queries` | Queries by shape. `sort` is `impact` (default), `throughput`, `mean` or `max`; `query` searches the statements. Takes `kind` |
-| `GET /api/projects/{id}/performance/queries/{query_id}` | One query: figures, trend, endpoints and slowest calls |
+`GET /api/projects/{id}/transactions/stats` returns the endpoint list, and `GET /api/projects/{id}/spans` lists spans, filtered by `op`, `status`, `trace_id` or `operation_type` over the same kind of window. With a `trace_id` and no `period`, it returns every span of that trace, whatever its age.
 
 ### Totals stop at 1000
 

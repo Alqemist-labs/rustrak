@@ -23,9 +23,9 @@ pub struct EventTimeseriesQuery {
     /// Bucket width in hours (clamped to 1-24). Default: 1, or fitted to the
     /// window for `release`, down to a minute.
     pub interval: Option<i64>,
-    /// Only events from this environment.
+    /// Only events from one of these environments, comma-separated.
     pub environment: Option<String>,
-    /// Only events from this release.
+    /// Only events from one of these releases, comma-separated.
     pub release: Option<String>,
     /// The window of the same length just before this one instead (before
     /// the deploy, for `release`), in the same buckets. Empty for all time.
@@ -58,8 +58,8 @@ impl EventTimeseriesQuery {
         ("project_id" = i32, Path, description = "Project ID"),
         ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out. Omit for all time."),
         ("interval" = Option<i64>, Query, description = "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release', down to a minute."),
-        ("environment" = Option<String>, Query, description = "Only events from this environment. Omit for every environment."),
-        ("release" = Option<String>, Query, description = "Only events from this release. Omit for every release."),
+        ("environment" = Option<String>, Query, description = "Only events from one of these environments, comma-separated. Omit for every environment."),
+        ("release" = Option<String>, Query, description = "Only events from one of these releases, comma-separated. Omit for every release."),
         ("previous" = Option<bool>, Query, description = "Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time."),
     ),
     responses(
@@ -120,9 +120,9 @@ pub struct StatsSummaryQuery {
     /// release went out (compared with as long before it). Omit for all time
     /// (no comparison).
     pub period: Option<String>,
-    /// Only events, and issues seen, in this environment.
+    /// Only events, and issues seen, in one of these environments, comma-separated.
     pub environment: Option<String>,
-    /// Only events, and issues seen, in this release.
+    /// Only events, and issues seen, in one of these releases, comma-separated.
     pub release: Option<String>,
 }
 
@@ -135,8 +135,8 @@ pub struct StatsSummaryQuery {
     params(
         ("project_id" = i32, Path, description = "Project ID"),
         ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, compared with as long before it. Omit for all time."),
-        ("environment" = Option<String>, Query, description = "Only events, and issues seen, in this environment. Omit for every environment."),
-        ("release" = Option<String>, Query, description = "Only events, and issues seen, in this release. Omit for every release."),
+        ("environment" = Option<String>, Query, description = "Only events, and issues seen, in one of these environments, comma-separated. Omit for every environment."),
+        ("release" = Option<String>, Query, description = "Only events, and issues seen, in one of these releases, comma-separated. Omit for every release."),
     ),
     responses(
         (status = 200, description = "Project counters with previous-period comparison", body = ProjectStatsSummary),

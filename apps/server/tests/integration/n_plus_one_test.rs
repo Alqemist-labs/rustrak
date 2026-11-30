@@ -65,18 +65,23 @@ async fn setup_config(configure: impl FnOnce(Config) -> Config) -> Setup {
 
 const ROOT: &str = "a000000000000000";
 const VIEW: &str = "b000000000000000";
-const AUTHOR_SHAPE: &str = r#"SELECT "authors".* FROM "authors" WHERE "authors"."id" = ? LIMIT ?"#;
+const AUTHOR_SHAPE: &str = "SELECT * FROM authors WHERE id = %s LIMIT %s";
 
 /// A transaction of `name` whose view loads the posts, then each one's
 /// author: `repeats` queries of 12 ms. With five or more, an N+1.
 fn transaction(name: &str, repeats: u32) -> Value {
+    transaction_under(name, name, repeats)
+}
+
+/// [`transaction`], its view span described as `view`.
+fn transaction_under(name: &str, view: &str, repeats: u32) -> Value {
     let start = Utc::now().timestamp() as f64 - 10.0;
     let mut clock = start + 0.001;
     let mut spans = vec![json!({
         "span_id": VIEW,
         "parent_span_id": ROOT,
         "op": "view.process_action.action_controller",
-        "description": name,
+        "description": view,
         "start_timestamp": start,
         "timestamp": start + 1.0,
     })];
@@ -243,24 +248,112 @@ async fn an_n_plus_one_in_a_transaction_becomes_a_performance_issue() {
 }
 
 #[actix_web::test]
-async fn occurrences_group_by_transaction_and_query() {
+async fn occurrences_group_by_parent_span_and_queries_whatever_the_transaction() {
     let s = setup().await;
-    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
-    send(&s, &new_id(), &transaction("PostsController#index", 9)).await;
-    send(&s, &new_id(), &transaction("AuthorsController#show", 6)).await;
+    // The same view, reached from two endpoints, then another view.
+    for (name, view, repeats) in [
+        ("PostsController#index", "posts/list", 6),
+        ("FeedController#show", "posts/list", 9),
+        ("AuthorsController#show", "authors/show", 6),
+    ] {
+        send(&s, &new_id(), &transaction_under(name, view, repeats)).await;
+    }
 
     let rows = wait_for_events(&s, 3).await;
-    let counts: Vec<(String, i32)> = rows
-        .iter()
-        .map(|r| (r.culprit.clone(), r.digested_event_count))
-        .collect();
+    let counts: Vec<i32> = rows.iter().map(|r| r.digested_event_count).collect();
+    assert_eq!(counts, [2, 1]);
+    // An issue's culprit is its latest occurrence's transaction.
+    assert_eq!(rows[0].culprit, "FeedController#show");
+}
+
+#[actix_web::test]
+async fn the_repeated_query_is_the_group_its_spans_are_stored_under() {
+    let s = setup().await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
+    let rows = wait_for_events(&s, 1).await;
+
+    let groups: Vec<i64> = sqlx::query_scalar(
+        "SELECT query_group FROM spans WHERE project_id = $1 AND query_group IS NOT NULL \
+         GROUP BY query_group HAVING COUNT(*) = 6",
+    )
+    .bind(s.project.id)
+    .fetch_all(&s.db.pool)
+    .await
+    .unwrap();
     assert_eq!(
-        counts,
-        [
-            ("PostsController#index".to_string(), 2),
-            ("AuthorsController#show".to_string(), 1)
-        ]
+        groups,
+        [rustrak::services::query_shape::group_of(
+            &rows[0].calculated_value
+        )]
     );
+}
+
+/// Stores `payload` and hands it to the performance stage without going
+/// through ingest, which refuses an envelope while the spool or the quota is
+/// full.
+async fn hand_over(s: &Setup, payload: &Value) {
+    let ctx = ProcessorCtx {
+        pool: s.db.pool.clone(),
+        project_id: s.project.id,
+        event_id: Uuid::new_v4(),
+        ingested_at: Utc::now(),
+        remote_addr: None,
+        keep_ai_spans: true,
+    };
+    let detection = s
+        .state
+        .processors
+        .transactions
+        .process_and_collect(payload.to_string().into(), &ctx, true)
+        .await
+        .unwrap()
+        .unwrap();
+    PerformanceIssues::submit(&s.state.processors, &s.db.pool, detection);
+    s.state.processors.performance.idle_for_test().await;
+}
+
+#[actix_web::test]
+async fn an_occurrence_does_not_count_against_the_event_quota() {
+    let s = setup_config(|config| Config {
+        rate_limit: rustrak::config::RateLimitConfig {
+            max_events_per_project_per_hour: 1,
+            ..config.rate_limit
+        },
+        ..config
+    })
+    .await;
+    let counted = || async {
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT CAST(p.quota_hour_count AS BIGINT), CAST(i.quota_hour_count AS BIGINT) \
+             FROM projects p, installation i WHERE p.id = $1",
+        )
+        .bind(s.project.id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap()
+    };
+    // One error fills the hour.
+    let error = json!({ "event_id": new_id(), "message": "boom" });
+    post_to(&s, "store", error.to_string()).await;
+    wait_for_events(&s, 1).await;
+    assert_eq!(counted().await, (1, 1));
+
+    // Held in the spool, the occurrence is not among the pending events
+    // the ingest check adds to the counters.
+    let slot = std::sync::Arc::clone(&s.state.processors.processing_slot);
+    let paused = slot
+        .clone()
+        .try_acquire_many_owned(slot.available_permits() as u32)
+        .unwrap();
+    hand_over(&s, &transaction("PostsController#index", 6)).await;
+    assert!(crate::common::has_files(s._ingest.path()));
+    let pending = s.state.processors.errors.pending();
+    assert_eq!(pending.counts(s.project.id).installation, 0);
+    drop(paused);
+
+    let rows = wait_for_events(&s, 2).await;
+    assert_eq!(rows[1].issue_category, "performance");
+    assert_eq!(counted().await, (1, 1), "stored, and not counted");
 }
 
 #[actix_web::test]
@@ -343,25 +436,7 @@ async fn a_full_spool_leaves_the_hours_occurrences_to_later_transactions() {
     let pending = s.state.processors.errors.pending();
     let waiting = Uuid::new_v4();
     pending.insert(s.project.id, waiting);
-    let ctx = ProcessorCtx {
-        pool: s.db.pool.clone(),
-        project_id: s.project.id,
-        event_id: Uuid::new_v4(),
-        ingested_at: Utc::now(),
-        remote_addr: None,
-        keep_ai_spans: true,
-    };
-    let payload = transaction("PostsController#index", 6).to_string();
-    let detection = s
-        .state
-        .processors
-        .transactions
-        .process_and_collect(payload.into(), &ctx, true)
-        .await
-        .unwrap()
-        .unwrap();
-    PerformanceIssues::submit(&s.state.processors, &s.db.pool, detection);
-    s.state.processors.performance.idle_for_test().await;
+    hand_over(&s, &transaction("PostsController#index", 6)).await;
     pending.remove(s.project.id, waiting);
 
     send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
@@ -474,7 +549,11 @@ async fn an_occurrence_sent_by_an_sdk_is_an_error() {
             "event_id": event_id,
             "message": "N+1 Query",
             "transaction": "PostsController#index",
-            "occurrence": { "type": "n_plus_one_db", "subtitle": AUTHOR_SHAPE },
+            "occurrence": {
+                "type": "n_plus_one_db",
+                "fingerprint": ["0123456789abcdef0123456789abcdef"],
+                "subtitle": AUTHOR_SHAPE,
+            },
         })
     };
     // An event item may claim the `type` an occurrence has, around a real
@@ -769,7 +848,7 @@ async fn a_streamed_segment_marks_its_n_plus_one() {
     assert_eq!(status, 200, "{body}");
     let found = body.as_array().unwrap();
     assert_eq!(found.len(), 1, "{body}");
-    assert_eq!(found[0]["query"], "SELECT * FROM authors WHERE id = ?");
+    assert_eq!(found[0]["query"], "SELECT * FROM authors WHERE id = %s");
     assert_eq!(found[0]["offender_span_ids"], json!(offenders));
     assert_eq!(found[0]["issue_id"], Value::Null);
 }

@@ -92,9 +92,9 @@ pub async fn get_stats(
 pub struct SummaryQuery {
     /// Time window, e.g. "24h" or "7d", or "release". Omit for all time.
     pub period: Option<String>,
-    /// Only sessions from this environment.
+    /// Only sessions from one of these environments, comma-separated.
     pub environment: Option<String>,
-    /// Only sessions from this release.
+    /// Only sessions from one of these releases, comma-separated.
     pub release: Option<String>,
 }
 
@@ -107,8 +107,8 @@ pub struct SummaryQuery {
     params(
         ("project_id" = i32, Path, description = "Project ID"),
         ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time."),
-        ("environment" = Option<String>, Query, description = "Only sessions from this environment. Omit for every environment."),
-        ("release" = Option<String>, Query, description = "Only sessions from this release. Omit for every release."),
+        ("environment" = Option<String>, Query, description = "Only sessions from one of these environments, comma-separated. Omit for every environment."),
+        ("release" = Option<String>, Query, description = "Only sessions from one of these releases, comma-separated. Omit for every release."),
     ),
     responses(
         (status = 200, description = "Project-wide session health summary", body = SessionSummary),
@@ -156,9 +156,9 @@ pub struct TimeseriesQuery {
     /// Bucket width in hours (clamped to 1-24). Default: 1, or fitted to the
     /// window for `release`.
     pub interval: Option<i64>,
-    /// Only sessions from this environment.
+    /// Only sessions from one of these environments, comma-separated.
     pub environment: Option<String>,
-    /// Only sessions from this release.
+    /// Only sessions from one of these releases, comma-separated.
     pub release: Option<String>,
 }
 
@@ -187,8 +187,8 @@ impl TimeseriesQuery {
         ("project_id" = i32, Path, description = "Project ID"),
         ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time."),
         ("interval" = Option<i64>, Query, description = "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release'."),
-        ("environment" = Option<String>, Query, description = "Only sessions from this environment. Omit for every environment."),
-        ("release" = Option<String>, Query, description = "Only sessions from this release. Omit for every release."),
+        ("environment" = Option<String>, Query, description = "Only sessions from one of these environments, comma-separated. Omit for every environment."),
+        ("release" = Option<String>, Query, description = "Only sessions from one of these releases, comma-separated. Omit for every release."),
     ),
     responses(
         (status = 200, description = "Time-bucketed session trend, project-wide", body = Vec<SessionTimeseriesPoint>),

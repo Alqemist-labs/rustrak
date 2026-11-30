@@ -86,12 +86,12 @@ When a release went out:
 - without one, when it was first seen: its first event or its first session;
 - without either, when it was created.
 
-The latest release is the one that went out last. With an environment filter, it is the latest one that reached that environment: an event, a session or a transaction there, or a deploy to it (`sentry-cli releases deploys new -e production`).
+The latest release is the one that went out last. With an environment filter, it is the latest one that reached that environment: an event, a session or a transaction there, or a deploy to it (`sentry-cli releases deploys new -e production`). With several environments, it is the latest one that reached any of them.
 
 Comparisons follow: the overview's figures, its chart's **Compare** line and the performance overview compare with the same length of time just before the release went out, labelled **Before this deploy**. Charts fit their bars to the window: a minute each for a release ten minutes old, hours or days for an older one. Sessions are counted by the minute and users by the day, so session numbers start at the minute, and user numbers at the day, the release went out in; the sessions chart keeps bars of an hour or more.
 
 With no release yet, the choice is off. A link that asks for it anyway shows the last 90 days and says so. A release older than 90 days cannot start a window either: 90 days is as far back as any window goes.
 
-Over the API, every endpoint that takes `period` takes `period=release`, resolved per environment when it takes `environment`. `GET /api/projects/{id}/release-starts` returns the latest release and the releases that went out in a window, each with `started_at`.
+Over the API, every endpoint that takes `period` takes `period=release`, resolved in the environments asked for when it takes `environment`. `GET /api/projects/{id}/release-starts` returns the latest release and the releases that went out in a window, each with `started_at`.
 
 A release also drives [Resolve in next release](/usage/issues#resolve-archive-reopen): an issue resolved that way reopens when an event arrives from a different release, or from any release once a newer one is created.

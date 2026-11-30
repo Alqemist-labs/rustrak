@@ -42,7 +42,7 @@ test('a transaction shows up with its duration and its spans', async ({
     span: 'SELECT * FROM carts',
   });
 
-  await page.goto(`/projects/${project.id}/performance?view=endpoints`);
+  await page.goto(`/projects/${project.id}/performance`);
   const row = page.getByRole('row').filter({ hasText: 'GET /checkout' });
   await expect(row.getByRole('cell', { name: '800 ms' }).first()).toBeVisible();
 
@@ -53,6 +53,137 @@ test('a transaction shows up with its duration and its spans', async ({
   // The slowest sample opens its trace, where the span is.
   await page.getByRole('link', { name: '800 ms' }).click();
   await expect(page.getByText('SELECT * FROM carts').first()).toBeVisible();
+});
+
+test('the Jobs switch narrows the figures and the endpoints to jobs, after a reload too', async ({
+  page,
+  request,
+}) => {
+  const project = await createProject(request);
+  await sendTransaction(request, project.dsn, {
+    name: 'GET /checkout',
+    durationMs: 800,
+    span: 'SELECT * FROM carts',
+  });
+  await sendTransaction(request, project.dsn, {
+    name: 'send_receipt',
+    durationMs: 300,
+    span: 'SMTP send',
+    op: 'queue.process',
+  });
+
+  await page.goto(`/projects/${project.id}/performance`);
+  const rows = page.getByRole('row');
+  await expect(rows.filter({ hasText: 'GET /checkout' })).toBeVisible();
+  await expect(rows.filter({ hasText: 'send_receipt' })).toBeVisible();
+
+  await page.getByRole('radio', { name: 'Jobs' }).click();
+  const p50 = page.locator('dl > div').filter({
+    has: page.getByRole('term').getByText('p50', { exact: true }),
+  });
+  const narrowed = async () => {
+    await expect(rows.filter({ hasText: 'send_receipt' })).toBeVisible();
+    await expect(rows.filter({ hasText: 'GET /checkout' })).toHaveCount(0);
+    // The project's p50 is the job's own, not the middle of both.
+    await expect(p50.getByRole('definition').first()).toHaveText('300 ms');
+  };
+  await narrowed();
+
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Jobs' })).toBeChecked();
+  await narrowed();
+});
+
+test('the Queries tab groups a query run with other values and opens where it runs', async ({
+  page,
+  request,
+}) => {
+  const project = await createProject(request);
+  for (const id of [1, 2]) {
+    await sendTransaction(request, project.dsn, {
+      name: 'GET /checkout',
+      durationMs: 100 * id,
+      span: `SELECT * FROM carts WHERE id = ${id}`,
+    });
+  }
+
+  await page.goto(`/projects/${project.id}/performance`);
+  await page.getByRole('tab', { name: 'Queries' }).click();
+  await page.reload();
+  const row = page
+    .getByRole('row')
+    .filter({ hasText: 'SELECT * FROM carts WHERE id = %s' });
+  // Both runs in one row, the tab kept across the reload.
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole('cell', { name: '2', exact: true })).toBeVisible();
+
+  await row.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'SELECT * FROM carts WHERE id = %s',
+  );
+  await expect(
+    page.getByRole('link', { name: /GET \/checkout/ }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText('SELECT * FROM carts WHERE id = 2'),
+  ).toBeVisible();
+});
+
+test('the overview lists the queries that take the most time and opens one', async ({
+  page,
+  request,
+}) => {
+  const project = await createProject(request);
+  await sendTransaction(request, project.dsn, {
+    name: 'GET /carts',
+    durationMs: 200,
+    span: 'SELECT * FROM carts WHERE id = 7',
+  });
+
+  await page.goto(`/projects/${project.id}/performance`);
+  const panel = page
+    .getByRole('heading', { name: 'Queries by time spent' })
+    .locator('xpath=ancestor::section[1]');
+  await panel.getByRole('link', { name: /FROM carts/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'SELECT * FROM carts WHERE id = %s',
+  );
+
+  // With the endpoints searched by name, all queries still lists the query:
+  // the name is not searched for among the query shapes.
+  await page.goto(`/projects/${project.id}/performance?q=carts%20GET`);
+  await page.getByRole('button', { name: 'All queries' }).click();
+  await expect(
+    page.getByRole('row').filter({ hasText: 'FROM carts' }),
+  ).toHaveCount(1);
+});
+
+test('the Queries tab ranks by the slowest run when asked', async ({
+  page,
+  request,
+}) => {
+  const project = await createProject(request);
+  // Often and fast against once and slow: the most time in all is not the
+  // slowest run.
+  for (const id of [1, 2, 3, 4]) {
+    await sendTransaction(request, project.dsn, {
+      name: 'GET /carts',
+      durationMs: 100,
+      span: `SELECT * FROM carts WHERE id = ${id}`,
+    });
+  }
+  await sendTransaction(request, project.dsn, {
+    name: 'GET /orders',
+    durationMs: 300,
+    span: 'SELECT * FROM orders WHERE id = 1',
+  });
+  const first = page.getByRole('row').nth(1);
+
+  await page.goto(`/projects/${project.id}/performance?view=queries`);
+  await expect(first).toContainText('FROM carts');
+
+  await page.goto(`/projects/${project.id}/performance?view=queries&sort=-max`);
+  await expect(first).toContainText('FROM orders');
 });
 
 test('logs can be searched by their message', async ({ page, request }) => {
@@ -105,8 +236,104 @@ test('logs can be narrowed to one environment and a line opens in place', async 
     .getByRole('button', { name: /payment provider timed out/ })
     .click();
   await expect(
-    line.getByRole('definition').getByTitle('production'),
+    line
+      .getByRole('region', { name: 'sentry' })
+      .getByRole('definition')
+      .getByText('production', { exact: true }),
   ).toBeVisible();
+});
+
+// #649: a long attribute value, a stack trace above all, was cut to one line
+// with an ellipsis; only copying it showed the rest. It opens in full below
+// its row, line breaks kept; a value that fits stays a plain line.
+test('a long log attribute opens in full, line breaks kept', async ({
+  page,
+  request,
+}) => {
+  const project = await createProject(request);
+  const message =
+    `connection to server at "db.internal" (10.0.0.12), port 5432 failed: ${'remaining connection slots are reserved '.repeat(3)}`.trim();
+  const stacktrace = [
+    `DatabaseError: ${message}`,
+    '    at connect (/app/src/db/pool.ts:42:17)',
+    '    at handler (/app/src/orders/create.ts:118:9)',
+  ].join('\n');
+  await sendLogs(request, project.dsn, [
+    {
+      level: 'error',
+      body: 'order failed',
+      attributes: {
+        'exception.message': message,
+        'exception.stacktrace': stacktrace,
+        'exception.type': 'DatabaseError',
+      },
+    },
+  ]);
+
+  await page.goto(`/projects/${project.id}/logs`);
+  const line = page
+    .getByRole('list', { name: 'Log lines' })
+    .getByRole('listitem');
+  await line.getByRole('button', { name: /order failed/ }).click();
+  const card = line.getByRole('region', { name: 'exception' });
+
+  // Each long one, a single line too wide or a few short ones, opens from
+  // anywhere on its row, its key too.
+  for (const [key, value] of [
+    ['message', message],
+    ['stacktrace', stacktrace],
+  ]) {
+    // Forced: the row's button lies over the key, which is the point.
+    await card.getByText(key, { exact: true }).click({ force: true });
+    // innerText folds line breaks unless the opened value keeps them.
+    await expect(card.getByRole('definition').locator('pre')).toHaveJSProperty(
+      'innerText',
+      value,
+    );
+    await card.getByRole('button', { name: value, exact: true }).click();
+    await expect(card.locator('pre')).toHaveCount(0);
+  }
+  // One that fits is not a control.
+  await expect(
+    card.getByRole('button', { name: 'DatabaseError', exact: true }),
+  ).toHaveCount(0);
+});
+
+test('opening another line keeps it where it was clicked', async ({
+  page,
+  request,
+}) => {
+  const project = await createProject(request);
+  await sendLogs(
+    request,
+    project.dsn,
+    Array.from({ length: 40 }, (_, i) => ({
+      level: 'info',
+      body: `line ${i}`,
+      environment: 'production',
+    })),
+  );
+
+  await page.goto(`/projects/${project.id}/logs`);
+  const rows = page
+    .getByRole('list', { name: 'Log lines' })
+    .getByRole('listitem');
+  await expect(rows).toHaveCount(40);
+  const row = (n: number) => rows.nth(n).locator('> button');
+
+  // One line open near the top, then scrolled down to another.
+  await row(1).click();
+  await expect(row(1)).toHaveAttribute('aria-expanded', 'true');
+  await row(25).scrollIntoViewIfNeeded();
+  const before = (await row(25).boundingBox())?.y ?? Number.NaN;
+
+  // Opening it closes the first: what disappears above must not move the
+  // line out from under the pointer.
+  await row(25).click();
+  await expect(row(25)).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(1)).toHaveAttribute('aria-expanded', 'false');
+  const after = (await row(25).boundingBox())?.y ?? Number.NaN;
+  expect(Math.abs(after - before)).toBeLessThan(2);
 });
 
 test('resolved feedback leaves the inbox', async ({ page, request }) => {

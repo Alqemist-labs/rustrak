@@ -265,21 +265,21 @@ impl std::fmt::Debug for OidcConfig {
 /// Sentry's defaults for its N+1 Query issue type.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NPlusOneConfig {
-    /// `N_PLUS_ONE_DETECTION`: off, transactions are stored and nothing is
+    /// `RUSTRAK_N_PLUS_ONE_DETECTION`: off, transactions are stored and nothing is
     /// looked for in them.
     pub enabled: bool,
-    /// `N_PLUS_ONE_MIN_REPEATS`: how many times in a row one query must run
+    /// `RUSTRAK_N_PLUS_ONE_MIN_REPEATS`: how many times in a row one query must run
     /// (Sentry's `n_plus_one_db.count_threshold`).
     pub min_repeats: usize,
-    /// `N_PLUS_ONE_MIN_CYCLE_REPEATS`: how many times a loop of several
+    /// `RUSTRAK_N_PLUS_ONE_MIN_CYCLE_REPEATS`: how many times a loop of several
     /// queries must run (Sentry's MN+1 `minimum_occurrences_of_pattern`).
     pub min_cycle_repeats: usize,
-    /// `N_PLUS_ONE_MIN_DURATION_MS`: the time the repeated spans must take
+    /// `RUSTRAK_N_PLUS_ONE_MIN_DURATION_MS`: the time the repeated spans must take
     /// together (Sentry's `n_plus_one_db.duration_threshold`).
     pub min_duration_ms: f64,
-    /// `N_PLUS_ONE_MAX_EVENTS_PER_HOUR`: occurrences stored per issue and
+    /// `RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR`: occurrences stored per issue and
     /// hour. Past it the transaction is still stored, the occurrence is not,
-    /// so a busy endpoint does not fill the events table or the quota.
+    /// so a busy endpoint does not fill the events table.
     pub max_events_per_hour: u32,
 }
 
@@ -299,18 +299,21 @@ impl NPlusOneConfig {
     pub fn from_env() -> Result<Self, ConfigError> {
         let defaults = Self::default();
         Ok(Self {
-            enabled: env_bool("N_PLUS_ONE_DETECTION", defaults.enabled)?,
+            enabled: env_bool("RUSTRAK_N_PLUS_ONE_DETECTION", defaults.enabled)?,
             // Below two nothing repeats.
-            min_repeats: env_number("N_PLUS_ONE_MIN_REPEATS", defaults.min_repeats)?.max(2),
+            min_repeats: env_number("RUSTRAK_N_PLUS_ONE_MIN_REPEATS", defaults.min_repeats)?.max(2),
             min_cycle_repeats: env_number(
-                "N_PLUS_ONE_MIN_CYCLE_REPEATS",
+                "RUSTRAK_N_PLUS_ONE_MIN_CYCLE_REPEATS",
                 defaults.min_cycle_repeats,
             )?
             .max(2),
-            min_duration_ms: env_number("N_PLUS_ONE_MIN_DURATION_MS", defaults.min_duration_ms)?
-                .max(0.0),
+            min_duration_ms: env_number(
+                "RUSTRAK_N_PLUS_ONE_MIN_DURATION_MS",
+                defaults.min_duration_ms,
+            )?
+            .max(0.0),
             max_events_per_hour: env_number(
-                "N_PLUS_ONE_MAX_EVENTS_PER_HOUR",
+                "RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR",
                 defaults.max_events_per_hour,
             )?,
         })

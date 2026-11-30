@@ -269,7 +269,12 @@
     "span": "Span",
     "sameTrace": "Journaux de cette trace",
     "level": "Niveau",
-    "search": "Rechercher dans les messages, ou filtrer par level: ou trace:",
+    "search": "Rechercher dans les messages, ou filtrer par level:, trace: ou attribut:valeur",
+    "attributeTypes": {
+      "string": "Texte",
+      "number": "Nombre",
+      "boolean": "Booléen"
+    },
     "volume": "Journaux dans le temps par niveau",
     "count": "{count, plural, one {# journal} other {# journaux}}",
     "levels": {
@@ -1928,6 +1933,11 @@
         "recent": "Activité récente",
         "oldest": "Plus anciens",
         "name": "Nom"
+      },
+      "layout": {
+        "label": "Affichage",
+        "cards": "Cartes",
+        "list": "Liste"
       }
     },
     "newProject": {
@@ -1962,8 +1972,6 @@
       "eventsInWindow": "{count} événements sur la période",
       "thisPeriod": "Cette période",
       "previousPeriod": "Période précédente",
-      "sinceDeploy": "Depuis ce déploiement",
-      "beforeDeploy": "Avant ce déploiement",
       "levelError": "Erreur",
       "levelWarning": "Avertissement",
       "levelInfo": "Info",
@@ -1986,17 +1994,19 @@
         "14d": "14 derniers jours",
         "30d": "30 derniers jours",
         "90d": "90 derniers jours",
+        "all": "Tout l’historique",
+        "allShort": "Tout",
         "release": "Depuis la dernière version",
         "releaseOf": "Depuis {version}",
         "releaseNone": "Aucune version pour l’instant",
         "releaseTooOld": "La dernière version a plus de 90 jours",
         "releaseFallback": "90 j, aucune version",
-        "releaseDeployed": "Déployée le {day} à {time}",
-        "all": "Tout l’historique",
-        "allShort": "Tout"
+        "releaseDeployed": "Déployée le {day} à {time}"
       },
       "environment": "Environnement",
-      "release": "Release"
+      "release": "Release",
+      "sinceDeploy": "Depuis ce déploiement",
+      "beforeDeploy": "Avant ce déploiement"
     },
     "issues": {
       "title": "Problèmes",
@@ -2145,11 +2155,6 @@
       "back": "Retour à la liste"
     },
     "spanCount": "{count, plural, =1 {# span} other {# spans}}",
-    "query": {
-      "meta": {
-        "title": "Requête | Performance | Rustrak"
-      }
-    },
     "releaseMarker": "{version} · déployée le {day} à {time}"
   },
   "settings": {
@@ -2271,7 +2276,7 @@
         "step2": "Ajoutez-la à votre assistant comme serveur MCP ou connecteur personnalisé.",
         "step3": "Connectez-vous à Rustrak quand il le demande et approuvez l'accès.",
         "note": "Il agit avec vos droits. Vous pouvez le déconnecter à tout moment dans Assistants connectés.",
-        "needsPublicUrl": "La connexion est désactivée : définissez PUBLIC_URL sur le serveur avec l'adresse par laquelle les assistants le joignent (p. ex. https://rustrak.example.com) et redémarrez-le. En attendant, utilisez un jeton d'API."
+        "needsPublicUrl": "La connexion est désactivée : définissez DASHBOARD_URL ou PUBLIC_URL sur le serveur avec l'adresse par laquelle les assistants le joignent (p. ex. https://rustrak.example.com) et redémarrez-le. En attendant, utilisez un jeton d'API."
       },
       "token": {
         "title": "Jeton d'API",
@@ -2312,7 +2317,7 @@
         "enable": "Activer",
         "connect": "Connecter un assistant",
         "webHint": "Ajoutez un connecteur personnalisé et collez l’URL ci-dessus. Vous vous connectez à Rustrak et approuvez.",
-        "tokenHint": "Ce serveur n’a pas de PUBLIC_URL : les assistants se connectent avec un jeton d’API.",
+        "tokenHint": "Ce serveur n’a ni DASHBOARD_URL ni PUBLIC_URL : les assistants se connectent avec un jeton d’API.",
         "help": "Comment ça marche",
         "helpTitle": "Deux façons de se connecter",
         "helpIntro": "Les deux fonctionnent en même temps : utilisez celle que votre assistant prend en charge.",
@@ -2324,7 +2329,7 @@
         "token1": "Scripts, CI, clients sans connexion",
         "token2": "Vous collez un jeton dans le client",
         "token3": "Révoquer le jeton le déconnecte",
-        "publicUrl": "La connexion nécessite PUBLIC_URL : l’adresse de ce serveur.",
+        "publicUrl": "La connexion nécessite DASHBOARD_URL ou PUBLIC_URL : l’adresse de ce serveur.",
         "tokenSetup": "Configurer avec un jeton"
       }
     },
@@ -2949,7 +2954,6 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Temps total",
-      "timeSpentOf": "Temps total ({kind})",
       "calls": "Appels",
       "avg": "Moyenne",
       "failures": "Échecs",
@@ -2985,7 +2989,20 @@
       "duration": "Durée",
       "release": "Version",
       "status": "Statut",
-      "when": "Quand"
+      "when": "Quand",
+      "breakdown": {
+        "title": "Où passe le temps",
+        "hint": "Un appel moyen, selon ce que font ses spans",
+        "empty": "Aucun appel dans cette période",
+        "sampled": "Sur {count, plural, one {son dernier appel} other {ses # derniers appels}} de la période",
+        "parts": {
+          "db": "Base de données",
+          "http": "HTTP sortant",
+          "cache": "Cache",
+          "template": "Templates",
+          "app": "Code de l'application"
+        }
+      }
     },
     "transaction": {
       "unnamed": "(sans nom)",
@@ -3015,81 +3032,63 @@
         "openIssue": "Ouvrir le problème"
       }
     },
+    "overview": {
+      "title": "Vue d'ensemble",
+      "kind": "Transactions",
+      "kinds": {
+        "all": "Tout",
+        "web": "Web",
+        "jobs": "Tâches"
+      },
+      "callsPerMinute": "Appels par minute",
+      "failures": "Échecs",
+      "vsPrevious": "{change} par rapport à la période précédente",
+      "vsPreviousRelease": "{change} par rapport à avant ce déploiement",
+      "points": "{change} pts",
+      "noPrevious": "Rien à comparer pour l'instant",
+      "latencyHint": "p50 et p95 de tous les appels",
+      "callsHint": "Combien de fois ils ont tourné, et combien ont échoué",
+      "ranking": {
+        "all": "Endpoints et tâches",
+        "web": "Endpoints",
+        "jobs": "Tâches"
+      },
+      "topQueries": {
+        "title": "Requêtes par temps passé",
+        "hint": "Les requêtes de base de données de toutes les transactions, selon leur part du temps passé en base",
+        "viewAll": "Toutes les requêtes",
+        "empty": "Aucune requête de base de données sur cette période"
+      }
+    },
     "tabs": {
       "overview": "Vue d'ensemble",
-      "endpoints": "Endpoints",
       "queries": "Requêtes"
     },
-    "overview": {
-      "throughput": "Débit",
-      "perMinute": "{rate}/min",
-      "previous": "Avant : {value}",
-      "previousRelease": "Avant ce déploiement : {value}",
-      "failureRate": "Taux d'échec",
-      "responseTime": "Temps de réponse",
-      "breakdown": "Où passe le temps",
-      "breakdownHint": "La transaction moyenne de chaque intervalle, selon ce qui a pris son temps",
-      "breakdownSampled": "La transaction moyenne de chaque intervalle, mesurée sur {sampled, number} des {count, number} transactions",
-      "categories": {
-        "database_ms": "Base de données",
-        "http_ms": "HTTP sortant",
-        "cache_ms": "Cache",
-        "view_ms": "Templates",
-        "other_ms": "Code de l'application"
-      },
-      "endpoint": "Nom",
-      "query": "Requête",
-      "impact": "Temps en base",
-      "mean": "Moyenne",
-      "noQueries": "Aucune requête en base sur cette période",
-      "topWeb": "Requêtes web",
-      "topJobs": "Jobs en arrière-plan",
-      "topHint": "Le plus de temps au total",
-      "noWeb": "Aucune requête web sur cette période",
-      "noJobs": "Aucun job sur cette période",
-      "topQueries": "Requêtes en base",
-      "topQueriesHint": "Le plus de temps en base au total",
-      "allQueries": "Toutes les requêtes",
-      "kinds": {
-        "label": "Transactions",
-        "all": "Toutes",
-        "web": "Web",
-        "background": "Jobs"
-      },
-      "windowSplit": "Sur la période :"
-    },
     "queries": {
-      "search": "Rechercher une requête…",
-      "empty": "Aucune requête en base",
+      "count": "{count, plural, one {# requête} other {# requêtes}}",
+      "title": "Requête",
+      "search": "Rechercher des requêtes…",
+      "environment": "Environnement",
+      "emptyWindow": "Aucune requête",
       "columns": {
         "query": "Requête",
-        "impact": "Temps en base",
-        "impactOf": "Temps en base ({kind})",
-        "mean": "Moyenne",
-        "max": "La plus lente"
+        "timeSpent": "Temps passé",
+        "runs": "Exécutions",
+        "avg": "Moyenne",
+        "max": "La plus lente",
+        "total": "Temps total"
       },
-      "detail": {
-        "crumb": "Requête",
-        "mean": "Moyenne",
-        "max": "La plus lente {time}",
-        "impact": "Temps en base",
-        "durationHint": "Moyenne et p95 sur la période",
-        "throughputHint": "Combien de fois elle a tourné",
-        "endpoints": "Où elle tourne",
-        "endpointsHint": "Plus d'un appel par transaction, c'est la même requête dans une boucle",
-        "noEndpoints": "Seulement dans des spans envoyés seuls",
-        "endpoint": "Endpoint ou job",
-        "share": "Part",
-        "perTransaction": "Par transaction",
-        "slowest": "Appels les plus lents",
-        "transaction": "Transaction",
-        "streamed": "Span envoyé seul",
-        "statement": "Requête",
-        "slowestStatement": "L'appel le plus lent, tel qu'il a tourné",
-        "noCalls": "Aucun appel sur cette période",
-        "noCallsDescription": "Cette requête n'a pas tourné sur la période. Choisissez-en une plus longue."
-      },
-      "count": "{count, plural, one {# requête} other {# requêtes}}"
+      "perMinute": "{rate} par minute",
+      "p95": "p95 {time}",
+      "endpoint": "Endpoint",
+      "noEndpoints": "Pas exécutée dans une transaction",
+      "standalone": "Envoyée seule",
+      "latencyHint": "p50 et p95 de chaque exécution",
+      "runsTitle": "Exécutions",
+      "runsHint": "Combien de fois elle a tourné, et combien de fois elle a échoué",
+      "endpointsTitle": "Où elle s'exécute",
+      "endpointsHint": "Les endpoints et tâches où elle s'exécute, le plus de temps d'abord",
+      "slowestHint": "Ouvrez-en une pour la voir dans sa trace"
     }
   },
   "access": {

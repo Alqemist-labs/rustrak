@@ -10,7 +10,7 @@ use rustrak::digest::processors::{ProcessorCtx, TransactionProcessor};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-/// A transaction of 50 ms that ended at `end`.
+/// A transaction of 50 ms that ended at `end`, all of it in one query.
 async fn transaction(
     pool: &DbPool,
     project_id: i32,
@@ -34,6 +34,15 @@ async fn transaction(
             "op": "http.server",
             "status": "ok"
         } },
+        "spans": [{
+            "span_id": "bbbbbbbbbbbbbbbb",
+            "parent_span_id": "aaaaaaaaaaaaaaaa",
+            "trace_id": Uuid::new_v4().simple().to_string(),
+            "op": "db.sql.query",
+            "description": "SELECT * FROM posts WHERE id = 1",
+            "start_timestamp": end - 0.05,
+            "timestamp": end,
+        }],
     });
     let ctx = ProcessorCtx {
         pool: pool.clone(),
@@ -141,15 +150,50 @@ async fn the_window_starts_at_the_release_to_the_second() {
 
     let overview = get(
         &db.pool,
-        &format!("/api/projects/{p}/performance?period=release"),
+        &format!("/api/projects/{p}/transactions/overview?period=release"),
     )
     .await;
     assert_eq!(overview["current"]["count"], 2, "{overview}");
     // The ten minutes before the deploy.
     assert_eq!(overview["previous"]["count"], 2, "{overview}");
     // Ten one-minute buckets, and the one now is in.
-    let points = overview["points"].as_array().unwrap();
+    let points = overview["series"].as_array().unwrap();
     assert!((10..=12).contains(&points.len()), "{}", points.len());
+
+    let endpoint = "name=PostsController%23index&op=http.server&period=release";
+    let trend = get(
+        &db.pool,
+        &format!("/api/projects/{p}/transactions/stats/group/timeseries?{endpoint}"),
+    )
+    .await;
+    let calls: i64 = trend
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|point| point["count"].as_i64().unwrap())
+        .sum();
+    assert_eq!(calls, 2, "{trend}");
+    let breakdown = get(
+        &db.pool,
+        &format!("/api/projects/{p}/transactions/stats/group/breakdown?{endpoint}"),
+    )
+    .await;
+    assert_eq!(breakdown["sampled"], 2, "{breakdown}");
+
+    let queries = get(
+        &db.pool,
+        &format!("/api/projects/{p}/transactions/queries?period=release"),
+    )
+    .await;
+    assert_eq!(queries["items"][0]["count"], 2, "{queries}");
+    let group = queries["items"][0]["group"].as_str().unwrap();
+    let query = get(
+        &db.pool,
+        &format!("/api/projects/{p}/transactions/queries/{group}?period=release"),
+    )
+    .await;
+    assert_eq!(query["count"], 2, "{query}");
+    assert!((10..=12).contains(&query["series"].as_array().unwrap().len()));
 
     let stats = get(
         &db.pool,
@@ -161,7 +205,7 @@ async fn the_window_starts_at_the_release_to_the_second() {
     // A fixed window still reads hours back from now.
     let day = get(
         &db.pool,
-        &format!("/api/projects/{p}/performance?period=24h"),
+        &format!("/api/projects/{p}/transactions/overview?period=24h"),
     )
     .await;
     assert_eq!(day["current"]["count"], 5);
@@ -229,10 +273,19 @@ async fn in_an_environment_the_latest_release_is_the_one_that_reached_it() {
 
     let overview = get(
         &db.pool,
-        &format!("/api/projects/{p}/performance?period=release&environment=production"),
+        &format!("/api/projects/{p}/transactions/overview?period=release&environment=production"),
     )
     .await;
     assert_eq!(overview["current"]["count"], 1, "{overview}");
+
+    // Several environments: the latest release to reach any of them.
+    let both = get(
+        &db.pool,
+        &format!("/api/projects/{p}/release-starts?environment=production,staging"),
+    )
+    .await;
+    assert_eq!(both["latest"]["version"], "app@staging", "{both}");
+    assert_eq!(both["releases"].as_array().unwrap().len(), 2, "{both}");
 }
 
 #[actix_web::test]
@@ -278,11 +331,11 @@ async fn with_no_release_the_window_is_the_widest() {
 
     let overview = get(
         &db.pool,
-        &format!("/api/projects/{p}/performance?period=release"),
+        &format!("/api/projects/{p}/transactions/overview?period=release"),
     )
     .await;
     assert_eq!(overview["current"]["count"], 1);
-    assert!(overview["previous"].is_null());
+    assert_eq!(overview["previous"]["count"], 0);
 }
 
 #[actix_web::test]

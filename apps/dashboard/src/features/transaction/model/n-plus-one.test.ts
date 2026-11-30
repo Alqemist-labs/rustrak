@@ -19,9 +19,9 @@ const issue = (
   causes: string[] = [],
 ): TransactionPerformanceIssue => ({
   issue_id: null,
-  query: 'SELECT * FROM authors WHERE id = ?',
+  query: 'SELECT * FROM authors WHERE id = %s',
   op: 'db.sql.active_record',
-  pattern: ['SELECT * FROM authors WHERE id = ?'],
+  pattern: ['SELECT * FROM authors WHERE id = %s'],
   parent_span_id: 'root',
   parent_span: 'http.server - GET /posts',
   cause_span_ids: causes,

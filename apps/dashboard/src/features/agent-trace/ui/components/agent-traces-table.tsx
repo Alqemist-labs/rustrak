@@ -191,14 +191,12 @@ export function AgentTracesTable({
         key: 'model',
         label: t('filters.model'),
         variant: 'options',
-        multiple: false,
         options: models.map((value) => ({ value, label: value })),
       },
       {
         key: 'tool',
         label: t('filters.tool'),
         variant: 'options',
-        multiple: false,
         options: tools.map((value) => ({ value, label: value })),
       },
       {

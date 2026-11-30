@@ -269,7 +269,12 @@
     "span": "Span",
     "sameTrace": "Registros de esta traza",
     "level": "Nivel",
-    "search": "Busca en los mensajes o filtra por level: o trace:",
+    "search": "Busca en los mensajes o filtra por level:, trace: o cualquier atributo:valor",
+    "attributeTypes": {
+      "string": "Texto",
+      "number": "Número",
+      "boolean": "Booleano"
+    },
     "volume": "Registros a lo largo del tiempo por nivel",
     "count": "{count, plural, one {# registro} other {# registros}}",
     "levels": {
@@ -1928,6 +1933,11 @@
         "recent": "Actividad reciente",
         "oldest": "Más antiguos",
         "name": "Nombre"
+      },
+      "layout": {
+        "label": "Vista",
+        "cards": "Tarjetas",
+        "list": "Lista"
       }
     },
     "newProject": {
@@ -1962,8 +1972,6 @@
       "eventsInWindow": "{count} eventos en este periodo",
       "thisPeriod": "Este periodo",
       "previousPeriod": "Periodo anterior",
-      "sinceDeploy": "Desde este despliegue",
-      "beforeDeploy": "Antes de este despliegue",
       "levelError": "Error",
       "levelWarning": "Warning",
       "levelInfo": "Info",
@@ -1986,17 +1994,19 @@
         "14d": "Últimos 14 días",
         "30d": "Últimos 30 días",
         "90d": "Últimos 90 días",
+        "all": "Todo el historial",
+        "allShort": "Todo",
         "release": "Desde la última versión",
         "releaseOf": "Desde {version}",
         "releaseNone": "Aún no hay ninguna versión",
         "releaseTooOld": "La última versión tiene más de 90 días",
         "releaseFallback": "90 d, sin versión",
-        "releaseDeployed": "Desplegada el {day} a las {time}",
-        "all": "Todo el historial",
-        "allShort": "Todo"
+        "releaseDeployed": "Desplegada el {day} a las {time}"
       },
       "environment": "Entorno",
-      "release": "Release"
+      "release": "Release",
+      "sinceDeploy": "Desde este despliegue",
+      "beforeDeploy": "Antes de este despliegue"
     },
     "issues": {
       "title": "Problemas",
@@ -2145,11 +2155,6 @@
       "back": "Volver a la lista"
     },
     "spanCount": "{count, plural, =1 {# span} other {# spans}}",
-    "query": {
-      "meta": {
-        "title": "Consulta | Rendimiento | Rustrak"
-      }
-    },
     "releaseMarker": "{version} · desplegada el {day} a las {time}"
   },
   "settings": {
@@ -2271,7 +2276,7 @@
         "step2": "Añádela a tu asistente como servidor MCP o conector personalizado.",
         "step3": "Inicia sesión en Rustrak cuando te lo pida y aprueba el acceso.",
         "note": "Actúa con tus permisos. Puedes desconectarlo cuando quieras en Asistentes conectados.",
-        "needsPublicUrl": "El inicio de sesión está desactivado: configura PUBLIC_URL en el servidor con la dirección por la que llegan los asistentes (p. ej. https://rustrak.example.com) y reinícialo. Mientras tanto, usa un token de API."
+        "needsPublicUrl": "El inicio de sesión está desactivado: configura DASHBOARD_URL o PUBLIC_URL en el servidor con la dirección por la que llegan los asistentes (p. ej. https://rustrak.example.com) y reinícialo. Mientras tanto, usa un token de API."
       },
       "token": {
         "title": "Token de API",
@@ -2312,7 +2317,7 @@
         "enable": "Activar",
         "connect": "Conectar un asistente",
         "webHint": "Añade un conector personalizado y pega la URL de arriba. Inicias sesión en Rustrak y lo apruebas.",
-        "tokenHint": "Este servidor no tiene PUBLIC_URL, así que los asistentes se conectan con un token de API.",
+        "tokenHint": "Este servidor no tiene DASHBOARD_URL ni PUBLIC_URL, así que los asistentes se conectan con un token de API.",
         "help": "Cómo funciona",
         "helpTitle": "Dos formas de conectar",
         "helpIntro": "Las dos funcionan a la vez: usa la que admita tu asistente.",
@@ -2324,7 +2329,7 @@
         "token1": "Scripts, CI y clientes sin inicio de sesión",
         "token2": "Pegas un token en el cliente",
         "token3": "Revocar el token lo desconecta",
-        "publicUrl": "Iniciar sesión necesita PUBLIC_URL: la dirección por la que se llega a este servidor.",
+        "publicUrl": "Iniciar sesión necesita DASHBOARD_URL o PUBLIC_URL: la dirección por la que se llega a este servidor.",
         "tokenSetup": "Configurar con un token"
       }
     },
@@ -2949,7 +2954,6 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Tiempo total",
-      "timeSpentOf": "Tiempo total ({kind})",
       "calls": "Llamadas",
       "avg": "Media",
       "failures": "Fallos",
@@ -2985,7 +2989,20 @@
       "duration": "Duración",
       "release": "Versión",
       "status": "Estado",
-      "when": "Cuándo"
+      "when": "Cuándo",
+      "breakdown": {
+        "title": "En qué se va el tiempo",
+        "hint": "Una llamada media, según lo que hacen sus spans",
+        "empty": "No hay llamadas en esta ventana",
+        "sampled": "De {count, plural, one {su última llamada} other {sus últimas # llamadas}} de la ventana",
+        "parts": {
+          "db": "Base de datos",
+          "http": "HTTP saliente",
+          "cache": "Caché",
+          "template": "Plantillas",
+          "app": "Código de la aplicación"
+        }
+      }
     },
     "transaction": {
       "unnamed": "(sin nombre)",
@@ -3015,81 +3032,63 @@
         "openIssue": "Abrir el problema"
       }
     },
+    "overview": {
+      "title": "Resumen",
+      "kind": "Transacciones",
+      "kinds": {
+        "all": "Todo",
+        "web": "Web",
+        "jobs": "Tareas"
+      },
+      "callsPerMinute": "Llamadas por minuto",
+      "failures": "Fallos",
+      "vsPrevious": "{change} frente a la ventana anterior",
+      "vsPreviousRelease": "{change} frente a antes de este despliegue",
+      "points": "{change} pts",
+      "noPrevious": "Aún no hay con qué comparar",
+      "latencyHint": "p50 y p95 de todas las llamadas",
+      "callsHint": "Cuántas veces se ejecutaron y cuántas fallaron",
+      "ranking": {
+        "all": "Endpoints y tareas",
+        "web": "Endpoints",
+        "jobs": "Tareas"
+      },
+      "topQueries": {
+        "title": "Queries por tiempo",
+        "hint": "Las queries de base de datos de todas las transacciones, por su parte del tiempo en la base de datos",
+        "viewAll": "Todas las queries",
+        "empty": "Ninguna query de base de datos en este periodo"
+      }
+    },
     "tabs": {
       "overview": "Resumen",
-      "endpoints": "Endpoints",
-      "queries": "Consultas"
-    },
-    "overview": {
-      "throughput": "Volumen",
-      "perMinute": "{rate}/min",
-      "previous": "Antes: {value}",
-      "previousRelease": "Antes de este despliegue: {value}",
-      "failureRate": "Tasa de fallos",
-      "responseTime": "Tiempo de respuesta",
-      "breakdown": "En qué se va el tiempo",
-      "breakdownHint": "La transacción media de cada intervalo, según en qué se fue su tiempo",
-      "breakdownSampled": "La transacción media de cada intervalo, medida sobre {sampled, number} de {count, number} transacciones",
-      "categories": {
-        "database_ms": "Base de datos",
-        "http_ms": "HTTP saliente",
-        "cache_ms": "Caché",
-        "view_ms": "Plantillas",
-        "other_ms": "Código de la aplicación"
-      },
-      "endpoint": "Nombre",
-      "query": "Consulta",
-      "impact": "Tiempo en base de datos",
-      "mean": "Media",
-      "noQueries": "Sin consultas a la base de datos en este periodo",
-      "topWeb": "Peticiones web",
-      "topJobs": "Tareas en segundo plano",
-      "topHint": "El mayor tiempo en total",
-      "noWeb": "Sin peticiones web en este periodo",
-      "noJobs": "Sin tareas en este periodo",
-      "topQueries": "Consultas",
-      "topQueriesHint": "El mayor tiempo en base de datos",
-      "allQueries": "Todas las consultas",
-      "kinds": {
-        "label": "Transacciones",
-        "all": "Todas",
-        "web": "Web",
-        "background": "Tareas"
-      },
-      "windowSplit": "En el periodo:"
+      "queries": "Queries"
     },
     "queries": {
-      "search": "Buscar consultas…",
-      "empty": "Sin consultas a la base de datos",
+      "count": "{count, plural, one {# query} other {# queries}}",
+      "title": "Query",
+      "search": "Buscar queries…",
+      "environment": "Entorno",
+      "emptyWindow": "No hay queries",
       "columns": {
-        "query": "Consulta",
-        "impact": "Tiempo en base de datos",
-        "impactOf": "Tiempo en base de datos ({kind})",
-        "mean": "Media",
-        "max": "La más lenta"
+        "query": "Query",
+        "timeSpent": "Tiempo total",
+        "runs": "Ejecuciones",
+        "avg": "Media",
+        "max": "Más lenta",
+        "total": "Duración total"
       },
-      "detail": {
-        "crumb": "Consulta",
-        "mean": "Media",
-        "max": "La más lenta {time}",
-        "impact": "Tiempo en base de datos",
-        "durationHint": "Media y p95 a lo largo del periodo",
-        "throughputHint": "Cuántas veces se ejecutó",
-        "endpoints": "Dónde se ejecuta",
-        "endpointsHint": "Más de una llamada por transacción es la misma consulta en un bucle",
-        "noEndpoints": "Solo en spans enviados por separado",
-        "endpoint": "Endpoint o tarea",
-        "share": "Parte",
-        "perTransaction": "Por transacción",
-        "slowest": "Llamadas más lentas",
-        "transaction": "Transacción",
-        "streamed": "Span enviado por separado",
-        "statement": "Consulta",
-        "slowestStatement": "La llamada más lenta, tal como se ejecutó",
-        "noCalls": "Sin llamadas en este periodo",
-        "noCallsDescription": "Esta consulta no se ejecutó en el periodo. Elige uno más largo."
-      },
-      "count": "{count, plural, one {# consulta} other {# consultas}}"
+      "perMinute": "{rate} por minuto",
+      "p95": "p95 {time}",
+      "endpoint": "Endpoint",
+      "noEndpoints": "No se ejecutó dentro de una transacción",
+      "standalone": "Enviado por separado",
+      "latencyHint": "p50 y p95 de todas las ejecuciones",
+      "runsTitle": "Ejecuciones",
+      "runsHint": "Cuántas veces se ejecutó y cuántas falló",
+      "endpointsTitle": "Dónde se ejecuta",
+      "endpointsHint": "Los endpoints y tareas donde se ejecuta, primero los que más tiempo le dedican",
+      "slowestHint": "Abre una para verla en su traza"
     }
   },
   "access": {

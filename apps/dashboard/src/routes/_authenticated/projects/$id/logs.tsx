@@ -142,6 +142,7 @@ export const Route = createFileRoute('/_authenticated/projects/$id/logs')({
     void queryClient.query(reads.list).catch(noop);
     void queryClient.query(reads.volume).catch(noop);
     void queryClient.query(projectQueries.environments(projectId)).catch(noop);
+    void queryClient.query(logQueries.attributes(projectId)).catch(noop);
     void queryClient
       .query(savedViewQueries.list(projectId, 'logs'))
       .catch(noop);
@@ -179,8 +180,14 @@ function LogsPage() {
   const selection = useSelectedLog(projectId, items, live.selected);
   const current = selection.log;
 
+  // Opening a line is not leaving the page: the router's scroll restoration
+  // would put the list back where it was and undo the line keeping its place.
   const select = (selected: string | undefined) =>
-    navigate({ search: (prev) => ({ ...prev, selected }), replace: true });
+    navigate({
+      search: (prev) => ({ ...prev, selected }),
+      replace: true,
+      resetScroll: false,
+    });
 
   const step = (by: number) => {
     const at = current ? items.indexOf(current) + by : 0;
@@ -259,6 +266,7 @@ function LogsPage() {
             // line with many attributes would otherwise be cut off.
             <div className="max-h-1/2 shrink-0 overflow-y-auto rounded-lg border border-border bg-panel">
               <LogDetail
+                key={offPage.id}
                 log={offPage}
                 onTrace={(trace) => navigate({ search: narrowed({ trace }) })}
                 onEnvironment={(environment) =>
@@ -378,6 +386,7 @@ function LogsFilters({
     // Narrow, the bar takes a row and the scopes the next.
     <div className="flex flex-wrap items-center gap-2">
       <LogSearch
+        projectId={projectId}
         value={{ q: search.q, level: search.level, trace: search.trace }}
         onChange={narrow}
       />

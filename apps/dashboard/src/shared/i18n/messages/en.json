@@ -269,7 +269,12 @@
     "span": "Span",
     "sameTrace": "Logs in this trace",
     "level": "Level",
-    "search": "Search messages, or filter by level: or trace:",
+    "search": "Search messages, or filter by level:, trace: or any attribute:value",
+    "attributeTypes": {
+      "string": "String",
+      "number": "Number",
+      "boolean": "Boolean"
+    },
     "volume": "Logs over time by level",
     "count": "{count, plural, one {# log} other {# logs}}",
     "levels": {
@@ -1928,6 +1933,11 @@
         "recent": "Recent activity",
         "oldest": "Oldest",
         "name": "Name"
+      },
+      "layout": {
+        "label": "Layout",
+        "cards": "Cards",
+        "list": "List"
       }
     },
     "newProject": {
@@ -1962,8 +1972,6 @@
       "eventsInWindow": "{count} events in this window",
       "thisPeriod": "This period",
       "previousPeriod": "Previous period",
-      "sinceDeploy": "Since this deploy",
-      "beforeDeploy": "Before this deploy",
       "levelError": "Error",
       "levelWarning": "Warning",
       "levelInfo": "Info",
@@ -1986,17 +1994,19 @@
         "14d": "Last 14 days",
         "30d": "Last 30 days",
         "90d": "Last 90 days",
+        "all": "All time",
+        "allShort": "All",
         "release": "Since the latest release",
         "releaseOf": "Since {version}",
         "releaseNone": "No release yet",
         "releaseTooOld": "The latest release is over 90 days old",
         "releaseFallback": "90d, no release",
-        "releaseDeployed": "Deployed {day} at {time}",
-        "all": "All time",
-        "allShort": "All"
+        "releaseDeployed": "Deployed {day} at {time}"
       },
       "environment": "Environment",
-      "release": "Release"
+      "release": "Release",
+      "sinceDeploy": "Since this deploy",
+      "beforeDeploy": "Before this deploy"
     },
     "issues": {
       "title": "Issues",
@@ -2145,11 +2155,6 @@
       "back": "Back to the list"
     },
     "spanCount": "{count, plural, =1 {# span} other {# spans}}",
-    "query": {
-      "meta": {
-        "title": "Query | Performance | Rustrak"
-      }
-    },
     "releaseMarker": "{version} · deployed {day} at {time}"
   },
   "settings": {
@@ -2271,7 +2276,7 @@
         "step2": "Add it to your assistant as an MCP server or custom connector.",
         "step3": "Sign in to Rustrak when it asks, and approve the access.",
         "note": "It acts with your permissions. You can disconnect it at any time under Connected assistants.",
-        "needsPublicUrl": "Signing in is off: set PUBLIC_URL on the server to the address assistants reach it on (e.g. https://rustrak.example.com) and restart. Until then, use an API token."
+        "needsPublicUrl": "Signing in is off: set DASHBOARD_URL or PUBLIC_URL on the server to the address assistants reach it on (e.g. https://rustrak.example.com) and restart. Until then, use an API token."
       },
       "token": {
         "title": "API token",
@@ -2312,7 +2317,7 @@
         "enable": "Turn on",
         "connect": "Connect an assistant",
         "webHint": "Add a custom connector and paste the URL above. You sign in to Rustrak and approve.",
-        "tokenHint": "This server has no PUBLIC_URL, so assistants connect with an API token.",
+        "tokenHint": "This server has neither DASHBOARD_URL nor PUBLIC_URL, so assistants connect with an API token.",
         "help": "How it works",
         "helpTitle": "Two ways to connect",
         "helpIntro": "Both work at the same time: use whichever your assistant supports.",
@@ -2324,7 +2329,7 @@
         "token1": "Scripts, CI, clients that cannot sign in",
         "token2": "You paste a token into the client",
         "token3": "Revoking the token disconnects it",
-        "publicUrl": "Sign in needs PUBLIC_URL: the address this server is reached at.",
+        "publicUrl": "Sign in needs DASHBOARD_URL or PUBLIC_URL: the address this server is reached at.",
         "tokenSetup": "Set up with a token"
       }
     },
@@ -2949,7 +2954,6 @@
     "columns": {
       "endpoint": "Endpoint",
       "timeSpent": "Time spent",
-      "timeSpentOf": "Time spent ({kind})",
       "calls": "Calls",
       "avg": "Average",
       "failures": "Failures",
@@ -2985,7 +2989,20 @@
       "duration": "Duration",
       "release": "Release",
       "status": "Status",
-      "when": "When"
+      "when": "When",
+      "breakdown": {
+        "title": "Where the time goes",
+        "hint": "An average call, by what its spans do",
+        "empty": "No calls in this window",
+        "sampled": "From its latest {count, plural, one {# call} other {# calls}} in the window",
+        "parts": {
+          "db": "Database",
+          "http": "Outgoing HTTP",
+          "cache": "Cache",
+          "template": "Templates",
+          "app": "Application code"
+        }
+      }
     },
     "transaction": {
       "unnamed": "(unnamed)",
@@ -3015,81 +3032,63 @@
         "openIssue": "Open the issue"
       }
     },
-    "tabs": {
-      "overview": "Overview",
-      "endpoints": "Endpoints",
-      "queries": "Queries"
-    },
     "overview": {
-      "throughput": "Throughput",
-      "perMinute": "{rate}/min",
-      "previous": "Before: {value}",
-      "previousRelease": "Before this deploy: {value}",
-      "failureRate": "Failure rate",
-      "responseTime": "Response time",
-      "breakdown": "Where the time goes",
-      "breakdownHint": "The average transaction of each interval, by what its time went to",
-      "breakdownSampled": "The average transaction of each interval, measured on {sampled, number} of {count, number} transactions",
-      "categories": {
-        "database_ms": "Database",
-        "http_ms": "Outgoing HTTP",
-        "cache_ms": "Cache",
-        "view_ms": "Templates",
-        "other_ms": "Application code"
-      },
-      "endpoint": "Name",
-      "query": "Query",
-      "impact": "Database time",
-      "mean": "Mean",
-      "noQueries": "No database queries in this window",
-      "topWeb": "Web requests",
-      "topJobs": "Background jobs",
-      "topHint": "The most time spent in all",
-      "noWeb": "No web requests in this window",
-      "noJobs": "No background jobs in this window",
-      "topQueries": "Queries",
-      "topQueriesHint": "The most database time in all",
-      "allQueries": "All queries",
+      "title": "Overview",
+      "kind": "Transactions",
       "kinds": {
-        "label": "Transactions",
         "all": "All",
         "web": "Web",
-        "background": "Jobs"
+        "jobs": "Jobs"
       },
-      "windowSplit": "Over the window:"
+      "callsPerMinute": "Calls per minute",
+      "failures": "Failures",
+      "vsPrevious": "{change} vs previous window",
+      "vsPreviousRelease": "{change} vs before this deploy",
+      "points": "{change} pts",
+      "noPrevious": "Nothing to compare with yet",
+      "latencyHint": "p50 and p95 of every call",
+      "callsHint": "How often they ran, and how often they failed",
+      "ranking": {
+        "all": "Endpoints and jobs",
+        "web": "Endpoints",
+        "jobs": "Jobs"
+      },
+      "topQueries": {
+        "title": "Queries by time spent",
+        "hint": "The database queries of every transaction, by their share of the time spent in the database",
+        "viewAll": "All queries",
+        "empty": "No database query in this window"
+      }
+    },
+    "tabs": {
+      "overview": "Overview",
+      "queries": "Queries"
     },
     "queries": {
+      "count": "{count, plural, one {# query} other {# queries}}",
+      "title": "Query",
       "search": "Search queries…",
-      "empty": "No database queries",
+      "environment": "Environment",
+      "emptyWindow": "No queries",
       "columns": {
         "query": "Query",
-        "impact": "Database time",
-        "impactOf": "Database time ({kind})",
-        "mean": "Mean",
-        "max": "Slowest"
+        "timeSpent": "Time spent",
+        "runs": "Runs",
+        "avg": "Average",
+        "max": "Slowest",
+        "total": "Total time"
       },
-      "detail": {
-        "crumb": "Query",
-        "mean": "Mean",
-        "max": "Slowest {time}",
-        "impact": "Database time",
-        "durationHint": "Mean and p95 over the window",
-        "throughputHint": "How often it ran",
-        "endpoints": "Where it runs",
-        "endpointsHint": "More than one call per transaction is the same query in a loop",
-        "noEndpoints": "Only in spans sent on their own",
-        "endpoint": "Endpoint or job",
-        "share": "Share",
-        "perTransaction": "Per transaction",
-        "slowest": "Slowest calls",
-        "transaction": "Transaction",
-        "streamed": "Streamed span",
-        "statement": "Statement",
-        "slowestStatement": "The slowest call, as it ran",
-        "noCalls": "No calls in this window",
-        "noCallsDescription": "This query did not run in the window. Pick a longer one."
-      },
-      "count": "{count, plural, one {# query} other {# queries}}"
+      "perMinute": "{rate} per minute",
+      "p95": "p95 {time}",
+      "endpoint": "Endpoint",
+      "noEndpoints": "Not run inside a transaction",
+      "standalone": "Sent on its own",
+      "latencyHint": "p50 and p95 of every run",
+      "runsTitle": "Runs",
+      "runsHint": "How often it ran, and how often it failed",
+      "endpointsTitle": "Where it runs",
+      "endpointsHint": "The endpoints and jobs it runs in, the most time first",
+      "slowestHint": "Open one to see it in its trace"
     }
   },
   "access": {

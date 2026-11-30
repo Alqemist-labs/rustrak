@@ -10,7 +10,7 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.35.0"
+    "version": "0.36.0"
   },
   "paths": {
     "/api/0/issues/{issue_id}/": {
@@ -3810,7 +3810,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only issues seen in this environment, with that environment's first\nand last seen, event count, users and trend.",
+            "description": "Only issues seen in one of these environments, comma-separated, with\ntheir first and last seen, event count, users and trend there (added\nup across them).",
             "required": false,
             "schema": {
               "type": [
@@ -3822,7 +3822,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Only issues that had an event in this release.",
+            "description": "Only issues that had an event in one of these releases,\ncomma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -6083,7 +6083,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Only the traces that called this model (response model, else request).",
+            "description": "Only the traces that called one of these models (response model,\nelse request), comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -6095,7 +6095,7 @@
           {
             "name": "tool",
             "in": "query",
-            "description": "Only the traces that used this tool.",
+            "description": "Only the traces that used one of these tools, comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -7004,7 +7004,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only events from this environment. Omit for every environment.",
+            "description": "Only events from one of these environments, comma-separated. Omit for every environment.",
             "required": false,
             "schema": {
               "type": "string"
@@ -7013,7 +7013,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Only events from this release. Omit for every release.",
+            "description": "Only events from one of these releases, comma-separated. Omit for every release.",
             "required": false,
             "schema": {
               "type": "string"
@@ -7614,7 +7614,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only issues seen in this environment, with that environment's first\nand last seen, event count, users and trend.",
+            "description": "Only issues seen in one of these environments, comma-separated, with\ntheir first and last seen, event count, users and trend there (added\nup across them).",
             "required": false,
             "schema": {
               "type": [
@@ -7626,7 +7626,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Only issues that had an event in this release.",
+            "description": "Only issues that had an event in one of these releases,\ncomma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -9954,7 +9954,7 @@
           {
             "name": "query",
             "in": "query",
-            "description": "Only the logs whose message contains this, ignoring case.",
+            "description": "Only the logs whose message contains this, ignoring case. A\n`key:value` term filters on the attribute `key`, as Sentry's search\ndoes: `service:payment-api`, `module:\"user auth\"`, one of several\nwith `service:[a,b]` or `service:a,b`, and a number with\n`tenant_id:>1000` (`>=`, `<`, `<=`) or `tenant_id:100..500`. Several\nterms all hold.",
             "required": false,
             "schema": {
               "type": [
@@ -10111,6 +10111,167 @@
         ]
       }
     },
+    "/api/projects/{project_id}/logs/attributes": {
+      "get": {
+        "tags": [
+          "Logs"
+        ],
+        "summary": "Lists the attributes a project's recent logs carry, each with its type,\nfor the search to offer as filters.",
+        "operationId": "logs.attributes",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attribute keys with their types, sorted by key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogAttribute"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project_id}/logs/attributes/{key}/values": {
+      "get": {
+        "tags": [
+          "Logs"
+        ],
+        "summary": "Lists the values a string attribute takes in a project's recent logs,\nthe most common first.",
+        "operationId": "logs.attributeValues",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Attribute key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attribute's values, most common first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid attribute key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/projects/{project_id}/logs/volume": {
       "get": {
         "tags": [
@@ -10168,7 +10329,7 @@
           {
             "name": "query",
             "in": "query",
-            "description": "Only the logs whose message contains this, ignoring case.",
+            "description": "Only the logs whose message contains this, ignoring case. A\n`key:value` term filters on the attribute `key`, as Sentry's search\ndoes: `service:payment-api`, `module:\"user auth\"`, one of several\nwith `service:[a,b]` or `service:a,b`, and a number with\n`tenant_id:>1000` (`>=`, `<`, `<=`) or `tenant_id:100..500`. Several\nterms all hold.",
             "required": false,
             "schema": {
               "type": [
@@ -11206,543 +11367,6 @@
         ]
       }
     },
-    "/api/projects/{project_id}/performance": {
-      "get": {
-        "tags": [
-          "Performance"
-        ],
-        "summary": "Returns the project's transactions over the window at a glance: how many\nran, their p50 and p95, how many failed, the same for the window of the\nsame length before it, and the trend bucket by bucket.",
-        "operationId": "performance.getOverview",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project ID",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "environment",
-            "in": "query",
-            "description": "Only this environment.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "period",
-            "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "description": "Only web requests or only background jobs (`queue.*`); both when\nabsent.",
-            "required": false,
-            "schema": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "description": "Web requests or background jobs, by the transaction's op: a job's is\n`queue.*` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`...),\nas Sentry's queue module reads it. Anything else is a request, a page\nload included.",
-                  "enum": [
-                    "web",
-                    "background"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The window's throughput, p50, p95 and failures, the previous window's, and the trend",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PerformanceOverview"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/projects/{project_id}/performance/breakdown": {
-      "get": {
-        "tags": [
-          "Performance"
-        ],
-        "summary": "Returns where the transactions' time goes over the window and bucket by\nbucket: database, outgoing HTTP, cache, template rendering and the rest,\nmeasured on a sample of up to 2000 transactions (`sampled` of `count`).",
-        "operationId": "performance.getBreakdown",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project ID",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "environment",
-            "in": "query",
-            "description": "Only this environment.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "period",
-            "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "description": "Only web requests or only background jobs (`queue.*`); both when\nabsent.",
-            "required": false,
-            "schema": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "description": "Web requests or background jobs, by the transaction's op: a job's is\n`queue.*` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`...),\nas Sentry's queue module reads it. Anything else is a request, a page\nload included.",
-                  "enum": [
-                    "web",
-                    "background"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The transactions' time by category over the window and per bucket",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TimeBreakdown"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/projects/{project_id}/performance/queries": {
-      "get": {
-        "tags": [
-          "Performance"
-        ],
-        "summary": "Returns the database statements of the window grouped by shape (the same\nSQL with different values is one), with their calls, time, mean, slowest\ncall and share of all database time, ranked by `sort`.",
-        "operationId": "performance.listQueries",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project ID",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "description": "Page number (1-indexed, default: 1)",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "per_page",
-            "in": "query",
-            "description": "Items per page (default: 20, max: 100)",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "maximum": 100,
-              "minimum": 1
-            }
-          },
-          {
-            "name": "environment",
-            "in": "query",
-            "description": "Only this environment.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "period",
-            "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "description": "Only the statements run by web requests or by background jobs\n(`queue.*`), through their transaction; both when absent.",
-            "required": false,
-            "schema": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "description": "Web requests or background jobs, by the transaction's op: a job's is\n`queue.*` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`...),\nas Sentry's queue module reads it. Anything else is a request, a page\nload included.",
-                  "enum": [
-                    "web",
-                    "background"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          {
-            "name": "query",
-            "in": "query",
-            "description": "Only the statements whose shape contains this, ignoring case.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "description": "How to rank them; most database time in all by default.",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "description": "How the slow queries are ranked.",
-              "enum": [
-                "impact",
-                "throughput",
-                "mean",
-                "max"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Database statements by shape, the most database time first unless `sort` asks otherwise",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "Offset-based paginated response wrapper",
-                  "required": [
-                    "items",
-                    "total_count",
-                    "page",
-                    "per_page",
-                    "total_pages"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "description": "A database statement as it runs with different values: every call whose\nSQL differs only by its values, in the window.",
-                        "required": [
-                          "id",
-                          "query",
-                          "op",
-                          "calls",
-                          "per_minute",
-                          "total_ms",
-                          "mean_ms",
-                          "max_ms",
-                          "impact"
-                        ],
-                        "properties": {
-                          "calls": {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          "id": {
-                            "type": "string",
-                            "description": "The shape's id: what the query's own page is addressed by."
-                          },
-                          "impact": {
-                            "type": "number",
-                            "format": "double",
-                            "description": "Its share, 0 to 1, of the time every database call took in the window."
-                          },
-                          "max_ms": {
-                            "type": "number",
-                            "format": "double",
-                            "description": "The slowest call."
-                          },
-                          "mean_ms": {
-                            "type": "number",
-                            "format": "double"
-                          },
-                          "op": {
-                            "type": "string",
-                            "description": "The span operation it was recorded under, the most frequent one."
-                          },
-                          "per_minute": {
-                            "type": "number",
-                            "format": "double",
-                            "description": "Calls per minute over the window."
-                          },
-                          "query": {
-                            "type": "string",
-                            "description": "The statement with its values replaced by `?`."
-                          },
-                          "total_ms": {
-                            "type": "number",
-                            "format": "double",
-                            "description": "Every call's duration added up."
-                          }
-                        }
-                      }
-                    },
-                    "page": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "per_page": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "total_count": {
-                      "type": "integer",
-                      "format": "int64"
-                    },
-                    "total_pages": {
-                      "type": "integer",
-                      "format": "int64"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
-    "/api/projects/{project_id}/performance/queries/{query_id}": {
-      "get": {
-        "tags": [
-          "Performance"
-        ],
-        "summary": "Returns one database statement shape over the window: its figures with\np50 and p95, the slowest call's statement, its trend, the endpoints and\njobs it runs in and its slowest calls with their transactions.",
-        "operationId": "performance.getQuery",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project ID",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "query_id",
-            "in": "path",
-            "description": "The statement shape's id, as the list gives it",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "environment",
-            "in": "query",
-            "description": "Only this environment.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "period",
-            "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The statement's figures, a sample, its trend, where it runs and its slowest calls",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SlowQueryDetail"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No call of it in the window",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/projects/{project_id}/plugin-settings/{plugin}": {
       "get": {
         "tags": [
@@ -11906,7 +11530,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only the releases that reached this environment.",
+            "description": "Only the releases that reached one of these environments,\ncomma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -11977,7 +11601,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only the releases seen in this environment, and count only it",
+            "description": "Only the releases seen in one of these environments, comma-separated, and count only them",
             "required": false,
             "schema": {
               "type": "string"
@@ -12224,7 +11848,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Count only this environment",
+            "description": "Count only these environments, comma-separated",
             "required": false,
             "schema": {
               "type": "string"
@@ -12541,7 +12165,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only sessions from this environment. Omit for every environment.",
+            "description": "Only sessions from one of these environments, comma-separated. Omit for every environment.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12550,7 +12174,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Only sessions from this release. Omit for every release.",
+            "description": "Only sessions from one of these releases, comma-separated. Omit for every release.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12622,7 +12246,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only sessions from this environment. Omit for every environment.",
+            "description": "Only sessions from one of these environments, comma-separated. Omit for every environment.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12631,7 +12255,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Only sessions from this release. Omit for every release.",
+            "description": "Only sessions from one of these releases, comma-separated. Omit for every release.",
             "required": false,
             "schema": {
               "type": "string"
@@ -13138,7 +12762,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only events, and issues seen, in this environment. Omit for every environment.",
+            "description": "Only events, and issues seen, in one of these environments, comma-separated. Omit for every environment.",
             "required": false,
             "schema": {
               "type": "string"
@@ -13147,7 +12771,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Only events, and issues seen, in this release. Omit for every release.",
+            "description": "Only events, and issues seen, in one of these releases, comma-separated. Omit for every release.",
             "required": false,
             "schema": {
               "type": "string"
@@ -13259,7 +12883,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Filter by environment.",
+            "description": "Filter by environment: one of these, comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -13271,7 +12895,7 @@
           {
             "name": "release",
             "in": "query",
-            "description": "Filter by release.",
+            "description": "Filter by release: one of these, comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -13457,6 +13081,443 @@
         ]
       }
     },
+    "/api/projects/{project_id}/transactions/overview": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Returns how the project is doing over a window: calls, failure rate, p50\nand p95 against the window of the same length just before it, and the\nwindow's trend bucket by bucket.",
+        "operationId": "transactions.getOverview",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "Only these environments, comma-separated.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "The window (`24h`, `7d`, `14d`..., or `release` for since the latest\nrelease went out): 90 days at most, and 90 days if absent. It is\ncompared with the window of the same length before it.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only web requests or only jobs; every transaction by default.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which transactions a read counts: all of them, the web requests a\nserver answers, or the background jobs a worker runs.",
+              "enum": [
+                "all",
+                "web",
+                "jobs"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The window's figures, the previous window's and the trend",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionOverviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission to read performance data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project_id}/transactions/queries": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Lists the database queries of a window grouped by their shape (values,\ncomments and layout taken out), the most time spent in the database\nfirst, with how often each ran, its average, its slowest run and its\nshare of that time.",
+        "operationId": "transactions.listQueries",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number (1-indexed, default: 1)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Items per page (default: 20, max: 100)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "Only these environments, comma-separated.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Only the queries whose shape contains this, ignoring case.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "How to rank them; most time spent in all by default.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How the queries are ranked.",
+              "enum": [
+                "time_spent",
+                "count",
+                "avg",
+                "max"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Query shapes, the most database time first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Offset-based paginated response wrapper",
+                  "required": [
+                    "items",
+                    "total_count",
+                    "page",
+                    "per_page",
+                    "total_pages"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "One query shape's figures over a window: the database spans whose query\nreduces to it.",
+                        "required": [
+                          "group",
+                          "shape",
+                          "count",
+                          "avg_ms",
+                          "total_ms",
+                          "max_ms",
+                          "time_share"
+                        ],
+                        "properties": {
+                          "avg_ms": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "How many times it ran."
+                          },
+                          "group": {
+                            "type": "string",
+                            "description": "The shape's id, 16 hex characters."
+                          },
+                          "max_ms": {
+                            "type": "number",
+                            "format": "double",
+                            "description": "Its slowest run."
+                          },
+                          "shape": {
+                            "type": "string",
+                            "description": "The query with its values, comments and layout taken out."
+                          },
+                          "time_share": {
+                            "type": "number",
+                            "format": "double",
+                            "description": "Its share, 0 to 1, of the time every query in the same read takes."
+                          },
+                          "total_ms": {
+                            "type": "number",
+                            "format": "double",
+                            "description": "Every run's duration added up."
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "total_count": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "total_pages": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`per_page` outside 1 to 100",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission to read performance data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project_id}/transactions/queries/{group}": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Returns one query shape over a window: how often it ran, its average and\np95, its trend, the endpoints and jobs it runs in and its slowest calls.",
+        "operationId": "transactions.getQuery",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The query shape's group, 16 hex characters",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "Only these environments, comma-separated.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The query's figures, trend, endpoints and slowest calls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission to read performance data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Query not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/projects/{project_id}/transactions/stats": {
       "get": {
         "tags": [
@@ -13501,7 +13562,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only this environment.",
+            "description": "Only these environments, comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -13535,27 +13596,6 @@
             }
           },
           {
-            "name": "kind",
-            "in": "query",
-            "description": "Only web requests or only background jobs (`queue.*`); both when\nabsent.",
-            "required": false,
-            "schema": {
-              "oneOf": [
-                {
-                  "type": "string",
-                  "description": "Web requests or background jobs, by the transaction's op: a job's is\n`queue.*` (`queue.active_job`, `queue.sidekiq`, `queue.task.celery`...),\nas Sentry's queue module reads it. Anything else is a request, a page\nload included.",
-                  "enum": [
-                    "web",
-                    "background"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          {
             "name": "sort",
             "in": "query",
             "description": "How to rank them; most time spent in all by default.",
@@ -13568,6 +13608,21 @@
                 "count",
                 "avg",
                 "failure_rate"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only web requests or only jobs; every endpoint by default.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which transactions a read counts: all of them, the web requests a\nserver answers, or the background jobs a worker runs.",
+              "enum": [
+                "all",
+                "web",
+                "jobs"
               ]
             }
           }
@@ -13750,7 +13805,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only this environment.",
+            "description": "Only these environments, comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -13811,6 +13866,119 @@
         ]
       }
     },
+    "/api/projects/{project_id}/transactions/stats/group/breakdown": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Returns where one endpoint's time goes, averaged per call over its latest\ncalls in the window: database, outgoing HTTP, cache, templates and the\napp's own code.",
+        "operationId": "transactions.getStatGroupBreakdown",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Exact transaction name of the group.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "op",
+            "in": "query",
+            "description": "Trace operation of the group (omit for groups with no op).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "Only these environments, comma-separated.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the endpoint's time goes, per call",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeBreakdownResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission to read performance data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/projects/{project_id}/transactions/stats/group/timeseries": {
       "get": {
         "tags": [
@@ -13853,7 +14021,7 @@
           {
             "name": "environment",
             "in": "query",
-            "description": "Only this environment.",
+            "description": "Only these environments, comma-separated.",
             "required": false,
             "schema": {
               "type": [
@@ -22828,6 +22996,31 @@
           }
         }
       },
+      "LogAttribute": {
+        "type": "object",
+        "description": "One attribute key a project's logs carry, and its type.",
+        "required": [
+          "key",
+          "type"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/LogAttributeType"
+          }
+        }
+      },
+      "LogAttributeType": {
+        "type": "string",
+        "description": "An attribute's type as Sentry's search groups them: `integer` and\n`double` are both `number`.",
+        "enum": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
       "LogResponse": {
         "type": "object",
         "description": "Response model for a single stored log in the list view.",
@@ -23012,7 +23205,7 @@
               "string",
               "null"
             ],
-            "description": "The configured endpoint (`PUBLIC_URL` + `/mcp`), which OAuth checks\nthe resource against; the browser's own origin may differ. `null`\nwithout `PUBLIC_URL`, when signing in is off."
+            "description": "The endpoint, `/mcp` on `DASHBOARD_URL` or else `PUBLIC_URL`, which\nOAuth checks the resource against; the browser's own origin may\ndiffer. `null` without either, when signing in is off."
           }
         }
       },
@@ -23622,6 +23815,36 @@
           }
         }
       },
+      "OverviewFigures": {
+        "type": "object",
+        "description": "A window's figures for the whole project, or for its web requests or\njobs only.",
+        "required": [
+          "count",
+          "failure_rate",
+          "p50_ms",
+          "p95_ms"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many transactions ran."
+          },
+          "failure_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Fraction (0.0–1.0) that failed, as [`TransactionStatsResponse::failure_rate`]."
+          },
+          "p50_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "p95_ms": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "PercentileValue": {
         "type": "object",
         "description": "A vital's value at one percentile.",
@@ -23638,85 +23861,6 @@
           "value": {
             "type": "number",
             "format": "double"
-          }
-        }
-      },
-      "PerformanceFigures": {
-        "type": "object",
-        "description": "How the project's transactions did over one window.",
-        "required": [
-          "count",
-          "failures",
-          "per_minute",
-          "p50_ms",
-          "p95_ms",
-          "avg_ms",
-          "total_ms"
-        ],
-        "properties": {
-          "avg_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Transactions in the window."
-          },
-          "failures": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many of them failed: a trace status other than `ok`, `cancelled`\nand `unknown`."
-          },
-          "p50_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "p95_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "per_minute": {
-            "type": "number",
-            "format": "double",
-            "description": "Transactions per minute over the window."
-          },
-          "total_ms": {
-            "type": "number",
-            "format": "double",
-            "description": "Every transaction's duration added up."
-          }
-        }
-      },
-      "PerformanceOverview": {
-        "type": "object",
-        "description": "The project's figures over the window and the one of the same length\nbefore it, and how they moved bucket by bucket.",
-        "required": [
-          "current",
-          "previous",
-          "points"
-        ],
-        "properties": {
-          "current": {
-            "$ref": "#/components/schemas/PerformanceFigures"
-          },
-          "points": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TransactionTimeseriesPoint"
-            },
-            "description": "Every bucket of the window, oldest first, empty ones included."
-          },
-          "previous": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PerformanceFigures",
-                "description": "The window of the same length just before; null when it reaches past\nthe 90 days transactions are read over."
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         }
       },
@@ -23911,6 +24055,7 @@
           "repository",
           "icon",
           "logo",
+          "publicUrl",
           "readme",
           "database",
           "permissions",
@@ -23980,6 +24125,10 @@
               "format": "int32"
             },
             "description": "Projects it was turned on in one by one."
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "The address websites and SDKs reach this server at: `PUBLIC_URL`, the\none in every DSN. Its public files are served there, not on the\ndashboard's own origin."
           },
           "readme": {
             "type": "object",
@@ -24606,6 +24755,185 @@
           "custom_webhook"
         ]
       },
+      "QueryCall": {
+        "type": "object",
+        "description": "One run of a query: the query as it ran, how long it took, and the\ntransaction it ran in (none for a span sent on its own).",
+        "required": [
+          "span_id",
+          "description",
+          "duration_ms",
+          "timestamp",
+          "transaction_id",
+          "transaction_name"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "span_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The span's id, unique to this call."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "transaction_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "QueryDetailResponse": {
+        "type": "object",
+        "description": "One query shape over a window: its figures, its trend, where it runs and\nits slowest calls.",
+        "required": [
+          "group",
+          "shape",
+          "count",
+          "avg_ms",
+          "p95_ms",
+          "total_ms",
+          "series",
+          "transactions",
+          "slowest"
+        ],
+        "properties": {
+          "avg_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "group": {
+            "type": "string"
+          },
+          "p95_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionTimeseriesPoint"
+            },
+            "description": "Every bucket of the window, oldest first. `failures` counts spans\nwhose status is a failure."
+          },
+          "shape": {
+            "type": "string"
+          },
+          "slowest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryCall"
+            },
+            "description": "Its slowest calls, the slowest first; ten at most."
+          },
+          "total_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryTransaction"
+            },
+            "description": "The endpoints and jobs it runs in, the most time it takes there\nfirst; ten at most."
+          }
+        }
+      },
+      "QueryStatsResponse": {
+        "type": "object",
+        "description": "One query shape's figures over a window: the database spans whose query\nreduces to it.",
+        "required": [
+          "group",
+          "shape",
+          "count",
+          "avg_ms",
+          "total_ms",
+          "max_ms",
+          "time_share"
+        ],
+        "properties": {
+          "avg_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many times it ran."
+          },
+          "group": {
+            "type": "string",
+            "description": "The shape's id, 16 hex characters."
+          },
+          "max_ms": {
+            "type": "number",
+            "format": "double",
+            "description": "Its slowest run."
+          },
+          "shape": {
+            "type": "string",
+            "description": "The query with its values, comments and layout taken out."
+          },
+          "time_share": {
+            "type": "number",
+            "format": "double",
+            "description": "Its share, 0 to 1, of the time every query in the same read takes."
+          },
+          "total_ms": {
+            "type": "number",
+            "format": "double",
+            "description": "Every run's duration added up."
+          }
+        }
+      },
+      "QueryTransaction": {
+        "type": "object",
+        "description": "An endpoint or job a query runs in, and what the query costs there.",
+        "required": [
+          "transaction_name",
+          "op",
+          "count",
+          "total_ms"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "op": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_ms": {
+            "type": "number",
+            "format": "double"
+          },
+          "transaction_name": {
+            "type": "string"
+          }
+        }
+      },
       "RateLimitsResponse": {
         "type": "object",
         "description": "The server's per-project event limits (`MAX_EVENTS_PER_PROJECT_*`).",
@@ -24933,7 +25261,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ReleaseStart",
-                "description": "The release `period=release` starts from, whatever the window; null\nwhen there is none (in the environment)."
+                "description": "The release `period=release` starts from, whatever the window; null\nwhen there is none (in the environments asked for)."
               },
               {
                 "type": "null"
@@ -26317,225 +26645,6 @@
           "activity"
         ]
       },
-      "SlowQuery": {
-        "type": "object",
-        "description": "A database statement as it runs with different values: every call whose\nSQL differs only by its values, in the window.",
-        "required": [
-          "id",
-          "query",
-          "op",
-          "calls",
-          "per_minute",
-          "total_ms",
-          "mean_ms",
-          "max_ms",
-          "impact"
-        ],
-        "properties": {
-          "calls": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "id": {
-            "type": "string",
-            "description": "The shape's id: what the query's own page is addressed by."
-          },
-          "impact": {
-            "type": "number",
-            "format": "double",
-            "description": "Its share, 0 to 1, of the time every database call took in the window."
-          },
-          "max_ms": {
-            "type": "number",
-            "format": "double",
-            "description": "The slowest call."
-          },
-          "mean_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "op": {
-            "type": "string",
-            "description": "The span operation it was recorded under, the most frequent one."
-          },
-          "per_minute": {
-            "type": "number",
-            "format": "double",
-            "description": "Calls per minute over the window."
-          },
-          "query": {
-            "type": "string",
-            "description": "The statement with its values replaced by `?`."
-          },
-          "total_ms": {
-            "type": "number",
-            "format": "double",
-            "description": "Every call's duration added up."
-          }
-        }
-      },
-      "SlowQueryDetail": {
-        "type": "object",
-        "description": "One statement shape: its figures, a statement as it ran, its trend, the\nendpoints and jobs it runs in and its slowest calls.",
-        "required": [
-          "summary",
-          "p50_ms",
-          "p95_ms",
-          "sample",
-          "points",
-          "endpoints",
-          "samples"
-        ],
-        "properties": {
-          "endpoints": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SlowQueryEndpoint"
-            },
-            "description": "The endpoints and jobs it runs in, the most time first. A call\nstreamed in a segment has no transaction and counts in none."
-          },
-          "p50_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "p95_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "points": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SlowQueryPoint"
-            },
-            "description": "Every bucket of the window, oldest first, empty ones included."
-          },
-          "sample": {
-            "type": "string",
-            "description": "The slowest call's statement, values and all."
-          },
-          "samples": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SlowQuerySample"
-            },
-            "description": "Its slowest calls, the slowest first."
-          },
-          "summary": {
-            "$ref": "#/components/schemas/SlowQuery"
-          }
-        }
-      },
-      "SlowQueryEndpoint": {
-        "type": "object",
-        "description": "An endpoint or job a statement runs in.",
-        "required": [
-          "transaction_name",
-          "op",
-          "calls",
-          "transactions",
-          "total_ms",
-          "share"
-        ],
-        "properties": {
-          "calls": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How often the statement ran in it."
-          },
-          "op": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "share": {
-            "type": "number",
-            "format": "double",
-            "description": "Its share, 0 to 1, of the statement's time."
-          },
-          "total_ms": {
-            "type": "number",
-            "format": "double",
-            "description": "The statement's time in it."
-          },
-          "transaction_name": {
-            "type": "string"
-          },
-          "transactions": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many of its transactions ran the statement at least once."
-          }
-        }
-      },
-      "SlowQueryPoint": {
-        "type": "object",
-        "description": "One bucket of a statement's trend.",
-        "required": [
-          "bucket",
-          "calls",
-          "mean_ms",
-          "p95_ms"
-        ],
-        "properties": {
-          "bucket": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "calls": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "mean_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "p95_ms": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
-      "SlowQuerySample": {
-        "type": "object",
-        "description": "One of the slowest calls of a statement.",
-        "required": [
-          "span_id",
-          "transaction_id",
-          "transaction_name",
-          "duration_ms",
-          "start_timestamp"
-        ],
-        "properties": {
-          "duration_ms": {
-            "type": "number",
-            "format": "double"
-          },
-          "span_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The span's row id."
-          },
-          "start_timestamp": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "transaction_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The transaction it ran in; null for a span streamed on its own."
-          },
-          "transaction_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
       "SortOrder": {
         "type": "string",
         "description": "Sort order direction",
@@ -27201,98 +27310,53 @@
           }
         }
       },
-      "TimeBreakdown": {
+      "TimeBreakdownResponse": {
         "type": "object",
-        "description": "Where the transactions' time goes, over the window and bucket by bucket.\n\nMeasured on up to 2000 transactions in all, spread over the buckets and\npicked at random, and scaled to all of them: `sampled` of `count`. A\ntransaction made from a streamed segment's root has no spans of its own,\nso its time counts as `other_ms`.",
+        "description": "Where one endpoint's time goes, averaged per call over its latest calls\nin a window: each category is the time its spans cover, overlaps counted\nonce, and the app's own code is the rest of the call.",
         "required": [
-          "count",
           "sampled",
-          "time",
-          "points"
-        ],
-        "properties": {
-          "count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Transactions in the window."
-          },
-          "points": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimeBreakdownPoint"
-            },
-            "description": "Every bucket of the window, oldest first, empty ones included."
-          },
-          "sampled": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many of them were read span by span. Each bucket reads up to its\nshare of the 2000 (80 an hour over 24 hours), so a busy bucket is\nsampled even when the window holds fewer."
-          },
-          "time": {
-            "$ref": "#/components/schemas/TimeByCategory",
-            "description": "The window's time, split by category."
-          }
-        }
-      },
-      "TimeBreakdownPoint": {
-        "type": "object",
-        "description": "One bucket of the time breakdown.",
-        "required": [
-          "bucket",
-          "count",
-          "time"
-        ],
-        "properties": {
-          "bucket": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Transactions that ended in the bucket."
-          },
-          "time": {
-            "$ref": "#/components/schemas/TimeByCategory",
-            "description": "Their duration added up, split by category."
-          }
-        }
-      },
-      "TimeByCategory": {
-        "type": "object",
-        "description": "Time in milliseconds, by what the transactions spent it on. The parts add\nup to the transactions' duration.",
-        "required": [
-          "database_ms",
+          "avg_ms",
+          "db_ms",
           "http_ms",
           "cache_ms",
-          "view_ms",
-          "other_ms"
+          "template_ms",
+          "app_ms"
         ],
         "properties": {
+          "app_ms": {
+            "type": "number",
+            "format": "double",
+            "description": "The rest of the call: the app's own code, and spans of no category."
+          },
+          "avg_ms": {
+            "type": "number",
+            "format": "double",
+            "description": "Their average duration. The parts can add up to more: spans of two\ncategories that run at once count in both, as in Sentry's span\noperation breakdown. Within one category, overlaps count once."
+          },
           "cache_ms": {
             "type": "number",
             "format": "double",
-            "description": "Cache reads and writes (`cache.*`), less the database and HTTP time\ninside them."
+            "description": "`cache.*` spans."
           },
-          "database_ms": {
+          "db_ms": {
             "type": "number",
             "format": "double",
-            "description": "Database spans (`db`, `db.*`)."
+            "description": "`db` and `db.*` spans."
           },
           "http_ms": {
             "type": "number",
             "format": "double",
-            "description": "Outgoing HTTP requests (`http.client`)."
+            "description": "Outgoing `http.*` spans."
           },
-          "other_ms": {
+          "sampled": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many calls the averages are over: the latest, 500 at most."
+          },
+          "template_ms": {
             "type": "number",
             "format": "double",
-            "description": "The rest: the application's own code, and spans of no category above."
-          },
-          "view_ms": {
-            "type": "number",
-            "format": "double",
-            "description": "Template rendering (`template.*`), less the database, HTTP and cache\ntime inside it."
+            "description": "`template.*` spans."
           }
         }
       },
@@ -27371,6 +27435,30 @@
           },
           "transaction_name": {
             "type": "string"
+          }
+        }
+      },
+      "TransactionOverviewResponse": {
+        "type": "object",
+        "description": "The performance overview: a window's figures, the same figures for the\nwindow of the same length just before it, and the window's trend.",
+        "required": [
+          "current",
+          "previous",
+          "series"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/OverviewFigures"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/OverviewFigures"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionTimeseriesPoint"
+            },
+            "description": "Every bucket of the window, oldest first."
           }
         }
       },

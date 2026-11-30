@@ -145,11 +145,11 @@ fn an_unset_maximum_is_never_below_the_minimum() {
 }
 
 const N_PLUS_ONE_VARS: [&str; 5] = [
-    "N_PLUS_ONE_DETECTION",
-    "N_PLUS_ONE_MIN_REPEATS",
-    "N_PLUS_ONE_MIN_CYCLE_REPEATS",
-    "N_PLUS_ONE_MIN_DURATION_MS",
-    "N_PLUS_ONE_MAX_EVENTS_PER_HOUR",
+    "RUSTRAK_N_PLUS_ONE_DETECTION",
+    "RUSTRAK_N_PLUS_ONE_MIN_REPEATS",
+    "RUSTRAK_N_PLUS_ONE_MIN_CYCLE_REPEATS",
+    "RUSTRAK_N_PLUS_ONE_MIN_DURATION_MS",
+    "RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR",
 ];
 
 #[test]
@@ -173,11 +173,11 @@ fn n_plus_one_detection_defaults_to_sentrys_thresholds() {
 #[test]
 fn n_plus_one_thresholds_are_kept_where_they_mean_something() {
     let mut env = EnvGuard::new();
-    env.set("N_PLUS_ONE_DETECTION", "false");
-    env.set("N_PLUS_ONE_MIN_REPEATS", "1");
-    env.set("N_PLUS_ONE_MIN_CYCLE_REPEATS", "0");
-    env.set("N_PLUS_ONE_MIN_DURATION_MS", "-5");
-    env.set("N_PLUS_ONE_MAX_EVENTS_PER_HOUR", "0");
+    env.set("RUSTRAK_N_PLUS_ONE_DETECTION", "false");
+    env.set("RUSTRAK_N_PLUS_ONE_MIN_REPEATS", "1");
+    env.set("RUSTRAK_N_PLUS_ONE_MIN_CYCLE_REPEATS", "0");
+    env.set("RUSTRAK_N_PLUS_ONE_MIN_DURATION_MS", "-5");
+    env.set("RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR", "0");
 
     let config = NPlusOneConfig::from_env().unwrap();
 

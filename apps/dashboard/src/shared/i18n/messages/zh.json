@@ -269,7 +269,12 @@
     "span": "Span",
     "sameTrace": "此追踪的日志",
     "level": "级别",
-    "search": "搜索消息，或按 level: 或 trace: 筛选",
+    "search": "搜索消息，或按 level:、trace: 或 属性:值 筛选",
+    "attributeTypes": {
+      "string": "字符串",
+      "number": "数字",
+      "boolean": "布尔值"
+    },
     "volume": "按级别统计的日志数量",
     "count": "{count} 条日志",
     "levels": {
@@ -1928,6 +1933,11 @@
         "recent": "最近活动",
         "oldest": "最早",
         "name": "名称"
+      },
+      "layout": {
+        "label": "布局",
+        "cards": "卡片",
+        "list": "列表"
       }
     },
     "newProject": {
@@ -1962,8 +1972,6 @@
       "eventsInWindow": "此时间范围内 {count} 个事件",
       "thisPeriod": "本期",
       "previousPeriod": "上期",
-      "sinceDeploy": "本次部署后",
-      "beforeDeploy": "本次部署前",
       "levelError": "错误",
       "levelWarning": "警告",
       "levelInfo": "信息",
@@ -1986,17 +1994,19 @@
         "14d": "最近 14 天",
         "30d": "最近 30 天",
         "90d": "最近 90 天",
+        "all": "全部时间",
+        "allShort": "全部",
         "release": "自最新版本以来",
         "releaseOf": "自 {version} 以来",
         "releaseNone": "还没有版本",
         "releaseTooOld": "最新版本已超过 90 天",
         "releaseFallback": "90 天，无版本",
-        "releaseDeployed": "部署于 {day} {time}",
-        "all": "全部时间",
-        "allShort": "全部"
+        "releaseDeployed": "部署于 {day} {time}"
       },
       "environment": "环境",
-      "release": "版本"
+      "release": "版本",
+      "sinceDeploy": "本次部署后",
+      "beforeDeploy": "本次部署前"
     },
     "issues": {
       "title": "问题",
@@ -2145,11 +2155,6 @@
       "back": "返回列表"
     },
     "spanCount": "{count} 个跨度",
-    "query": {
-      "meta": {
-        "title": "查询 | 性能 | Rustrak"
-      }
-    },
     "releaseMarker": "{version} · 部署于 {day} {time}"
   },
   "settings": {
@@ -2271,7 +2276,7 @@
         "step2": "将其作为 MCP 服务器或自定义连接器添加到你的助手中。",
         "step3": "在提示时登录 Rustrak 并批准访问。",
         "note": "它以你的权限执行操作。你可以随时在“已连接的助手”中断开它。",
-        "needsPublicUrl": "登录方式已关闭：请在服务器上将 PUBLIC_URL 设置为助手访问它的地址（例如 https://rustrak.example.com）并重启。在此之前，请使用 API 令牌。"
+        "needsPublicUrl": "登录方式已关闭：请在服务器上将 DASHBOARD_URL 或 PUBLIC_URL 设置为助手访问它的地址（例如 https://rustrak.example.com）并重启。在此之前，请使用 API 令牌。"
       },
       "token": {
         "title": "API 令牌",
@@ -2312,7 +2317,7 @@
         "enable": "开启",
         "connect": "连接助手",
         "webHint": "添加自定义连接器并粘贴上面的 URL。你登录 Rustrak 并批准即可。",
-        "tokenHint": "此服务器未设置 PUBLIC_URL，助手需使用 API 令牌连接。",
+        "tokenHint": "此服务器未设置 DASHBOARD_URL 或 PUBLIC_URL，助手需使用 API 令牌连接。",
         "help": "工作原理",
         "helpTitle": "两种连接方式",
         "helpIntro": "两种方式可同时使用：选择你的助手支持的那一种。",
@@ -2324,7 +2329,7 @@
         "token1": "脚本、CI 及无法登录的客户端",
         "token2": "在客户端中粘贴令牌",
         "token3": "吊销令牌即断开连接",
-        "publicUrl": "登录需要 PUBLIC_URL：访问此服务器的地址。",
+        "publicUrl": "登录需要 DASHBOARD_URL 或 PUBLIC_URL：访问此服务器的地址。",
         "tokenSetup": "使用令牌配置"
       }
     },
@@ -2949,7 +2954,6 @@
     "columns": {
       "endpoint": "端点",
       "timeSpent": "总耗时",
-      "timeSpentOf": "总耗时（{kind}）",
       "calls": "调用",
       "avg": "平均",
       "failures": "失败",
@@ -2985,7 +2989,20 @@
       "duration": "耗时",
       "release": "版本",
       "status": "状态",
-      "when": "时间"
+      "when": "时间",
+      "breakdown": {
+        "title": "时间花在哪里",
+        "hint": "按 span 类型划分的平均调用",
+        "empty": "此时段内没有调用",
+        "sampled": "基于此时段内最近的 {count} 次调用",
+        "parts": {
+          "db": "数据库",
+          "http": "外部 HTTP",
+          "cache": "缓存",
+          "template": "模板",
+          "app": "应用代码"
+        }
+      }
     },
     "transaction": {
       "unnamed": "(未命名)",
@@ -3015,81 +3032,63 @@
         "openIssue": "打开问题"
       }
     },
-    "tabs": {
-      "overview": "概览",
-      "endpoints": "端点",
-      "queries": "查询"
-    },
     "overview": {
-      "throughput": "吞吐量",
-      "perMinute": "{rate}/分钟",
-      "previous": "之前：{value}",
-      "previousRelease": "本次部署前：{value}",
-      "failureRate": "失败率",
-      "responseTime": "响应时间",
-      "breakdown": "时间花在哪里",
-      "breakdownHint": "每个时段的平均事务，按其时间的去向划分",
-      "breakdownSampled": "每个时段的平均事务，基于 {count, number} 个事务中的 {sampled, number} 个测得",
-      "categories": {
-        "database_ms": "数据库",
-        "http_ms": "外部 HTTP",
-        "cache_ms": "缓存",
-        "view_ms": "模板",
-        "other_ms": "应用代码"
-      },
-      "endpoint": "名称",
-      "query": "查询",
-      "impact": "数据库时间",
-      "mean": "平均",
-      "noQueries": "此时段内没有数据库查询",
-      "topWeb": "Web 请求",
-      "topJobs": "后台任务",
-      "topHint": "总耗时最多",
-      "noWeb": "此时段内没有 Web 请求",
-      "noJobs": "此时段内没有后台任务",
-      "topQueries": "查询",
-      "topQueriesHint": "数据库总时间最多",
-      "allQueries": "全部查询",
+      "title": "概览",
+      "kind": "事务",
       "kinds": {
-        "label": "事务",
         "all": "全部",
         "web": "Web",
-        "background": "任务"
+        "jobs": "任务"
       },
-      "windowSplit": "整个时段："
+      "callsPerMinute": "每分钟调用",
+      "failures": "失败",
+      "vsPrevious": "较上一时段 {change}",
+      "vsPreviousRelease": "较本次部署前 {change}",
+      "points": "{change} 个百分点",
+      "noPrevious": "暂无可对比的数据",
+      "latencyHint": "所有调用的 p50 和 p95",
+      "callsHint": "运行次数及失败次数",
+      "ranking": {
+        "all": "端点和任务",
+        "web": "端点",
+        "jobs": "任务"
+      },
+      "topQueries": {
+        "title": "按耗时排列的查询",
+        "hint": "所有事务的数据库查询，按其占数据库耗时的比例排序",
+        "viewAll": "全部查询",
+        "empty": "此时间段内没有数据库查询"
+      }
+    },
+    "tabs": {
+      "overview": "概览",
+      "queries": "查询"
     },
     "queries": {
+      "count": "{count, plural, other {# 条查询}}",
+      "title": "查询",
       "search": "搜索查询…",
-      "empty": "没有数据库查询",
+      "environment": "环境",
+      "emptyWindow": "没有查询",
       "columns": {
         "query": "查询",
-        "impact": "数据库时间",
-        "impactOf": "数据库时间（{kind}）",
-        "mean": "平均",
-        "max": "最慢"
+        "timeSpent": "耗时占比",
+        "runs": "执行次数",
+        "avg": "平均",
+        "max": "最慢",
+        "total": "总耗时"
       },
-      "detail": {
-        "crumb": "查询",
-        "mean": "平均",
-        "max": "最慢 {time}",
-        "impact": "数据库时间",
-        "durationHint": "时段内的平均值和 p95",
-        "throughputHint": "运行的次数",
-        "endpoints": "在哪里运行",
-        "endpointsHint": "每个事务超过一次调用，就是同一查询在循环中执行",
-        "noEndpoints": "仅出现在单独发送的 span 中",
-        "endpoint": "端点或任务",
-        "share": "占比",
-        "perTransaction": "每个事务",
-        "slowest": "最慢的调用",
-        "transaction": "事务",
-        "streamed": "单独发送的 span",
-        "statement": "查询语句",
-        "slowestStatement": "最慢的一次调用，原样显示",
-        "noCalls": "此时段内没有调用",
-        "noCallsDescription": "此查询在该时段内没有运行。请选择更长的时段。"
-      },
-      "count": "{count, plural, other {# 个查询}}"
+      "perMinute": "每分钟 {rate} 次",
+      "p95": "p95 {time}",
+      "endpoint": "端点",
+      "noEndpoints": "未在事务中执行",
+      "standalone": "单独发送",
+      "latencyHint": "所有执行的 p50 和 p95",
+      "runsTitle": "执行次数",
+      "runsHint": "执行次数及失败次数",
+      "endpointsTitle": "执行位置",
+      "endpointsHint": "执行它的端点和任务，按耗时排序",
+      "slowestHint": "打开一条以在其追踪中查看"
     }
   },
   "access": {
