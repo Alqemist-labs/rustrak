@@ -32,6 +32,8 @@ export interface WaterfallRow {
    * one, else its duration less its children's, overlaps counted once.
    */
   selfMs: number;
+  /** A finding drawn on the row, `N+1` say. */
+  mark?: string;
 }
 
 /**

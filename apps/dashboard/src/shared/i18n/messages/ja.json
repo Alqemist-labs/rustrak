@@ -441,7 +441,12 @@
         "muted": "アーカイブ済み",
         "all": "すべて"
       },
-      "project": "プロジェクト"
+      "project": "プロジェクト",
+      "categories": {
+        "label": "イシューのカテゴリ",
+        "error": "エラー",
+        "performance": "パフォーマンス"
+      }
     },
     "detail": {
       "linkCopied": "リンクをコピーしました",
@@ -1995,7 +2000,8 @@
     },
     "issues": {
       "title": "イシュー",
-      "subtitle": "{project} のエラーを原因別にグループ化"
+      "subtitle": "{project} のエラーを原因別にグループ化",
+      "subtitlePerformance": "{project} のトランザクションで見つかった N+1 クエリをエンドポイントとクエリ別にグループ化"
     },
     "logs": {
       "meta": {
@@ -2096,7 +2102,21 @@
       "sectionAttachments": "添付ファイル",
       "attachmentDownload": "ダウンロード",
       "attachmentsFailed": "添付ファイルを読み込めませんでした",
-      "userFeedbackFailed": "ユーザーフィードバックを読み込めませんでした"
+      "userFeedbackFailed": "ユーザーフィードバックを読み込めませんでした",
+      "sectionNPlusOne": "N+1 クエリ",
+      "nPlusOne": {
+        "summary": "同じクエリがレコードごとに 1 回ずつ順に実行されました。1 回のクエリでまとめて読み込めたはずです。",
+        "loopSummary": "同じクエリ群がループ内でレコードごとに 1 回ずつ実行されました。それぞれ 1 回のクエリでまとめて読み込めたはずです。",
+        "runs": "実行回数",
+        "loopRuns": "ループ回数",
+        "times": "{count, plural, other {# 回}}",
+        "time": "所要時間",
+        "timeShare": "{duration}（トランザクションの {share}）",
+        "transaction": "トランザクション",
+        "parent": "親スパン",
+        "op": "操作",
+        "viewTrace": "トレースを開く"
+      }
     },
     "feedback": {
       "title": "ユーザーフィードバック",
@@ -2996,7 +3016,15 @@
       "start": "開始",
       "status": "ステータス",
       "spanId": "スパン ID",
-      "missingInstrumentation": "計測が不足しています"
+      "missingInstrumentation": "計測が不足しています",
+      "nPlusOne": {
+        "title": "{count, plural, other {# 件の N+1 クエリ}}",
+        "hint": "繰り返されたスパンはトレース内でマークされています",
+        "mark": "N+1",
+        "repeats": "×{count}",
+        "under": "{parent} の下",
+        "openIssue": "イシューを開く"
+      }
     },
     "overview": {
       "title": "概要",

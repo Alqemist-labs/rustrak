@@ -4,6 +4,7 @@ import { useTranslations } from 'use-intl';
 import type { readEventPayload } from '@/features/event/lib/event-payload';
 import { readFeedback } from '@/features/event/lib/feedback';
 import { formatStackTraceAsText } from '@/features/event/lib/format-stack-trace';
+import { readNPlusOne } from '@/features/event/lib/n-plus-one';
 import { AttachmentsSection } from '@/features/event/ui/components/attachments-section';
 import { Breadcrumbs } from '@/features/event/ui/components/breadcrumbs';
 import { EventContext } from '@/features/event/ui/components/event-context';
@@ -11,6 +12,7 @@ import { EventDetails } from '@/features/event/ui/components/event-details';
 import { EventHighlights } from '@/features/event/ui/components/event-highlights';
 import { EventTags } from '@/features/event/ui/components/event-tags';
 import { FeedbackSection } from '@/features/event/ui/components/feedback-section';
+import { NPlusOneSection } from '@/features/event/ui/components/n-plus-one-section';
 import { RawJson } from '@/features/event/ui/components/raw-json';
 import type { FrameSourceUrl } from '@/features/event/ui/components/stack-frame-item';
 import { StackTrace } from '@/features/event/ui/components/stack-trace';
@@ -78,6 +80,8 @@ export function EventSections({
           />
         </Section>
       )}
+
+      <NPlusOneEventSection projectId={projectId} eventData={eventData} />
 
       <FailedRead
         id="user-feedback"
@@ -248,6 +252,31 @@ function FailedRead({
         title={title}
         notFoundOnMissing={false}
         onRetry={() => void read.refetch()}
+      />
+    </Section>
+  );
+}
+
+/** The N+1 a performance issue's event describes, if it is one. */
+function NPlusOneEventSection({
+  projectId,
+  eventData,
+}: {
+  projectId: number;
+  eventData: Record<string, unknown>;
+}) {
+  const t = useTranslations('projectPages');
+  const nPlusOne = readNPlusOne(eventData);
+  if (!nPlusOne) return null;
+  return (
+    <Section id="n-plus-one" title={t('event.sectionNPlusOne')}>
+      <NPlusOneSection
+        nPlusOne={nPlusOne}
+        traceHref={
+          nPlusOne.transactionId
+            ? `/projects/${projectId}/performance/${nPlusOne.transactionId}`
+            : null
+        }
       />
     </Section>
   );

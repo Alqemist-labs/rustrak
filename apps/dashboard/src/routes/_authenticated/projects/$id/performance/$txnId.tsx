@@ -10,7 +10,7 @@ import {
   Tag,
   Waterfall,
 } from '@rustrak/ui';
-import { noop, useSuspenseQuery } from '@tanstack/react-query';
+import { noop, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
@@ -22,6 +22,8 @@ import {
   waterfallSpans,
 } from '@/features/transaction/lib/transaction-payload';
 import { endpointHref } from '@/features/transaction/model/endpoints';
+import { markNPlusOnes } from '@/features/transaction/model/n-plus-one';
+import { NPlusOnePanel } from '@/features/transaction/ui/components/n-plus-one-panel';
 import { useRelativeTime } from '@/shared/i18n/use-now';
 import type { WaterfallRow } from '@/shared/lib/waterfall';
 import { RATING_TEXT } from '@/shared/lib/web-vitals';
@@ -37,6 +39,9 @@ export const Route = createFileRoute(
   loader: ({ context: { queryClient }, params }) => {
     void queryClient
       .query(transactionQueries.detail(params.id, params.txnId))
+      .catch(noop);
+    void queryClient
+      .query(transactionQueries.performanceIssues(params.id, params.txnId))
       .catch(noop);
   },
   pendingComponent: TransactionLoading,
@@ -58,6 +63,9 @@ function TransactionPage() {
   );
   const name = txn.transaction_name || t('unnamed');
   const payload = readTransactionPayload(txn);
+  // Comes after the trace: without it the trace still reads, unmarked.
+  const nPlusOnes =
+    useQuery(transactionQueries.performanceIssues(projectId, txnId)).data ?? [];
 
   usePageTrail([
     {
@@ -70,7 +78,11 @@ function TransactionPage() {
 
   if (!payload) return null;
 
-  const rows = waterfallSpans(payload, name);
+  const rows = markNPlusOnes(
+    waterfallSpans(payload, name),
+    nPlusOnes,
+    t('nPlusOne.mark'),
+  );
   const measurements = readMeasurements(payload.measurements);
 
   return (
@@ -87,6 +99,9 @@ function TransactionPage() {
       <div className="flex min-h-0 flex-1 max-lg:flex-col">
         <DetailMain>
           {measurements.length > 0 ? <Vitals rows={measurements} /> : null}
+          {nPlusOnes.length > 0 ? (
+            <NPlusOnePanel projectId={projectId} issues={nPlusOnes} />
+          ) : null}
           <Trace rows={rows} name={name} />
         </DetailMain>
         <DetailRail>
