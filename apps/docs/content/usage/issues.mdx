@@ -64,6 +64,22 @@ Click an issue to open it. The page shows one event at a time, the latest first,
 - **Tags** and **Context**: user, browser, OS and whatever your code added
 - **Event Details** and the **Raw JSON** as the SDK sent it
 
+### Copy for an AI agent
+
+**Copy for AI agent**, in the issue's **⋯** menu, copies the issue and the event on screen as one Markdown document to paste into a coding agent. It holds, in this order and only when the event has them:
+
+- the title, short ID with a link back to the page, level, status, culprit, first and last seen, event count, environment, release, platform, and the event's ID and time
+- each exception with its stack trace, up to 100 frames, most recent call first, and the source lines around in-app frames, the failing one marked `>`. Without an exception, the thread the page shows (the crashed one first) or the message
+- the request (method, URL, a few headers, query string and body), the user's ID, tags, runtime, OS, browser, server name, trace ID and the last 20 breadcrumbs
+
+The text is built in the browser from what the page already loaded. Rustrak does not scrub events when it receives them, and the copy treats each field one way:
+
+- **Left out:** cookies, the `Authorization` header and every header outside a short list (`Host`, `User-Agent`, `Content-Type` and the like, without `Referer`), the client IP, and a request body that is neither JSON nor a form.
+- **Filtered by key name:** a value under a name such as `password`, `token`, `secret`, `api_key`, `auth` or `session` becomes `[Filtered]` in the query string, the URL's query and fragment, a JSON or form body, frame variables, breadcrumb data and tags. A URL also loses its `user:password@`.
+- **Copied as the page shows it:** the rest of the document, including the message, exception values, breadcrumb messages and the source code around each frame. A secret written there stays in the copy, so read it before you paste it anywhere.
+
+Long values are cut. The document is in English whatever the dashboard's language.
+
 The sidebar holds what belongs to the issue rather than to one event: status, priority, assignee, event and user counts, the release where it was first and last seen, tag breakdowns, the linked [GitHub](/configuration/github) issue, and an **Activity** feed where your team can leave comments.
 
 <InteractiveDemo src="/demos/issues-triage.openshowcase" />

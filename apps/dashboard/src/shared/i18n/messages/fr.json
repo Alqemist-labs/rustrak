@@ -323,7 +323,9 @@
       "markSpam": "Marquer comme spam",
       "moveToInbox": "Remettre dans la boîte de réception",
       "resolveInCurrentRelease": "Résoudre dans la version actuelle",
-      "resolveInAnotherRelease": "Résoudre dans une autre version…"
+      "resolveInAnotherRelease": "Résoudre dans une autre version…",
+      "copyForAgent": "Copier pour un agent IA",
+      "copyForAgentDone": "Problème copié pour votre agent IA"
     },
     "toasts": {
       "updateFailed": "Échec de la mise à jour des problèmes",

@@ -323,7 +323,9 @@
       "markSpam": "标记为垃圾",
       "moveToInbox": "移回收件箱",
       "resolveInCurrentRelease": "在当前版本中解决",
-      "resolveInAnotherRelease": "在其他版本中解决…"
+      "resolveInAnotherRelease": "在其他版本中解决…",
+      "copyForAgent": "复制给 AI 智能体",
+      "copyForAgentDone": "已复制问题，可粘贴给 AI 智能体"
     },
     "toasts": {
       "updateFailed": "更新问题失败",
