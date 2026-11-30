@@ -6,7 +6,7 @@ description: "Rustrak finds N+1 queries in the transactions Sentry SDKs send, th
 
 An N+1 is the same database query run once per record of a loop: the page loads twenty posts, then the author of each one, twenty-one queries where two would do. Rustrak looks for them in every transaction your SDK sends with tracing on (see [Performance](/usage/performance)) and raises each one as a **performance issue**, the way Sentry's "N+1 Query" issues work.
 
-An SDK that [streams its spans](/usage/performance#sdks-that-stream-spans) sends a request's spans in several pieces, so no single one holds the loop: the [API](#api) still lists the N+1 queries of such a trace, but no issue is raised for them yet.
+An SDK that [streams its spans](/usage/performance#sdks-that-stream-spans) sends a request's spans in several pieces, so no single one holds the loop: its traces still mark the N+1 queries they contain, but no issue is raised for them yet.
 
 ## What counts as an N+1
 
@@ -38,14 +38,16 @@ Issues group as Sentry's do, by where the queries run and what they are, not by 
 
 An issue's title is **N+1 Query** and the query's shape; its culprit is the transaction of its latest occurrence.
 
-Performance issues are a category of their own: the error list, its counts and the project overview leave them out.
+Open **Issues** and switch the list from **Errors** to **Performance**. The error list, its counts and the project overview leave performance issues out.
 
-Each occurrence is an event of the issue. Its `occurrence.evidence` holds:
+The issue's page shows, for each occurrence:
 
 - the repeated query, or every query of the loop,
-- how many times it ran and the time it took, with the transaction's duration,
+- how many times it ran and the time it took, with its share of the transaction,
 - the span it ran under,
-- the transaction it was found in.
+- a link to the trace it was found in.
+
+In that trace, a panel above the waterfall lists the transaction's N+1 queries with a link to their issue, and every repeated span carries an **N+1** tag. The marks are what the [API](#api) returns for the transaction.
 
 An N+1 issue resolves, archives, regresses and auto-resolves like an error issue. Its occurrences are stored at level `info` and the issue starts at **Low** priority, as in Sentry.
 
@@ -55,7 +57,7 @@ A new N+1 fires the project's **New issue** rules, and one that comes back after
 
 ## Volume
 
-Detection never runs while the SDK waits: ingest stores the transaction, puts a copy of its spans on a queue and answers, and a background task reads the queue. The queue holds 256 transactions, and one that arrives while it is full is stored without being looked at. At most 60 occurrences are stored per issue and hour (`RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table. Occurrences do not count against the project's [event quota](/configuration/environment#rate-limiting): they come from transactions already stored, which do not count either. Each server process keeps this count in memory, and it starts over when the process restarts. The transactions themselves are always stored.
+Detection never runs while the SDK waits: ingest stores the transaction, puts a copy of its spans on a queue and answers, and a background task reads the queue. The queue holds 256 transactions, and one that arrives while it is full is stored without being looked at. At most 60 occurrences are stored per issue and hour (`RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table. Occurrences do not count against the project's [event quota](/configuration/environment#rate-limiting): they come from transactions already stored, which do not count either. Each server process keeps this count in memory, and it starts over when the process restarts. The transactions themselves are always stored, and the trace still marks the repeated spans.
 
 ## API
 
