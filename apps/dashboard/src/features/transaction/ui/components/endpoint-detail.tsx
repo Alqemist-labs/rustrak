@@ -308,6 +308,7 @@ export function TimeBreakdown({
   breakdown: TimeBreakdownResponse;
 }) {
   const t = useTranslations('performance.detail.breakdown');
+  const duration = useDuration();
   const format = useFormatter();
   const parts = breakdownParts(breakdown);
   if (parts.length === 0) {
@@ -334,9 +335,7 @@ export function TimeBreakdown({
             <span className="min-w-0 flex-1 truncate text-fg-secondary">
               {t(`parts.${part}`)}
             </span>
-            <span className="text-fg tabular-nums">
-              {formatSpanDuration(ms)}
-            </span>
+            <span className="text-fg tabular-nums">{duration(ms)}</span>
             <span className="w-12 text-right text-fg-subtle tabular-nums">
               {format.number(share, {
                 style: 'percent',
