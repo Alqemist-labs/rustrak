@@ -2534,6 +2534,30 @@ export type ReleaseResponse = {
 };
 
 /**
+ * When a release went out, as the window "since the latest release" and the
+ * charts' release markers read it.
+ */
+export type ReleaseStart = {
+    /**
+     * Its `dateReleased`; without one, when it was first seen (its first
+     * event or session), and without either when it was created.
+     */
+    started_at: string;
+    version: string;
+};
+
+/**
+ * The project's latest release and the ones that went out in a window.
+ */
+export type ReleaseStarts = {
+    latest: ReleaseStart | null;
+    /**
+     * The releases that started in the window, newest first.
+     */
+    releases: Array<ReleaseStart>;
+};
+
+/**
  * One release as the releases page reads it: its record, if CI created
  * one, and what it brought -- events, new issues, environments and session
  * health -- the shape of Sentry's release list with `health=1`.
@@ -7507,11 +7531,11 @@ export type StatsGetEventTimeseriesData = {
     };
     query?: {
         /**
-         * Time window, e.g. '24h', '7d'. Omit for all time.
+         * Time window, e.g. '24h', '7d', or 'release' for since the latest release went out. Omit for all time.
          */
         period?: string;
         /**
-         * Bucket width in hours (default: 1, max: 24)
+         * Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release', down to a minute.
          */
         interval?: number;
         /**
@@ -7522,6 +7546,10 @@ export type StatsGetEventTimeseriesData = {
          * Only events from one of these releases, comma-separated. Omit for every release.
          */
         release?: string;
+        /**
+         * Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time.
+         */
+        previous?: boolean;
     };
     url: '/api/projects/{project_id}/events/stats';
 };
@@ -8932,7 +8960,8 @@ export type LogsListData = {
          */
         query?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...); all time if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out); all time if absent.
          */
         period?: string | null;
     };
@@ -9104,7 +9133,8 @@ export type LogsVolumeData = {
          */
         query?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...); since the oldest log if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release`); since the
+         * oldest log if absent.
          */
         period?: string | null;
     };
@@ -9341,7 +9371,8 @@ export type MonitorsStatsData = {
     };
     query?: {
         /**
-         * The window (`24h`, `7d`, `30d`...); the last day if absent.
+         * The window (`24h`, `7d`, `30d`..., or `release` for since the latest
+         * release went out); the last day if absent.
          */
         period?: string | null;
         /**
@@ -9710,6 +9741,53 @@ export type PluginsSetProjectSettingsResponses = {
 
 export type PluginsSetProjectSettingsResponse = PluginsSetProjectSettingsResponses[keyof PluginsSetProjectSettingsResponses];
 
+export type ReleasesListStartsData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: {
+        /**
+         * Only the releases that reached one of these environments,
+         * comma-separated.
+         */
+        environment?: string | null;
+        /**
+         * The window to list the starts of (`24h`, `7d`..., or `release`); 90
+         * days if absent.
+         */
+        period?: string | null;
+    };
+    url: '/api/projects/{project_id}/release-starts';
+};
+
+export type ReleasesListStartsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Project not found
+     */
+    404: unknown;
+};
+
+export type ReleasesListStartsResponses = {
+    /**
+     * The latest release and the releases that started in the window
+     */
+    200: ReleaseStarts;
+};
+
+export type ReleasesListStartsResponse = ReleasesListStartsResponses[keyof ReleasesListStartsResponses];
+
 export type ReleasesListData = {
     body?: never;
     path: {
@@ -9724,7 +9802,7 @@ export type ReleasesListData = {
          */
         environment?: string;
         /**
-         * Count only this window (24h, 7d, 14d...); all time if absent
+         * Count only this window (24h, 7d, 14d..., or release for since the latest release went out); all time if absent
          */
         period?: string;
         /**
@@ -9824,7 +9902,7 @@ export type ReleasesGetData = {
          */
         environment?: string;
         /**
-         * Count only this window; all time if absent
+         * Count only this window (24h, 7d..., or release); all time if absent
          */
         period?: string;
     };
@@ -9906,7 +9984,8 @@ export type SessionsGetStatsData = {
     };
     query?: {
         /**
-         * Time window in hours (default: 24).
+         * Time window, e.g. "24h" or "7d", or "release" for since the latest
+         * release went out. Omit for all time.
          */
         period?: string | null;
         /**
@@ -9972,7 +10051,7 @@ export type SessionsGetSummaryData = {
     };
     query?: {
         /**
-         * Time window, e.g. '24h', '7d' (default: 24h)
+         * Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time.
          */
         period?: string;
         /**
@@ -10017,11 +10096,11 @@ export type SessionsGetTimeseriesData = {
     };
     query?: {
         /**
-         * Time window, e.g. '24h', '7d' (default: 24h)
+         * Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time.
          */
         period?: string;
         /**
-         * Bucket width in hours (default: 1, max: 24)
+         * Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release'.
          */
         interval?: number;
         /**
@@ -10092,7 +10171,8 @@ export type SpansListData = {
          */
         operation_type?: string | null;
         /**
-         * Only the spans that started in this window (`24h`, `7d`, `14d`...):
+         * Only the spans that started in this window (`24h`, `7d`, `14d`..., or
+         * `release` for since the latest release went out):
          * 90 days at most, and 90 days if absent. With a `trace_id` and no
          * period, every span of the trace whatever its age.
          */
@@ -10234,7 +10314,7 @@ export type StatsGetSummaryData = {
     };
     query?: {
         /**
-         * Time window, e.g. '24h', '7d'. Omit for all time.
+         * Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, compared with as long before it. Omit for all time.
          */
         period?: string;
         /**
@@ -10307,8 +10387,8 @@ export type TransactionsListData = {
          */
         release?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
         /**
@@ -10391,8 +10471,9 @@ export type TransactionsGetOverviewData = {
          */
         environment?: string | null;
         /**
-         * The window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days if
-         * absent. It is compared with the window of the same length before it.
+         * The window (`24h`, `7d`, `14d`..., or `release` for since the latest
+         * release went out): 90 days at most, and 90 days if absent. It is
+         * compared with the window of the same length before it.
          */
         period?: string | null;
         /**
@@ -10452,8 +10533,8 @@ export type TransactionsListQueriesData = {
          */
         environment?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
         /**
@@ -10548,8 +10629,8 @@ export type TransactionsGetQueryData = {
          */
         environment?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -10604,8 +10685,8 @@ export type TransactionsGetStatsData = {
          */
         environment?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
         /**
@@ -10700,8 +10781,8 @@ export type TransactionsGetStatGroupData = {
          */
         environment?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -10752,8 +10833,8 @@ export type TransactionsGetStatGroupBreakdownData = {
          */
         environment?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -10808,8 +10889,8 @@ export type TransactionsGetStatGroupTimeseriesData = {
          */
         environment?: string | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -11207,8 +11288,8 @@ export type WebVitalsGetSummaryData = {
          */
         vital?: Vital | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -11400,8 +11481,8 @@ export type WebVitalsListSamplesData = {
          */
         vital?: Vital | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -11464,8 +11545,8 @@ export type WebVitalsListTargetsData = {
          */
         vital?: Vital | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };
@@ -11528,8 +11609,8 @@ export type WebVitalsGetTimeseriesData = {
          */
         vital?: Vital | null;
         /**
-         * Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days
-         * if absent.
+         * Only this window (`24h`, `7d`, `14d`..., or `release` for since the
+         * latest release went out): 90 days at most, and 90 days if absent.
          */
         period?: string | null;
     };

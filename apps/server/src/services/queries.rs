@@ -9,6 +9,7 @@ use crate::db::dialect::{in_list, json_list, like_pattern, since_utc};
 use crate::db::DbPool;
 use crate::error::AppResult;
 use crate::models::{QueryCall, QueryDetailResponse, QueryStatsResponse, QueryTransaction};
+use crate::routes::period::Window;
 use crate::services::transaction::{percentile_cont, series, Sample};
 
 /// How many endpoints and slowest calls a query's page lists.
@@ -19,7 +20,7 @@ const LISTED: i64 = 10;
 pub struct QueriesFilter {
     /// Any of these environments, comma-separated.
     pub environment: Option<String>,
-    pub period_hours: i64,
+    pub window: Window,
     /// Keeps the queries whose shape contains it, ignoring case.
     pub query: Option<String>,
     pub sort: QuerySort,
@@ -43,7 +44,7 @@ impl QueriesFilter {
         format!(
             "FROM spans s {environment} AND s.project_id = $1 AND s.query_group IS NOT NULL \
              AND s.duration_ms IS NOT NULL AND {}",
-            since_utc("s.start_timestamp", Some(self.period_hours))
+            since_utc("s.start_timestamp", Some(self.window.start))
         )
     }
 
@@ -305,7 +306,7 @@ impl QueryService {
             },
             p95_ms: percentile_cont(&durations, 0.95),
             total_ms,
-            series: series(&samples, filter.period_hours, Utc::now().timestamp()),
+            series: series(&samples, filter.window),
             transactions,
             slowest,
         }))
@@ -330,7 +331,7 @@ mod tests {
         crate::db::run_migrations(&pool).await.unwrap();
         let filter = QueriesFilter {
             environment: None,
-            period_hours: 24,
+            window: Window::last_hours(24),
             query: None,
             sort: QuerySort::default(),
         };

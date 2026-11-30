@@ -1,7 +1,7 @@
 //! Where an endpoint's time goes: database, outgoing HTTP, cache, templates
 //! and its own code, from the spans of its transactions.
 
-use crate::common::TestDb;
+use crate::common::{last, TestDb};
 use chrono::Utc;
 use rustrak::db::DbPool;
 use rustrak::digest::processors::{ProcessorCtx, TransactionProcessor};
@@ -76,7 +76,7 @@ async fn send(pool: &DbPool, project_id: i32, ms: f64, spans: &[(&str, f64, f64)
 
 fn window() -> StatsFilter {
     StatsFilter {
-        period_hours: Some(24),
+        window: last(24),
         ..Default::default()
     }
 }

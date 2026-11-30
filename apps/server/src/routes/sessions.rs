@@ -5,7 +5,8 @@ use crate::db::DbPool;
 use crate::error::AppResult;
 use crate::models::rbac::{Action, Resource};
 use crate::pagination::OffsetPaginatedResponse;
-use crate::routes::period::parse_period_hours;
+use crate::routes::period::{resolve, Period};
+use crate::services::scope::bucket_secs;
 use crate::services::scope::Scope;
 use crate::services::session::SessionService;
 
@@ -18,7 +19,8 @@ use utoipa::OpenApi;
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct StatsQuery {
-    /// Time window in hours (default: 24).
+    /// Time window, e.g. "24h" or "7d", or "release" for since the latest
+    /// release went out. Omit for all time.
     pub period: Option<String>,
     /// Scope to a single release (all environments). When omitted, every
     /// release in the project is returned.
@@ -31,12 +33,6 @@ pub struct StatsQuery {
     #[serde(default = "crate::pagination::default_per_page")]
     #[cfg_attr(feature = "openapi", param(minimum = 1, maximum = 100))]
     pub per_page: i64,
-}
-
-impl StatsQuery {
-    pub fn period_hours(&self) -> Option<i64> {
-        parse_period_hours(self.period.as_deref())
-    }
 }
 
 /// Session counts by release, for release health.
@@ -66,7 +62,7 @@ pub async fn get_stats(
 
     actor.require(Resource::Sessions, Action::Read, Some(project_id))?;
 
-    let period_hours = query.period_hours();
+    let window = resolve(pool.get_ref(), project_id, None, query.period.as_deref()).await?;
     let page = query.page.max(1);
     let per_page = crate::pagination::per_page(query.per_page)?;
 
@@ -76,14 +72,14 @@ pub async fn get_stats(
                 pool.get_ref(),
                 project_id,
                 release,
-                period_hours,
+                window,
                 page,
                 per_page,
             )
             .await?
         }
         None => {
-            SessionService::release_health(pool.get_ref(), project_id, period_hours, page, per_page)
+            SessionService::release_health(pool.get_ref(), project_id, window, page, per_page)
                 .await?
         }
     };
@@ -94,18 +90,12 @@ pub async fn get_stats(
 /// Query params for the summary endpoint.
 #[derive(serde::Deserialize)]
 pub struct SummaryQuery {
-    /// Time window in hours (default: 24).
+    /// Time window, e.g. "24h" or "7d", or "release". Omit for all time.
     pub period: Option<String>,
     /// Only sessions from one of these environments, comma-separated.
     pub environment: Option<String>,
     /// Only sessions from one of these releases, comma-separated.
     pub release: Option<String>,
-}
-
-impl SummaryQuery {
-    fn period_hours(&self) -> Option<i64> {
-        parse_period_hours(self.period.as_deref())
-    }
 }
 
 /// Totals and crash-free rates for a project's sessions.
@@ -116,7 +106,7 @@ impl SummaryQuery {
     tag = "Sessions",
     params(
         ("project_id" = i32, Path, description = "Project ID"),
-        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d' (default: 24h)"),
+        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time."),
         ("environment" = Option<String>, Query, description = "Only sessions from one of these environments, comma-separated. Omit for every environment."),
         ("release" = Option<String>, Query, description = "Only sessions from one of these releases, comma-separated. Omit for every release."),
     ),
@@ -137,11 +127,17 @@ pub async fn get_summary(
 
     actor.require(Resource::Sessions, Action::Read, Some(project_id))?;
 
-    let period_hours = query.period_hours();
+    let window = resolve(
+        pool.get_ref(),
+        project_id,
+        query.environment.as_deref(),
+        query.period.as_deref(),
+    )
+    .await?;
     let summary = SessionService::project_summary(
         pool.get_ref(),
         project_id,
-        period_hours,
+        window,
         Scope {
             environment: query.environment.as_deref(),
             release: query.release.as_deref(),
@@ -155,9 +151,10 @@ pub async fn get_summary(
 /// Query params for the timeseries endpoint.
 #[derive(serde::Deserialize)]
 pub struct TimeseriesQuery {
-    /// Time window in hours (default: 24).
+    /// Time window, e.g. "24h" or "7d", or "release". Omit for all time.
     pub period: Option<String>,
-    /// Bucket width in hours (default: 1, clamped to 1-24).
+    /// Bucket width in hours (clamped to 1-24). Default: 1, or fitted to the
+    /// window for `release`.
     pub interval: Option<i64>,
     /// Only sessions from one of these environments, comma-separated.
     pub environment: Option<String>,
@@ -166,12 +163,17 @@ pub struct TimeseriesQuery {
 }
 
 impl TimeseriesQuery {
-    fn period_hours(&self) -> Option<i64> {
-        parse_period_hours(self.period.as_deref())
-    }
-
-    fn interval_hours(&self) -> i64 {
-        self.interval.unwrap_or(1).clamp(1, 24)
+    /// The interval is in hours, so an hour is the finest bucket.
+    fn interval_hours(&self, window: Option<&crate::routes::period::Window>) -> i64 {
+        match (self.interval, window) {
+            (Some(hours), _) => hours.clamp(1, 24),
+            (None, Some(window))
+                if Period::parse(self.period.as_deref()) == Some(Period::Release) =>
+            {
+                (bucket_secs(window.seconds()) / 3600).max(1)
+            }
+            (None, _) => 1,
+        }
     }
 }
 
@@ -183,8 +185,8 @@ impl TimeseriesQuery {
     tag = "Sessions",
     params(
         ("project_id" = i32, Path, description = "Project ID"),
-        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d' (default: 24h)"),
-        ("interval" = Option<i64>, Query, description = "Bucket width in hours (default: 1, max: 24)"),
+        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time."),
+        ("interval" = Option<i64>, Query, description = "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release'."),
         ("environment" = Option<String>, Query, description = "Only sessions from one of these environments, comma-separated. Omit for every environment."),
         ("release" = Option<String>, Query, description = "Only sessions from one of these releases, comma-separated. Omit for every release."),
     ),
@@ -205,11 +207,18 @@ pub async fn get_timeseries(
 
     actor.require(Resource::Sessions, Action::Read, Some(project_id))?;
 
+    let window = resolve(
+        pool.get_ref(),
+        project_id,
+        query.environment.as_deref(),
+        query.period.as_deref(),
+    )
+    .await?;
     let points = SessionService::session_timeseries(
         pool.get_ref(),
         project_id,
-        query.period_hours(),
-        query.interval_hours(),
+        window,
+        query.interval_hours(window.as_ref()),
         Scope {
             environment: query.environment.as_deref(),
             release: query.release.as_deref(),

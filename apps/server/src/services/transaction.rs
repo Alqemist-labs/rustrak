@@ -13,7 +13,8 @@ use crate::models::{
     TransactionOverviewResponse, TransactionResponse, TransactionStatsResponse,
     TransactionTimeseriesPoint,
 };
-use crate::services::scope::bucket_hours;
+use crate::routes::period::Window;
+use crate::services::scope::bucket_secs;
 use crate::services::span::{span_data, span_object};
 use crate::services::span_description::hex_id;
 use sqlx::FromRow;
@@ -95,8 +96,8 @@ pub struct TransactionFilters {
     pub status: Option<String>,
     pub environment: Option<String>,
     pub release: Option<String>,
-    /// Only the last this many hours; all time when `None`.
-    pub period_hours: Option<i64>,
+    /// Only this window; all time when `None`.
+    pub window: Option<Window>,
     /// Longest first instead of newest first.
     pub slowest: bool,
 }
@@ -127,7 +128,7 @@ impl TransactionFilters {
             }
         }
         qb.push(" AND ")
-            .push(since_utc("timestamp", self.period_hours));
+            .push(since_utc("timestamp", self.window.map(|w| w.start)));
     }
 }
 
@@ -705,9 +706,9 @@ impl TransactionService {
         Ok(rows.into_iter().map(|(d,)| d).collect())
     }
 
-    /// One endpoint over the last `period_hours`, or since its oldest call
-    /// when `None`, bucket by bucket with no gaps: how often it ran and
-    /// failed, and its p50 and p95.
+    /// One endpoint over the window, or since its oldest call when `None`,
+    /// bucket by bucket with no gaps: how often it ran and failed, and its
+    /// p50 and p95.
     // ponytail: reads every sample of one endpoint in the window and buckets
     // them here, which is portable; move the bucketing into SQL if an
     // endpoint's window ever holds millions of samples.
@@ -717,7 +718,7 @@ impl TransactionService {
         name: &str,
         op: Option<&str>,
         environment: Option<&str>,
-        period_hours: Option<i64>,
+        window: Option<Window>,
     ) -> AppResult<Vec<TransactionTimeseriesPoint>> {
         let sql = format!(
             "SELECT timestamp, duration_ms, status FROM transactions \
@@ -725,7 +726,7 @@ impl TransactionService {
                AND (op = $3 OR (op IS NULL AND $4 IS NULL)) \
                AND duration_ms IS NOT NULL AND ($5 IS NULL OR {}) AND {}",
             in_list("environment", 6),
-            since_utc("timestamp", period_hours)
+            since_utc("timestamp", window.map(|w| w.start))
         );
         let rows: Vec<Sample> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
             .bind(project_id)
@@ -737,13 +738,13 @@ impl TransactionService {
             .fetch_all(pool)
             .await?;
 
-        let now = Utc::now().timestamp();
         // All time: back to the oldest call, and never under a day.
-        let period_hours = period_hours.unwrap_or_else(|| {
+        let window = window.unwrap_or_else(|| {
+            let now = Utc::now();
             let oldest = rows.iter().map(|(ts, ..)| ts.timestamp()).min();
-            oldest.map_or(24, |ts| ((now - ts) / 3600 + 1).max(24))
+            Window::last_hours(oldest.map_or(24, |ts| ((now.timestamp() - ts) / 3600 + 1).max(24)))
         });
-        Ok(series(&rows, period_hours, now))
+        Ok(series(&rows, window))
     }
 
     /// Where one endpoint's time goes over its latest calls in the window
@@ -879,14 +880,14 @@ impl TransactionService {
         project_id: i32,
         filter: &OverviewFilter,
     ) -> AppResult<TransactionOverviewResponse> {
-        let hours = filter.period_hours;
+        let window = filter.window;
         let sql = format!(
             "SELECT timestamp, duration_ms, status FROM transactions \
              WHERE project_id = $1 AND duration_ms IS NOT NULL \
                AND ($2 IS NULL OR {}) AND {} AND {}",
             in_list("environment", 3),
             filter.kind.condition(),
-            since_utc("timestamp", Some(hours * 2))
+            since_utc("timestamp", Some(window.previous().start))
         );
         let environments = json_list(filter.environment.as_deref());
         let rows: Vec<Sample> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
@@ -896,12 +897,10 @@ impl TransactionService {
             .fetch_all(pool)
             .await?;
 
-        let now = Utc::now();
-        let start = now - chrono::Duration::hours(hours);
         let (current, previous): (Vec<_>, Vec<_>) =
-            rows.into_iter().partition(|(at, ..)| *at >= start);
+            rows.into_iter().partition(|(at, ..)| *at >= window.start);
         Ok(TransactionOverviewResponse {
-            series: series(&current, hours, now.timestamp()),
+            series: series(&current, window),
             current: figures(&current),
             previous: figures(&previous),
         })
@@ -912,17 +911,14 @@ impl TransactionService {
 /// and its trace status.
 pub(crate) type Sample = (DateTime<Utc>, f64, Option<String>);
 
-/// Samples bucket by bucket over the last `period_hours`, every bucket
-/// present, oldest first: how many ran and failed, and their p50 and p95.
-pub(crate) fn series(
-    rows: &[Sample],
-    period_hours: i64,
-    now: i64,
-) -> Vec<TransactionTimeseriesPoint> {
-    let interval = bucket_hours(period_hours) * 3600;
+/// Samples bucket by bucket over `window`, every bucket present, oldest
+/// first: how many ran and failed, and their p50 and p95.
+pub(crate) fn series(rows: &[Sample], window: Window) -> Vec<TransactionTimeseriesPoint> {
+    let now = window.end.timestamp();
+    let interval = bucket_secs(window.seconds());
     let align = |ts: i64| ts.div_euclid(interval) * interval;
     let mut buckets: BTreeMap<i64, (Vec<f64>, i64)> = BTreeMap::new();
-    let mut at = align(now - period_hours * 3600);
+    let mut at = align(window.start.timestamp());
     while at <= align(now) {
         buckets.insert(at, (Vec::new(), 0));
         at += interval;
@@ -1045,7 +1041,7 @@ impl TransactionKind {
 #[derive(Debug, Clone)]
 pub struct OverviewFilter {
     pub environment: Option<String>,
-    pub period_hours: i64,
+    pub window: Window,
     pub kind: TransactionKind,
 }
 
@@ -1094,7 +1090,8 @@ impl StatsSort {
 #[derive(Debug, Default, Clone)]
 pub struct StatsFilter {
     pub environment: Option<String>,
-    pub period_hours: Option<i64>,
+    /// Only this window; all time when `None`.
+    pub window: Option<Window>,
     /// Keeps the endpoints whose name contains it, ignoring case.
     pub query: Option<String>,
     pub sort: StatsSort,
@@ -1109,7 +1106,7 @@ impl StatsFilter {
             "duration_ms IS NOT NULL AND ($2 IS NULL OR {}) \
              AND ($4 IS NULL OR LOWER(transaction_name) LIKE $5 ESCAPE '\\') AND {} AND {}",
             in_list("environment", 3),
-            since_utc("timestamp", self.period_hours),
+            since_utc("timestamp", self.window.map(|w| w.start)),
             self.kind.condition()
         )
     }

@@ -1574,6 +1574,23 @@ export const zReleaseResponse = z.object({
 });
 
 /**
+ * When a release went out, as the window "since the latest release" and the
+ * charts' release markers read it.
+ */
+export const zReleaseStart = z.object({
+    started_at: z.iso.datetime({ offset: true }),
+    version: z.string()
+});
+
+/**
+ * The project's latest release and the ones that went out in a window.
+ */
+export const zReleaseStarts = z.object({
+    latest: z.nullable(zReleaseStart),
+    releases: z.array(zReleaseStart)
+});
+
+/**
  * One release as the releases page reads it: its record, if CI created
  * one, and what it brought -- events, new issues, environments and session
  * health -- the shape of Sentry's release list with `health=1`.
@@ -3978,7 +3995,8 @@ export const zStatsGetEventTimeseriesQuery = z.object({
     period: z.optional(z.string()),
     interval: z.optional(z.int()),
     environment: z.optional(z.string()),
-    release: z.optional(z.string())
+    release: z.optional(z.string()),
+    previous: z.optional(z.boolean())
 });
 
 /**
@@ -4662,6 +4680,20 @@ export const zPluginsSetProjectSettingsPath = z.object({
  * Saved
  */
 export const zPluginsSetProjectSettingsResponse = zPluginSettingsView;
+
+export const zReleasesListStartsPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+export const zReleasesListStartsQuery = z.object({
+    environment: z.nullish(z.string()),
+    period: z.nullish(z.string())
+});
+
+/**
+ * The latest release and the releases that started in the window
+ */
+export const zReleasesListStartsResponse = zReleaseStarts;
 
 export const zReleasesListPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))

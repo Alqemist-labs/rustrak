@@ -6,7 +6,8 @@ use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
 use crate::models::rbac::{Action, Resource};
 use crate::models::{
-    is_valid_version, CreateOrgRelease, CreateRelease, UpdateOrgRelease, UpdateRelease,
+    is_valid_version, CreateOrgRelease, CreateRelease, ReleaseStarts, UpdateOrgRelease,
+    UpdateRelease,
 };
 use crate::services::release::SummaryFilter;
 use crate::services::{IssueService, ProjectService, ReleaseService};
@@ -46,12 +47,20 @@ fn default_per_page() -> i64 {
 }
 
 impl ReleasesQuery {
-    fn filter(&self) -> SummaryFilter {
-        SummaryFilter {
-            environment: self.environment.clone().filter(|e| !e.is_empty()),
-            period_hours: crate::routes::period::parse_period_hours(self.period.as_deref()),
+    async fn filter(&self, pool: &DbPool, project_id: i32) -> AppResult<SummaryFilter> {
+        let environment = self.environment.clone().filter(|e| !e.is_empty());
+        let window = crate::routes::period::resolve(
+            pool,
+            project_id,
+            environment.as_deref(),
+            self.period.as_deref(),
+        )
+        .await?;
+        Ok(SummaryFilter {
+            environment,
+            window,
             query: self.query.clone().filter(|q| !q.trim().is_empty()),
-        }
+        })
     }
 }
 
@@ -63,7 +72,7 @@ impl ReleasesQuery {
     params(
         ("project_id" = i32, Path, description = "Project ID"),
         ("environment" = Option<String>, Query, description = "Only the releases seen in one of these environments, comma-separated, and count only them"),
-        ("period" = Option<String>, Query, description = "Count only this window (24h, 7d, 14d...); all time if absent"),
+        ("period" = Option<String>, Query, description = "Count only this window (24h, 7d, 14d..., or release for since the latest release went out); all time if absent"),
         ("query" = Option<String>, Query, description = "Only the versions containing this text, ignoring case"),
         ("page" = Option<i64>, Query, description = "Page number (1-indexed, default: 1)"),
         ("per_page" = Option<i64>, Query, description = "Items per page (default: 25, max: 100)"),
@@ -90,7 +99,7 @@ pub async fn list_releases(
 
     let per_page = crate::pagination::per_page(query.per_page)?;
     let page = query.page.max(1);
-    let filter = query.filter();
+    let filter = query.filter(pool.get_ref(), project_id).await?;
     let mut all = ReleaseService::summaries(pool.get_ref(), project_id, &filter).await?;
     // As Sentry's list: an environment keeps the releases seen in it, and
     // several (comma-separated) the ones seen in any of them.
@@ -117,6 +126,74 @@ pub async fn list_releases(
     )
 }
 
+/// Query of the release starts.
+#[derive(serde::Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
+pub struct ReleaseStartsQuery {
+    /// Only the releases that reached one of these environments,
+    /// comma-separated.
+    pub environment: Option<String>,
+    /// The window to list the starts of (`24h`, `7d`..., or `release`); 90
+    /// days if absent.
+    pub period: Option<String>,
+}
+
+/// The most starts a window lists: a marker per release on a chart.
+const MAX_STARTS: usize = 200;
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/api/projects/{project_id}/release-starts",
+    operation_id = "releases.listStarts",
+    tag = "Releases",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ReleaseStartsQuery,
+    ),
+    responses(
+        (status = 200, description = "The latest release and the releases that started in the window", body = ReleaseStarts),
+        (status = 401, description = "Unauthorized"),
+        (status = 403, description = "Forbidden"),
+        (status = 404, description = "Project not found"),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Lists when the project's releases went out: the latest one, which
+/// `period=release` starts from, and the ones that started in the window,
+/// newest first (at most 200). A release starts at its `dateReleased`, else
+/// when it was first seen.
+pub async fn list_release_starts(
+    pool: web::Data<DbPool>,
+    path: web::Path<i32>,
+    query: web::Query<ReleaseStartsQuery>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let project_id = path.into_inner();
+    actor.require(Resource::Releases, Action::Read, Some(project_id))?;
+    ProjectService::get_by_id(pool.get_ref(), project_id).await?;
+
+    let environment = query.environment.as_deref().filter(|e| !e.is_empty());
+    let window = crate::routes::period::resolve_window(
+        pool.get_ref(),
+        project_id,
+        environment,
+        query.period.as_deref(),
+    )
+    .await?;
+    let latest = ReleaseService::starts(pool.get_ref(), project_id, environment, None, 1)
+        .await?
+        .pop();
+    let releases = ReleaseService::starts(
+        pool.get_ref(),
+        project_id,
+        environment,
+        Some(window.start),
+        MAX_STARTS,
+    )
+    .await?;
+    Ok(HttpResponse::Ok().json(ReleaseStarts { latest, releases }))
+}
+
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
     path = "/api/projects/{project_id}/releases/{release}",
@@ -126,7 +203,7 @@ pub async fn list_releases(
         ("project_id" = i32, Path, description = "Project ID"),
         ("release" = String, Path, description = "Release version"),
         ("environment" = Option<String>, Query, description = "Count only these environments, comma-separated"),
-        ("period" = Option<String>, Query, description = "Count only this window; all time if absent"),
+        ("period" = Option<String>, Query, description = "Count only this window (24h, 7d..., or release); all time if absent"),
     ),
     responses(
         (status = 200, description = "The release", body = ReleaseSummary),
@@ -147,11 +224,15 @@ pub async fn get_release(
     let (project_id, version) = path.into_inner();
     actor.require(Resource::Releases, Action::Read, Some(project_id))?;
 
-    let release = ReleaseService::summaries(pool.get_ref(), project_id, &query.filter())
-        .await?
-        .into_iter()
-        .find(|r| r.version == version)
-        .ok_or_else(|| AppError::NotFound(format!("Release {version} not found")))?;
+    let release = ReleaseService::summaries(
+        pool.get_ref(),
+        project_id,
+        &query.filter(pool.get_ref(), project_id).await?,
+    )
+    .await?
+    .into_iter()
+    .find(|r| r.version == version)
+    .ok_or_else(|| AppError::NotFound(format!("Release {version} not found")))?;
     Ok(HttpResponse::Ok().json(release))
 }
 
@@ -844,6 +925,7 @@ pub struct ReleasesApi;
 
 pub fn configure_project(cfg: &mut web::ServiceConfig) {
     cfg.route("/releases", web::get().to(list_releases))
+        .route("/release-starts", web::get().to(list_release_starts))
         .route("/releases/{release}", web::get().to(get_release))
         .route(
             "/releases/{release}/new-issues",

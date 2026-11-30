@@ -6,6 +6,7 @@ use chrono::{Duration, Utc};
 use rustrak::db::DbPool;
 use rustrak::digest::processors::{ProcessorCtx, TransactionProcessor};
 use rustrak::models::CreateProject;
+use rustrak::routes::period::Window;
 use rustrak::services::queries::{QueriesFilter, QueryService, QuerySort};
 use rustrak::services::ProjectService;
 use serde_json::json;
@@ -95,7 +96,7 @@ async fn send_in(
 fn last_day() -> QueriesFilter {
     QueriesFilter {
         environment: None,
-        period_hours: 24,
+        window: Window::last_hours(24),
         query: None,
         sort: QuerySort::default(),
     }

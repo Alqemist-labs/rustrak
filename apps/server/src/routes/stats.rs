@@ -4,7 +4,8 @@ use crate::auth::ApiActor;
 use crate::db::DbPool;
 use crate::error::AppResult;
 use crate::models::rbac::{Action, Resource};
-use crate::routes::period::parse_period_hours;
+use crate::routes::period::{resolve, Period};
+use crate::services::scope::bucket_secs;
 use crate::services::scope::Scope;
 use crate::services::stats::StatsService;
 
@@ -16,23 +17,34 @@ use utoipa::OpenApi;
 /// Query params for the event timeseries endpoint.
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 pub struct EventTimeseriesQuery {
-    /// Time window, e.g. "24h" or "7d". Omit for all time.
+    /// Time window, e.g. "24h" or "7d", or "release" for since the latest
+    /// release went out. Omit for all time.
     pub period: Option<String>,
-    /// Bucket width in hours (default: 1, clamped to 1-24).
+    /// Bucket width in hours (clamped to 1-24). Default: 1, or fitted to the
+    /// window for `release`, down to a minute.
     pub interval: Option<i64>,
     /// Only events from one of these environments, comma-separated.
     pub environment: Option<String>,
     /// Only events from one of these releases, comma-separated.
     pub release: Option<String>,
+    /// The window of the same length just before this one instead (before
+    /// the deploy, for `release`), in the same buckets. Empty for all time.
+    pub previous: Option<bool>,
 }
 
 impl EventTimeseriesQuery {
-    fn period_hours(&self) -> Option<i64> {
-        parse_period_hours(self.period.as_deref())
-    }
-
-    fn interval_hours(&self) -> i64 {
-        self.interval.unwrap_or(1).clamp(1, 24)
+    /// A window since a release can be ten minutes or twenty days long, and
+    /// the caller cannot know which when it asks: its buckets fit it.
+    fn interval_secs(&self, window: Option<&crate::routes::period::Window>) -> i64 {
+        match (self.interval, window) {
+            (Some(hours), _) => hours.clamp(1, 24) * 3600,
+            (None, Some(window))
+                if Period::parse(self.period.as_deref()) == Some(Period::Release) =>
+            {
+                bucket_secs(window.seconds())
+            }
+            (None, _) => 3600,
+        }
     }
 }
 
@@ -44,10 +56,11 @@ impl EventTimeseriesQuery {
     tag = "Stats",
     params(
         ("project_id" = i32, Path, description = "Project ID"),
-        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d'. Omit for all time."),
-        ("interval" = Option<i64>, Query, description = "Bucket width in hours (default: 1, max: 24)"),
+        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out. Omit for all time."),
+        ("interval" = Option<i64>, Query, description = "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release', down to a minute."),
         ("environment" = Option<String>, Query, description = "Only events from one of these environments, comma-separated. Omit for every environment."),
         ("release" = Option<String>, Query, description = "Only events from one of these releases, comma-separated. Omit for every release."),
+        ("previous" = Option<bool>, Query, description = "Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time."),
     ),
     responses(
         (status = 200, description = "Time-bucketed error-event volume by severity", body = Vec<EventTimeseriesPoint>),
@@ -66,17 +79,36 @@ pub async fn get_event_timeseries(
 
     actor.require(Resource::Issues, Action::Read, Some(project_id))?;
 
-    let points = StatsService::event_timeseries(
+    let window = resolve(
         pool.get_ref(),
         project_id,
-        query.period_hours(),
-        query.interval_hours(),
-        Scope {
-            environment: query.environment.as_deref(),
-            release: query.release.as_deref(),
-        },
+        query.environment.as_deref(),
+        query.period.as_deref(),
     )
     .await?;
+    let interval_secs = query.interval_secs(window.as_ref());
+    let scope = Scope {
+        environment: query.environment.as_deref(),
+        release: query.release.as_deref(),
+    };
+    let points = match (query.previous.unwrap_or(false), window) {
+        // Nothing comes before all time.
+        (true, None) => Vec::new(),
+        (true, Some(window)) => {
+            StatsService::previous_event_timeseries(
+                pool.get_ref(),
+                project_id,
+                window,
+                interval_secs,
+                scope,
+            )
+            .await?
+        }
+        (false, window) => {
+            StatsService::event_timeseries(pool.get_ref(), project_id, window, interval_secs, scope)
+                .await?
+        }
+    };
 
     Ok(HttpResponse::Ok().json(points))
 }
@@ -84,18 +116,14 @@ pub async fn get_event_timeseries(
 /// Query params for the project stats summary endpoint.
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 pub struct StatsSummaryQuery {
-    /// Time window, e.g. "24h" or "7d". Omit for all time (no comparison).
+    /// Time window, e.g. "24h" or "7d", or "release" for since the latest
+    /// release went out (compared with as long before it). Omit for all time
+    /// (no comparison).
     pub period: Option<String>,
     /// Only events, and issues seen, in one of these environments, comma-separated.
     pub environment: Option<String>,
     /// Only events, and issues seen, in one of these releases, comma-separated.
     pub release: Option<String>,
-}
-
-impl StatsSummaryQuery {
-    fn period_hours(&self) -> Option<i64> {
-        parse_period_hours(self.period.as_deref())
-    }
 }
 
 /// Headline figures for a project's overview: events, new and open issues.
@@ -106,7 +134,7 @@ impl StatsSummaryQuery {
     tag = "Stats",
     params(
         ("project_id" = i32, Path, description = "Project ID"),
-        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d'. Omit for all time."),
+        ("period" = Option<String>, Query, description = "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, compared with as long before it. Omit for all time."),
         ("environment" = Option<String>, Query, description = "Only events, and issues seen, in one of these environments, comma-separated. Omit for every environment."),
         ("release" = Option<String>, Query, description = "Only events, and issues seen, in one of these releases, comma-separated. Omit for every release."),
     ),
@@ -127,10 +155,17 @@ pub async fn get_stats_summary(
 
     actor.require(Resource::Issues, Action::Read, Some(project_id))?;
 
+    let window = resolve(
+        pool.get_ref(),
+        project_id,
+        query.environment.as_deref(),
+        query.period.as_deref(),
+    )
+    .await?;
     let summary = StatsService::project_summary(
         pool.get_ref(),
         project_id,
-        query.period_hours(),
+        window,
         Scope {
             environment: query.environment.as_deref(),
             release: query.release.as_deref(),

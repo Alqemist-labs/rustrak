@@ -5,6 +5,7 @@ use crate::common::TestDb;
 use chrono::{Duration, Utc};
 use rustrak::db::DbPool;
 use rustrak::models::CreateProject;
+use rustrak::routes::period::Window;
 use rustrak::services::transaction::{OverviewFilter, StatsFilter, TransactionKind};
 use rustrak::services::{ProjectService, TransactionService};
 use uuid::Uuid;
@@ -45,7 +46,7 @@ async fn txn(pool: &DbPool, project_id: i32, op: &str, ms: f64, status: &str, ho
 fn last_day(kind: TransactionKind) -> OverviewFilter {
     OverviewFilter {
         environment: None,
-        period_hours: 24,
+        window: Window::last_hours(24),
         kind,
     }
 }
