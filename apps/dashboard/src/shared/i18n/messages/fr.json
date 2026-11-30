@@ -1988,10 +1988,18 @@
         "30d": "30 derniers jours",
         "90d": "90 derniers jours",
         "all": "Tout l’historique",
-        "allShort": "Tout"
+        "allShort": "Tout",
+        "release": "Depuis la dernière version",
+        "releaseOf": "Depuis {version}",
+        "releaseNone": "Aucune version pour l’instant",
+        "releaseTooOld": "La dernière version a plus de 90 jours",
+        "releaseFallback": "90 j, aucune version",
+        "releaseDeployed": "Déployée le {day} à {time}"
       },
       "environment": "Environnement",
-      "release": "Release"
+      "release": "Release",
+      "sinceDeploy": "Depuis ce déploiement",
+      "beforeDeploy": "Avant ce déploiement"
     },
     "issues": {
       "title": "Problèmes",
@@ -2124,7 +2132,8 @@
       "openIssue": "Ouvrir comme ticket",
       "back": "Retour à la liste"
     },
-    "spanCount": "{count, plural, =1 {# span} other {# spans}}"
+    "spanCount": "{count, plural, =1 {# span} other {# spans}}",
+    "releaseMarker": "{version} · déployée le {day} à {time}"
   },
   "settings": {
     "nav": {
@@ -2856,11 +2865,6 @@
     "pageOf": "Page {page} sur {total}",
     "newer": "Check-ins plus récents",
     "older": "Check-ins plus anciens",
-    "periods": {
-      "24h": "Dernières 24 heures",
-      "7d": "7 derniers jours",
-      "30d": "30 derniers jours"
-    },
     "legend": {
       "timeout": "Délai dépassé (plus de {count} min)",
       "missed": "Manqué (aucun check-in en {count} min)"
@@ -3009,6 +3013,7 @@
       "callsPerMinute": "Appels par minute",
       "failures": "Échecs",
       "vsPrevious": "{change} par rapport à la période précédente",
+      "vsPreviousRelease": "{change} par rapport à avant ce déploiement",
       "points": "{change} pts",
       "noPrevious": "Rien à comparer pour l'instant",
       "latencyHint": "p50 et p95 de tous les appels",

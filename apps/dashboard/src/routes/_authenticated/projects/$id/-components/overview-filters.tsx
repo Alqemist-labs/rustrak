@@ -2,6 +2,7 @@ import { ReleaseIcon } from '@rustrak/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'use-intl';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
 import type { PeriodChoice } from '@/shared/lib/period';
 import { scopeActions } from '@/shared/lib/scope-actions';
 import {
@@ -54,6 +55,7 @@ export function OverviewFilters({
   const releases =
     useQuery({ ...projectQueries.releaseVersions(projectId), ...idle }).data ??
     [];
+  const latest = useLatestRelease(projectId, environment, { enabled: !held });
 
   return (
     <ScopeBar>
@@ -77,6 +79,7 @@ export function OverviewFilters({
       />
       <PeriodSegment
         period={period}
+        release={latest}
         onChange={(value) => onChange({ period: value })}
       />
     </ScopeBar>

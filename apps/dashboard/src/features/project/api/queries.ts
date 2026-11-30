@@ -75,7 +75,12 @@ export const projectQueries = {
     }),
   eventTimeseries: (
     projectId: number,
-    query: { period?: string; interval?: number } & OverviewScope,
+    query: {
+      period?: string;
+      interval?: number;
+      /** The window just before `period` instead, in its buckets. */
+      previous?: boolean;
+    } & OverviewScope,
   ) =>
     queryOptions({
       queryKey: [...projectScope(projectId), 'stats', 'events', query],

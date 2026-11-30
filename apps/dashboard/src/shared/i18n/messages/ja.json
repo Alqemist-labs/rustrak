@@ -1988,10 +1988,18 @@
         "30d": "過去 30 日間",
         "90d": "過去 90 日間",
         "all": "全期間",
-        "allShort": "すべて"
+        "allShort": "すべて",
+        "release": "最新リリース以降",
+        "releaseOf": "{version} 以降",
+        "releaseNone": "リリースはまだありません",
+        "releaseTooOld": "最新リリースは 90 日以上前のものです",
+        "releaseFallback": "90d、リリースなし",
+        "releaseDeployed": "{day} {time} にデプロイ"
       },
       "environment": "環境",
-      "release": "リリース"
+      "release": "リリース",
+      "sinceDeploy": "このデプロイ以降",
+      "beforeDeploy": "このデプロイ前"
     },
     "issues": {
       "title": "イシュー",
@@ -2124,7 +2132,8 @@
       "openIssue": "イシューとして開く",
       "back": "一覧に戻る"
     },
-    "spanCount": "{count} 件のスパン"
+    "spanCount": "{count} 件のスパン",
+    "releaseMarker": "{version} · {day} {time} にデプロイ"
   },
   "settings": {
     "nav": {
@@ -2856,11 +2865,6 @@
     "pageOf": "{total} ページ中 {page} ページ",
     "newer": "新しいチェックイン",
     "older": "古いチェックイン",
-    "periods": {
-      "24h": "過去24時間",
-      "7d": "過去7日間",
-      "30d": "過去30日間"
-    },
     "legend": {
       "timeout": "タイムアウト（{count} 分を超えています）",
       "missed": "実行漏れ（{count} 分以内にチェックインがありません）"
@@ -3009,6 +3013,7 @@
       "callsPerMinute": "1分あたりの呼び出し",
       "failures": "失敗",
       "vsPrevious": "前の期間比 {change}",
+      "vsPreviousRelease": "このデプロイ前比 {change}",
       "points": "{change} ポイント",
       "noPrevious": "まだ比較できるデータがありません",
       "latencyHint": "すべての呼び出しの p50 と p95",
