@@ -201,6 +201,11 @@ export interface WaterfallSpan {
    * `ai.toolCall` is a tool. Read before `op` when present.
    */
   operationType?: string;
+  /**
+   * A finding the app made about this span, in a word or two: `N+1`. Drawn
+   * as a tag on its row, and on the autogroup it folds into.
+   */
+  mark?: string;
 }
 
 /**
@@ -898,8 +903,12 @@ GapRow.displayName = 'GapRow';
 
 type SpanRowData = Extract<Row, { kind: 'span' } | { kind: 'group' }>;
 
-/** What the row names: the op, what it did it to, and its error if it broke. */
+/** What the row names: the op, what it did it to, its mark and its error if it broke. */
 function RowLabel({ row, failed }: { row: SpanRowData; failed: boolean }) {
+  const mark =
+    row.kind === 'group'
+      ? row.spans.find((span) => span.mark)?.mark
+      : row.span.mark;
   return (
     <>
       <span className={styles.op()}>
@@ -910,6 +919,11 @@ function RowLabel({ row, failed }: { row: SpanRowData; failed: boolean }) {
       <span className={styles.description()}>
         {row.kind === 'group' ? row.description : row.span.description}
       </span>
+      {mark ? (
+        <Tag tone="warning" variant="soft" className="shrink-0">
+          {mark}
+        </Tag>
+      ) : null}
       {failed ? (
         <Tag tone="error" className="shrink-0">
           {row.kind === 'span' ? (row.span.status ?? 'error') : 'error'}
