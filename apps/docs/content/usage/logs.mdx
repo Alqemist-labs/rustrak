@@ -49,7 +49,7 @@ A line sent without a level is stored as `info`. An unknown level is kept as sen
 - Type in the search bar to find lines whose message contains the text, ignoring case.
 - `level:error` keeps one level; `trace:<trace id>` keeps one trace.
 - **Environment** keeps the lines of one environment. It lists every environment the project has seen in issues, sessions and logs.
-- The window button (`14d` by default) sets how far back to look.
+- The window button (`14d` by default, or since the latest release) sets how far back to look.
 
 Every filter is in the address, so a reload or a shared link shows the same lines.
 
@@ -76,7 +76,7 @@ curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \
 | `trace_id` | One trace |
 | `environment` | One environment, as the SDK sent it |
 | `query` | Message contains this text, ignoring case |
-| `period` | Window such as `24h`, `7d`, `14d`. All time when absent |
+| `period` | Window such as `24h`, `7d`, `14d`, or `release` for since the latest release. All time when absent |
 | `page`, `per_page` | Pagination. `per_page` is 20 by default, at most 100 |
 
 `GET /api/projects/{id}/logs/{log_id}` returns one line and `GET /api/projects/{id}/logs/volume` the counts behind the chart. The [MCP server](/sdks/mcp) reads logs too.

@@ -15,6 +15,7 @@ import { type ReactNode, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { IssueRow } from '@/features/issue/ui/components/issue-row';
 import { withPreviousPeriod } from '@/features/project/lib/overview-series';
+import { isDaily } from '@/shared/lib/chart-format';
 import { overviewInterval } from '@/shared/lib/period';
 import { Link } from '@/shared/ui/components/link';
 import { LoadFailure } from '@/shared/ui/components/load-failure';
@@ -207,18 +208,23 @@ export function ErrorVolumePanel({
   reads,
   filters,
   compare,
+  sinceDeploy,
   onCompareChange,
 }: {
   reads: OverviewReads;
   filters: OverviewFilters;
   compare: boolean;
+  /** The window starts at a release: the one before is before the deploy. */
+  sinceDeploy: boolean;
   onCompareChange: (compare: boolean) => void;
 }) {
   const t = useTranslations('projectPages.overview');
   const format = useFormatter();
-  const interval = overviewInterval(filters.period);
-  const label = useBucketLabel(interval >= 24);
   const events = useQuery(reads.events);
+  const interval = overviewInterval(filters.period);
+  const label = useBucketLabel(
+    interval === undefined ? isDaily(events.data ?? []) : interval >= 24,
+  );
   // Not asked for unless comparing: without the window before, the
   // observer stands on the current series and stays disabled.
   const previous = useQuery({
@@ -272,7 +278,7 @@ export function ErrorVolumePanel({
               series={[
                 {
                   key: 'total',
-                  label: t('thisPeriod'),
+                  label: t(sinceDeploy ? 'sinceDeploy' : 'thisPeriod'),
                   color: 'var(--sev-error)',
                 },
                 // No comparison means no line, rather than a line of zeros
@@ -281,7 +287,9 @@ export function ErrorVolumePanel({
                   ? [
                       {
                         key: 'previous',
-                        label: t('previousPeriod'),
+                        label: t(
+                          sinceDeploy ? 'beforeDeploy' : 'previousPeriod',
+                        ),
                         color: 'var(--chart-muted)',
                       },
                     ]
@@ -405,9 +413,12 @@ export function SessionsPanel({
 }) {
   const t = useTranslations('projectPages.overview');
   const format = useFormatter();
-  const label = useBucketLabel(overviewInterval(filters.period) >= 24);
   const health = useQuery(reads.sessionSummary);
   const trend = useQuery(reads.sessionTrend);
+  const interval = overviewInterval(filters.period);
+  const label = useBucketLabel(
+    interval === undefined ? isDaily(trend.data ?? []) : interval >= 24,
+  );
   const placeholder = <PanelPlaceholder height={288} />;
 
   return (

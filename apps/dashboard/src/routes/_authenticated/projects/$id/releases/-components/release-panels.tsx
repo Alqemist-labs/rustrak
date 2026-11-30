@@ -23,13 +23,14 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 import { IssueRow } from '@/features/issue/ui/components/issue-row';
-import { splitVersion } from '@/features/release/model/session-health';
 import {
   AdoptionBar,
   HealthRate,
 } from '@/features/release/ui/components/release-figures';
 import type { ApiError } from '@/shared/api/query';
 import { useRelativeTime } from '@/shared/i18n/use-now';
+import { isDaily } from '@/shared/lib/chart-format';
+import { splitVersion } from '@/shared/lib/release-version';
 import { DetailHeader } from '@/shared/ui/components/detail-layout';
 import { Link } from '@/shared/ui/components/link';
 import { QueryState } from '@/shared/ui/components/query-state';
@@ -268,11 +269,16 @@ export function SessionsPanel({
   intervalHours,
 }: {
   read: Read<SessionsGetTimeseriesResponse>;
-  intervalHours: number;
+  /** Absent since a release: the server fits the buckets to the window. */
+  intervalHours?: number;
 }) {
   const t = useTranslations('releases.detail');
   const format = useFormatter();
-  const label = useBucketLabel(intervalHours >= 24);
+  const label = useBucketLabel(
+    intervalHours === undefined
+      ? isDaily(read.data ?? [])
+      : intervalHours >= 24,
+  );
 
   return (
     <Panel title={t('sessionsPanel')} hint={t('sessionsPanelHint')}>

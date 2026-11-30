@@ -54,9 +54,12 @@ export function KindSwitch({
 export function OverviewFigures({
   overview,
   windowHours,
+  sinceRelease = false,
 }: {
   overview: TransactionOverviewResponse;
   windowHours: number;
+  /** The window starts at a release: the one before is before the deploy. */
+  sinceRelease?: boolean;
 }) {
   const t = useTranslations('performance.overview');
   const format = useFormatter();
@@ -82,7 +85,9 @@ export function OverviewFigures({
           });
     return (
       <span className={cn(moved.worse && 'text-sev-warning-fg')}>
-        {t('vsPrevious', { change: value })}
+        {t(sinceRelease ? 'vsPreviousRelease' : 'vsPrevious', {
+          change: value,
+        })}
       </span>
     );
   };

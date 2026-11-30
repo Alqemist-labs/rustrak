@@ -2,7 +2,8 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::db::dialect::{
-    bucket, compare_utc, epoch, in_list, json_member, push_compare_utc, push_in_list, since,
+    bucket, compare_utc, epoch, hours_ago, in_list, json_member, push_compare_utc, push_in_list,
+    since,
 };
 use crate::db::payload::{self, Column, Decompress};
 use crate::db::{Db, DbPool};
@@ -1788,7 +1789,7 @@ fn narrowing_clause(filters: &IssueFilters, binds: &mut Vec<String>) -> String {
         ("last_seen", filters.last_seen_hours),
     ] {
         if hours.is_some() {
-            clause.push_str(&format!(" AND {}", since(column, hours)));
+            clause.push_str(&format!(" AND {}", since(column, hours_ago(hours))));
         }
     }
 

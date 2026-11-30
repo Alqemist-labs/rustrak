@@ -23,14 +23,13 @@ import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { type ReactNode, useDeferredValue } from 'react';
 import { useTranslations } from 'use-intl';
 import { projectQueries } from '@/features/project/api/queries';
+import { useLatestRelease } from '@/features/release/ui/hooks/use-latest-release';
+import { useReleaseStarts } from '@/features/release/ui/hooks/use-release-starts';
 import { savedViewQueries } from '@/features/saved-view/api/queries';
 import { SavedViews } from '@/features/saved-view/ui/components/saved-views';
 import { useEntryView } from '@/features/saved-view/ui/hooks/use-entry-view';
 import { transactionQueries } from '@/features/transaction/api/queries';
-import {
-  endpointHref,
-  windowHours,
-} from '@/features/transaction/model/endpoints';
+import { endpointHref } from '@/features/transaction/model/endpoints';
 import {
   kindParam,
   type TransactionKind,
@@ -49,10 +48,12 @@ import { QueriesTable } from '@/features/transaction/ui/components/queries-table
 import { TopQueries } from '@/features/transaction/ui/components/top-queries';
 import {
   DEFAULT_PERIOD,
+  isReleasePeriod,
   PERFORMANCE_PERIODS,
   type PerformancePeriod,
   performancePeriod,
   periodParam,
+  windowHoursOf,
 } from '@/shared/lib/period';
 import {
   filterList,
@@ -346,6 +347,11 @@ function PerformanceScreen({
   const navigate = Route.useNavigate();
   const period = search.period ?? DEFAULT_PERIOD;
   const view = search.view ?? 'overview';
+  const latest = useLatestRelease(
+    projectId,
+    filterList(table.read(search), 'environment'),
+    { enabled: !!project },
+  );
 
   return (
     <div className="flex h-full flex-col max-lg:overflow-y-auto">
@@ -407,6 +413,7 @@ function PerformanceScreen({
             <PeriodFilter
               choices={PERFORMANCE_PERIODS}
               period={period}
+              release={latest}
               onChange={(next) =>
                 navigate({
                   search: (prev) => ({
@@ -481,6 +488,17 @@ function OverviewBody({
   });
   const environments = useEnvironments(project);
   const router = useRouter();
+  const releaseScope = {
+    period,
+    environment: filterList(query, 'environment'),
+  };
+  const latest = useLatestRelease(projectId, releaseScope.environment, {
+    enabled: !!project,
+  });
+  // The releases of the window, a thin line each on the charts.
+  const releases = useReleaseStarts(projectId, releaseScope, {
+    enabled: !!project,
+  });
 
   const filtered =
     query.search !== '' || query.filters.length > 0 || !!search.kind;
@@ -501,7 +519,8 @@ function OverviewBody({
           {(data) => (
             <OverviewFigures
               overview={data}
-              windowHours={windowHours(period) ?? 90 * 24}
+              windowHours={windowHoursOf(period, latest, Date.now()) ?? 90 * 24}
+              sinceRelease={isReleasePeriod(period) && !!latest}
             />
           )}
         </QueryState>
@@ -512,7 +531,9 @@ function OverviewBody({
               placeholder={<PanelPlaceholder height={220} />}
               title={t('detail.latency')}
             >
-              {(data) => <LatencyChart points={data.series} />}
+              {(data) => (
+                <LatencyChart points={data.series} releases={releases} />
+              )}
             </QueryState>
           </Panel>
           <Panel title={t('detail.calls')} hint={t('overview.callsHint')}>
@@ -521,7 +542,9 @@ function OverviewBody({
               placeholder={<PanelPlaceholder height={220} />}
               title={t('detail.calls')}
             >
-              {(data) => <CallsChart points={data.series} />}
+              {(data) => (
+                <CallsChart points={data.series} releases={releases} />
+              )}
             </QueryState>
           </Panel>
         </div>

@@ -1993,10 +1993,18 @@
         "30d": "Ultimele 30 de zile",
         "90d": "Ultimele 90 de zile",
         "all": "Tot istoricul",
-        "allShort": "Tot"
+        "allShort": "Tot",
+        "release": "De la ultima versiune",
+        "releaseOf": "De la {version}",
+        "releaseNone": "Încă nicio versiune",
+        "releaseTooOld": "Ultima versiune are peste 90 de zile",
+        "releaseFallback": "90 z, nicio versiune",
+        "releaseDeployed": "Lansată pe {day} la {time}"
       },
       "environment": "Mediu",
-      "release": "Release"
+      "release": "Release",
+      "sinceDeploy": "De la această lansare",
+      "beforeDeploy": "Înainte de această lansare"
     },
     "issues": {
       "title": "Probleme",
@@ -2144,7 +2152,8 @@
       "openIssue": "Deschide ca problemă",
       "back": "Înapoi la listă"
     },
-    "spanCount": "{count, plural, one {# span} few {# span-uri} other {# de span-uri}}"
+    "spanCount": "{count, plural, one {# span} few {# span-uri} other {# de span-uri}}",
+    "releaseMarker": "{version} · lansată pe {day} la {time}"
   },
   "settings": {
     "nav": {
@@ -2876,11 +2885,6 @@
     "pageOf": "Pagina {page} din {total}",
     "newer": "Check-in-uri mai noi",
     "older": "Check-in-uri mai vechi",
-    "periods": {
-      "24h": "Ultimele 24 de ore",
-      "7d": "Ultimele 7 zile",
-      "30d": "Ultimele 30 de zile"
-    },
     "legend": {
       "timeout": "Expirat (peste {count} min)",
       "missed": "Ratat (niciun check-in în {count} min)"
@@ -3037,6 +3041,7 @@
       "callsPerMinute": "Apeluri pe minut",
       "failures": "Eșecuri",
       "vsPrevious": "{change} față de perioada anterioară",
+      "vsPreviousRelease": "{change} față de înainte de această lansare",
       "points": "{change} pp",
       "noPrevious": "Nimic de comparat încă",
       "latencyHint": "p50 și p95 pentru toate apelurile",

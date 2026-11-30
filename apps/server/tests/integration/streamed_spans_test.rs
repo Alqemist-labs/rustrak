@@ -2,7 +2,7 @@
 //! a segment is what Performance shows as a transaction, and the segment's
 //! other spans are its waterfall, in whatever order the two arrive.
 
-use crate::common::{create_test_project, create_test_token, TestDb};
+use crate::common::{create_test_project, create_test_token, last, TestDb};
 use actix_web::test;
 use chrono::Utc;
 use rustrak::db::DbPool;
@@ -550,7 +550,7 @@ async fn a_segments_streamed_spans_count_in_its_endpoints_breakdown() {
     send(&db.pool, project.id, vec![root, query]).await;
 
     let filter = rustrak::services::transaction::StatsFilter {
-        period_hours: Some(24),
+        window: last(24),
         ..Default::default()
     };
     let b = rustrak::services::TransactionService::breakdown(

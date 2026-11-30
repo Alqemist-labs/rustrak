@@ -18,6 +18,13 @@ describe('withPreviousPeriod', () => {
     ]);
   });
 
+  it('leaves a bucket the earlier series does not reach uncompared', () => {
+    expect(withPreviousPeriod([1, 2].map(point), [5].map(point))).toEqual([
+      { total: 1, previous: 5 },
+      { total: 2, previous: undefined },
+    ]);
+  });
+
   it('is empty for an empty series', () => {
     expect(withPreviousPeriod([], [])).toEqual([]);
   });

@@ -442,6 +442,7 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | `releases.listDeploys({ path })` | `GET /api/0/organizations/{org_slug}/releases/{version}/deploys/` | Deploys, the latest per project and environment: `sentry-cli releases deploys list`. |
 | `releases.listInOrganization({ path })` | `GET /api/0/organizations/{org_slug}/releases/` | The releases of every project the caller can read, newest first: `sentry-cli releases list` without a project. |
 | `releases.listInProject({ path })` | `GET /api/0/projects/{org_slug}/{project_slug}/releases/` | One project's releases, newest first: `sentry-cli releases list` with a project. |
+| `releases.listStarts({ path, query? })` | `GET /api/projects/{project_id}/release-starts` | Lists when the project's releases went out: the latest one, which `period=release` starts from, and the ones that started in the window, newest first (at most 200). |
 | `releases.newIssues({ path, query? })` | `GET /api/projects/{project_id}/releases/{release}/new-issues` | Lists the issues first seen in a release. |
 | `releases.previousWithCommits({ path })` | `GET /api/0/organizations/{org_slug}/releases/{version}/previous-with-commits/` | The release before this one that has commits, or `{}`: where `sentry-cli releases set-commits` starts reading git. |
 | `releases.updateInOrganization({ path, body })` | `PUT /api/0/organizations/{org_slug}/releases/{version}/` | Updates a release in every project that has it: `ref`, `url` and `dateReleased`, which is what `sentry-cli releases finalize` sends. |

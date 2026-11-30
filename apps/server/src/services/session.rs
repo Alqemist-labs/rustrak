@@ -1,9 +1,12 @@
+use chrono::{DateTime, DurationRound, Utc};
+
 use crate::db::dialect::{bucket, bucket_time, since_day, since_stored};
 use crate::db::DbPool;
 use crate::error::AppResult;
 use crate::models::session::{
     crash_free_rate, ReleaseHealthRow, SessionSummary, SessionTimeseriesPoint,
 };
+use crate::routes::period::Window;
 use crate::services::scope::{scope_clause, Scope};
 
 /// `(release, environment, total, errored, crashed, abnormal, users, crashed_users)`.
@@ -17,18 +20,30 @@ fn non_fatal_errored(errored_all: i64, crashed: i64, abnormal: i64) -> i64 {
     (errored_all - crashed - abnormal).max(0)
 }
 
+/// Where a window's session counts start: the minute its start falls in.
+/// Sessions are counted by the minute (and users by the day), so a window
+/// starting at 15:31:20 takes the whole of 15:31's bucket rather than miss
+/// the sessions after the deploy in it.
+pub(crate) fn bucket_start(window: Option<Window>) -> Option<DateTime<Utc>> {
+    window.map(|w| {
+        w.start
+            .duration_trunc(chrono::Duration::minutes(1))
+            .unwrap_or(w.start)
+    })
+}
+
 impl SessionService {
     /// Query one page of per-release health stats for a project, plus the total
     /// number of (release, environment) groups the filters match.
-    /// If `period_hours` is `None`, all data is returned (no time filter).
+    /// If `window` is `None`, all data is returned (no time filter).
     pub async fn release_health(
         pool: &DbPool,
         project_id: i32,
-        period_hours: Option<i64>,
+        window: Option<Window>,
         page: i64,
         per_page: i64,
     ) -> AppResult<(Vec<ReleaseHealthRow>, i64)> {
-        query_release_health(pool, project_id, period_hours, None, page, per_page).await
+        query_release_health(pool, project_id, window, None, page, per_page).await
     }
 
     /// Same as [`Self::release_health`], scoped server-side to a single release
@@ -38,27 +53,19 @@ impl SessionService {
         pool: &DbPool,
         project_id: i32,
         release: &str,
-        period_hours: Option<i64>,
+        window: Option<Window>,
         page: i64,
         per_page: i64,
     ) -> AppResult<(Vec<ReleaseHealthRow>, i64)> {
-        query_release_health(
-            pool,
-            project_id,
-            period_hours,
-            Some(release),
-            page,
-            per_page,
-        )
-        .await
+        query_release_health(pool, project_id, window, Some(release), page, per_page).await
     }
 
     /// Query project-wide session health, aggregated across all releases and environments.
-    /// If `period_hours` is `None`, all data is returned (no time filter).
+    /// If `window` is `None`, all data is returned (no time filter).
     pub async fn project_summary(
         pool: &DbPool,
         project_id: i32,
-        period_hours: Option<i64>,
+        window: Option<Window>,
         scope: Scope<'_>,
     ) -> AppResult<SessionSummary> {
         // Two independent aggregates (each always returns exactly one row)
@@ -98,8 +105,8 @@ impl SessionService {
                   AND {users_window}
             ) users
             "#,
-            counts_window = since_stored("bucket", period_hours),
-            users_window = since_day("day", period_hours),
+            counts_window = since_stored("bucket", bucket_start(window)),
+            users_window = since_day("day", window.map(|w| w.start)),
             scope_sql = scope_clause(2, 3),
         );
 
@@ -131,12 +138,12 @@ impl SessionService {
 
     /// Query a time-bucketed session trend for a project, aggregated across all
     /// releases and environments. `interval_hours` controls bucket width (e.g. 1
-    /// for hourly points, 24 for daily). If `period_hours` is `None`, all data
+    /// for hourly points, 24 for daily). If `window` is `None`, all data
     /// is returned (no time filter). Ordered chronologically (oldest first).
     pub async fn session_timeseries(
         pool: &DbPool,
         project_id: i32,
-        period_hours: Option<i64>,
+        window: Option<Window>,
         interval_hours: i64,
         scope: Scope<'_>,
     ) -> AppResult<Vec<SessionTimeseriesPoint>> {
@@ -154,7 +161,7 @@ impl SessionService {
             ORDER BY 1 ASC
             "#,
             bucket = bucket("bucket", interval_hours.max(1) * 3600),
-            window = since_stored("bucket", period_hours),
+            window = since_stored("bucket", bucket_start(window)),
             scope_sql = scope_clause(2, 3),
         );
 
@@ -183,7 +190,7 @@ impl SessionService {
 async fn query_release_health(
     pool: &DbPool,
     project_id: i32,
-    period_hours: Option<i64>,
+    window: Option<Window>,
     release: Option<&str>,
     page: i64,
     per_page: i64,
@@ -195,8 +202,8 @@ async fn query_release_health(
     // without them. Saturating keeps it an in-range offset past the last row,
     // which is just an empty page.
     let offset = crate::pagination::offset(page, per_page);
-    let counts_window = since_stored("bucket", period_hours);
-    let users_window = since_day("day", period_hours);
+    let counts_window = since_stored("bucket", bucket_start(window));
+    let users_window = since_day("day", window.map(|w| w.start));
     // $2 is the release filter; NULL lists every release.
     let count_sql = format!(
         r#"

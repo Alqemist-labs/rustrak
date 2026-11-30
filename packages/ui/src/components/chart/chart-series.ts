@@ -33,3 +33,13 @@ const CATEGORICAL = [
 export function seriesColor(series: ChartSeries, index: number): string {
   return series.color ?? CATEGORICAL[index] ?? '';
 }
+
+/**
+ * A moment to mark on a chart's time axis: a release going out. `x` is the
+ * value of the chart's `xKey` it falls on (the bucket it happened in),
+ * and `label` what the tooltip of that bucket says about it.
+ */
+export interface ChartMarker {
+  x: string | number;
+  label: string;
+}

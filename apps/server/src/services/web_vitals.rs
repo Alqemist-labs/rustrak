@@ -12,7 +12,8 @@ use crate::models::web_vital::{
     WebVitalsBreakdownRow, WebVitalsPage, WebVitalsPoint, WebVitalsSummary,
 };
 use crate::protocol::clamp;
-use crate::services::scope::bucket_hours;
+use crate::routes::period::Window;
+use crate::services::scope::bucket_secs;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::QueryBuilder;
@@ -504,8 +505,7 @@ pub struct WebVitalsFilter {
     pub device: Option<String>,
     pub page: Option<String>,
     pub vital: Option<Vital>,
-    /// The last this many hours.
-    pub period_hours: i64,
+    pub window: Window,
 }
 
 impl Default for WebVitalsFilter {
@@ -516,7 +516,7 @@ impl Default for WebVitalsFilter {
             device: None,
             page: None,
             vital: None,
-            period_hours: crate::routes::period::MAX_WINDOW_HOURS,
+            window: Window::last_hours(crate::routes::period::MAX_WINDOW_HOURS),
         }
     }
 }
@@ -539,7 +539,7 @@ impl WebVitalsFilter {
             qb.push(" AND vital = ").push_bind(vital.name());
         }
         qb.push(" AND ")
-            .push(since_utc("timestamp", Some(self.period_hours)));
+            .push(since_utc("timestamp", Some(self.window.start)));
     }
 }
 
@@ -822,7 +822,7 @@ impl WebVitalsService {
         project_id: i32,
         filter: &WebVitalsFilter,
     ) -> AppResult<Vec<WebVitalsPoint>> {
-        let interval = bucket_hours(filter.period_hours) * 3600;
+        let interval = bucket_secs(filter.window.seconds());
         let (good, poor) = rating_lines();
         let mut qb = QueryBuilder::new(format!(
             "SELECT {} AS at, \
@@ -836,10 +836,10 @@ impl WebVitalsService {
         qb.push(" GROUP BY at");
         let rows: Vec<(i64, i64, i64, i64)> = qb.build_query_as().fetch_all(pool).await?;
 
-        let now = Utc::now().timestamp();
+        let now = filter.window.end.timestamp();
         let align = |at: i64| at.div_euclid(interval) * interval;
         let mut buckets: BTreeMap<i64, RatingCounts> = BTreeMap::new();
-        let mut at = align(now - filter.period_hours * 3600);
+        let mut at = align(filter.window.start.timestamp());
         while at <= align(now) {
             buckets.insert(at, RatingCounts::default());
             at += interval;

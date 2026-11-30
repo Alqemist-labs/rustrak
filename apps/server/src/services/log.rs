@@ -11,8 +11,9 @@ use crate::db::dialect::{
 use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
 use crate::models::{LogAttribute, LogAttributeType, LogResponse, LogVolumePoint};
+use crate::routes::period::Window;
 use crate::search::{attribute_filter, is_attribute_key, search_tokens, AttributeMatch};
-use crate::services::scope::bucket_hours;
+use crate::services::scope::bucket_secs;
 
 pub struct LogService;
 
@@ -29,7 +30,8 @@ pub struct LogFilters {
     pub query: Option<String>,
     /// Exact environment, as the SDK sent it.
     pub environment: Option<String>,
-    pub period_hours: Option<i64>,
+    /// Only this window; all time when `None`.
+    pub window: Option<Window>,
 }
 
 impl LogFilters {
@@ -66,7 +68,7 @@ impl LogFilters {
             "($2 IS NULL OR level = $3) AND ($4 IS NULL OR trace_id = $5) \
              AND ($6 IS NULL OR LOWER(body) LIKE $7 ESCAPE '\\') \
              AND ($8 IS NULL OR environment = $9) AND {}",
-            since("timestamp", self.period_hours)
+            since("timestamp", self.window.map(|w| w.start))
         );
         let mut key = 10;
         for (_, matches) in &search.attributes {
@@ -286,8 +288,8 @@ impl LogService {
         let epoch = epoch("timestamp");
         let now = Utc::now().timestamp();
 
-        let start = match filters.period_hours {
-            Some(hours) => now - hours * 3600,
+        let start = match filters.window {
+            Some(window) => window.start.timestamp(),
             None => {
                 let sql =
                     format!("SELECT MIN({epoch}) FROM logs WHERE project_id = $1 AND {condition}");
@@ -306,7 +308,7 @@ impl LogService {
             }
         };
 
-        let interval = volume_bucket_hours((now - start) / 3600) * 3600;
+        let interval = volume_bucket_secs(now - start);
         let sql = format!(
             "SELECT ({epoch} / {interval}) * {interval} AS at, level, COUNT(*) \
              FROM logs WHERE project_id = $1 AND {condition} GROUP BY at, level"
@@ -355,25 +357,29 @@ fn log_response(row: &<crate::db::Db as sqlx::Database>::Row) -> LogResponse {
     }
 }
 
-/// [`bucket_hours`] for the dashboard's windows; past them, as many whole
+/// [`bucket_secs`] for the dashboard's windows; past them, as many whole
 /// days as keep it near sixty buckets.
-fn volume_bucket_hours(span_hours: i64) -> i64 {
+fn volume_bucket_secs(span_secs: i64) -> i64 {
+    let span_hours = span_secs / 3600;
     if span_hours <= 90 * 24 {
-        bucket_hours(span_hours)
+        bucket_secs(span_secs)
     } else {
-        (span_hours + 60 * 24 - 1) / (60 * 24) * 24
+        (span_hours + 60 * 24 - 1) / (60 * 24) * 24 * 3600
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::volume_bucket_hours;
+    use super::volume_bucket_secs;
 
     #[test]
     fn volume_buckets_stay_near_sixty_past_ninety_days() {
-        assert_eq!(volume_bucket_hours(24), 1);
-        assert_eq!(volume_bucket_hours(90 * 24), 24);
-        assert_eq!(volume_bucket_hours(600 * 24), 240);
-        assert_eq!(volume_bucket_hours(601 * 24), 264);
+        let hours = |h: i64| volume_bucket_secs(h * 3600) / 3600;
+        assert_eq!(hours(24), 1);
+        assert_eq!(hours(90 * 24), 24);
+        assert_eq!(hours(600 * 24), 240);
+        assert_eq!(hours(601 * 24), 264);
+        // Ten minutes since a release: a bar a minute.
+        assert_eq!(volume_bucket_secs(600), 60);
     }
 }

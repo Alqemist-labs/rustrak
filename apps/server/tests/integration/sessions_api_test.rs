@@ -11,7 +11,7 @@
 
 use crate::common::create_test_project;
 use crate::common::create_test_token;
-use crate::common::TestDb;
+use crate::common::{last, TestDb};
 use chrono::Utc;
 use rustrak::db::DbPool;
 use rustrak::services::scope::Scope;
@@ -129,7 +129,7 @@ async fn test_release_health_empty_returns_empty() {
     let db = TestDb::new().await;
     let project_id = create_test_project(&db.pool, "Empty Project").await.id;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -157,7 +157,7 @@ async fn test_release_health_sums_across_buckets() {
     )
     .await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -179,7 +179,7 @@ async fn test_release_health_healthy_is_total_minus_unhealthy() {
     // total=100, errored=5, crashed=3, abnormal=2 → healthy=90
     seed_count(&db.pool, project_id, "2.0.0", "staging", 1, 100, 5, 3, 2).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -199,7 +199,7 @@ async fn test_release_health_healthy_never_goes_negative() {
 
     seed_count(&db.pool, project_id, "3.0.0", "production", 1, 1, 0, 2, 0).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -229,7 +229,7 @@ async fn test_release_health_excludes_buckets_outside_window() {
     )
     .await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -281,7 +281,7 @@ async fn test_release_health_excludes_other_projects() {
     seed_count(&db.pool, project_a, "1.0.0", "prod", 1, 10, 0, 0, 0).await;
     seed_count(&db.pool, project_b, "1.0.0", "prod", 1, 999, 0, 0, 0).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_a, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_a, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -301,7 +301,7 @@ async fn test_release_health_orders_by_total_desc() {
     seed_count(&db.pool, project_id, "large", "prod", 1, 500, 0, 0, 0).await;
     seed_count(&db.pool, project_id, "medium", "prod", 1, 100, 0, 0, 0).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -320,7 +320,7 @@ async fn test_release_health_paginates_and_reports_total() {
     seed_count(&db.pool, project_id, "large", "prod", 1, 500, 0, 0, 0).await;
     seed_count(&db.pool, project_id, "medium", "prod", 1, 100, 0, 0, 0).await;
 
-    let (page1, total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 2)
+    let (page1, total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 2)
         .await
         .expect("query failed");
 
@@ -329,7 +329,7 @@ async fn test_release_health_paginates_and_reports_total() {
     assert_eq!(page1[0].release, "large");
     assert_eq!(page1[1].release, "medium");
 
-    let (page2, total2) = SessionService::release_health(&db.pool, project_id, Some(24), 2, 2)
+    let (page2, total2) = SessionService::release_health(&db.pool, project_id, last(24), 2, 2)
         .await
         .expect("query failed");
 
@@ -337,7 +337,7 @@ async fn test_release_health_paginates_and_reports_total() {
     assert_eq!(page2.len(), 1, "last page holds the remainder");
     assert_eq!(page2[0].release, "small");
 
-    let (page3, _) = SessionService::release_health(&db.pool, project_id, Some(24), 3, 2)
+    let (page3, _) = SessionService::release_health(&db.pool, project_id, last(24), 3, 2)
         .await
         .expect("query failed");
 
@@ -357,7 +357,7 @@ async fn test_release_health_pagination_breaks_ties_deterministically() {
 
     let mut seen = Vec::new();
     for page in 1..=3 {
-        let (rows, _) = SessionService::release_health(&db.pool, project_id, Some(24), page, 1)
+        let (rows, _) = SessionService::release_health(&db.pool, project_id, last(24), page, 1)
             .await
             .expect("query failed");
         assert_eq!(rows.len(), 1);
@@ -381,7 +381,7 @@ async fn test_release_health_extreme_page_yields_empty_page() {
     // offset Postgres rejects without them. Either way the caller saw a 500
     // instead of an empty page.
     let (rows, total) =
-        SessionService::release_health(&db.pool, project_id, Some(24), i64::MAX, 100)
+        SessionService::release_health(&db.pool, project_id, last(24), i64::MAX, 100)
             .await
             .expect("an out-of-range page must not error");
 
@@ -401,7 +401,7 @@ async fn test_release_health_for_release_reports_scoped_total() {
     seed_count(&db.pool, project_id, "2.0.0", "prod", 1, 999, 0, 0, 0).await;
 
     let (rows, total) =
-        SessionService::release_health_for_release(&db.pool, project_id, "1.0.0", Some(24), 1, 1)
+        SessionService::release_health_for_release(&db.pool, project_id, "1.0.0", last(24), 1, 1)
             .await
             .expect("query failed");
 
@@ -420,7 +420,7 @@ async fn test_release_health_crash_free_sessions_rate() {
     // 100 total, 10 crashed → crash_free_sessions_rate = 0.90
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 100, 0, 10, 0).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -441,7 +441,7 @@ async fn test_release_health_crash_free_sessions_rate_is_none_when_no_sessions()
     // 0 total → rate must be None (CASE WHEN total > 0)
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 0, 0, 0, 0).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -470,7 +470,7 @@ async fn test_release_health_crash_free_users_rate() {
     seed_user(&db.pool, project_id, "1.0.0", "prod", "user-3", true).await;
     seed_user(&db.pool, project_id, "1.0.0", "prod", "user-4", true).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -505,7 +505,7 @@ async fn test_release_health_total_not_inflated_by_multiple_users() {
         .await;
     }
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -528,7 +528,7 @@ async fn test_release_health_for_release_filters_server_side() {
     seed_count(&db.pool, project_id, "2.0.0", "prod", 1, 999, 0, 0, 0).await;
 
     let (rows, _total) =
-        SessionService::release_health_for_release(&db.pool, project_id, "1.0.0", Some(24), 1, 100)
+        SessionService::release_health_for_release(&db.pool, project_id, "1.0.0", last(24), 1, 100)
             .await
             .expect("query failed");
 
@@ -555,7 +555,7 @@ async fn test_project_summary_empty_project_returns_zeros() {
         .await
         .id;
 
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -578,7 +578,7 @@ async fn test_project_summary_aggregates_across_releases() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 100, 5, 10, 2).await;
     seed_count(&db.pool, project_id, "2.0.0", "prod", 1, 50, 1, 0, 0).await;
 
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -602,7 +602,7 @@ async fn test_project_summary_excludes_buckets_outside_window() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 50, 0, 0, 0).await;
     seed_count(&db.pool, project_id, "1.0.0", "prod", 48, 9999, 0, 0, 0).await;
 
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -620,7 +620,7 @@ async fn test_project_summary_crash_free_rates() {
     seed_user(&db.pool, project_id, "1.0.0", "prod", "user-1", false).await;
     seed_user(&db.pool, project_id, "1.0.0", "prod", "user-2", true).await;
 
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -668,7 +668,7 @@ async fn test_project_summary_total_not_inflated_by_multiple_users() {
         .await;
     }
 
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -688,7 +688,7 @@ async fn test_project_summary_active_releases_excludes_zero_total_releases() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 10, 0, 0, 0).await;
     seed_count(&db.pool, project_id, "0.9.0-empty", "prod", 1, 0, 0, 0, 0).await;
 
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -707,7 +707,7 @@ async fn test_project_summary_excludes_other_projects() {
     seed_count(&db.pool, project_a, "1.0.0", "prod", 1, 10, 0, 0, 0).await;
     seed_count(&db.pool, project_b, "1.0.0", "prod", 1, 999, 0, 0, 0).await;
 
-    let summary = SessionService::project_summary(&db.pool, project_a, Some(24), Scope::default())
+    let summary = SessionService::project_summary(&db.pool, project_a, last(24), Scope::default())
         .await
         .expect("query failed");
 
@@ -728,7 +728,7 @@ async fn test_session_timeseries_empty_project_returns_empty() {
         .id;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -747,7 +747,7 @@ async fn test_session_timeseries_aggregates_across_releases_in_same_bucket() {
     seed_count(&db.pool, project_id, "2.0.0", "prod", 1, 50, 1, 0, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -772,7 +772,7 @@ async fn test_session_timeseries_separates_buckets_outside_interval() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 5, 50, 0, 0, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -794,7 +794,7 @@ async fn test_session_timeseries_excludes_buckets_outside_window() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 48, 9999, 0, 0, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -817,7 +817,7 @@ async fn test_session_timeseries_ordered_chronologically() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 10, 30, 0, 0, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -846,7 +846,7 @@ async fn test_session_timeseries_bucket_values_are_parsed_correctly() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 10, 0, 0, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -876,7 +876,7 @@ async fn test_session_timeseries_crash_free_rate() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 100, 0, 10, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_id, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -901,7 +901,7 @@ async fn test_session_timeseries_excludes_other_projects() {
     seed_count(&db.pool, project_b, "1.0.0", "prod", 1, 999, 0, 0, 0).await;
 
     let points =
-        SessionService::session_timeseries(&db.pool, project_a, Some(24), 1, Scope::default())
+        SessionService::session_timeseries(&db.pool, project_a, last(24), 1, Scope::default())
             .await
             .expect("query failed");
 
@@ -919,7 +919,7 @@ async fn test_release_health_multiple_releases_independent() {
     seed_count(&db.pool, project_id, "1.0.0", "prod", 1, 100, 5, 10, 2).await;
     seed_count(&db.pool, project_id, "2.0.0", "prod", 1, 50, 1, 0, 0).await;
 
-    let (rows, _total) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _total) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
 
@@ -1029,7 +1029,7 @@ async fn test_project_summary_counts_only_the_asked_environment() {
     let summary = SessionService::project_summary(
         &db.pool,
         project_id,
-        Some(24),
+        last(24),
         Scope::environment(Some("staging")),
     )
     .await
@@ -1053,7 +1053,7 @@ async fn test_session_timeseries_counts_only_the_asked_environment() {
     let points = SessionService::session_timeseries(
         &db.pool,
         project_id,
-        Some(24),
+        last(24),
         1,
         Scope::environment(Some("production")),
     )
@@ -1088,12 +1088,12 @@ async fn test_project_summary_counts_only_the_asked_release() {
         release: Some("2.0.0"),
         ..Scope::default()
     };
-    let summary = SessionService::project_summary(&db.pool, project_id, Some(24), scope)
+    let summary = SessionService::project_summary(&db.pool, project_id, last(24), scope)
         .await
         .expect("query failed");
     assert_eq!(summary.total, 40);
 
-    let points = SessionService::session_timeseries(&db.pool, project_id, Some(24), 1, scope)
+    let points = SessionService::session_timeseries(&db.pool, project_id, last(24), 1, scope)
         .await
         .expect("query failed");
     assert_eq!(points.iter().map(|p| p.total).sum::<i64>(), 40);
@@ -1142,7 +1142,7 @@ async fn test_a_session_with_handled_errors_counts_as_errored_once() {
         .await;
     aggregator.flush().await.unwrap();
 
-    let (rows, _) = SessionService::release_health(&db.pool, project_id, Some(24), 1, 100)
+    let (rows, _) = SessionService::release_health(&db.pool, project_id, last(24), 1, 100)
         .await
         .expect("query failed");
     let row = &rows[0];

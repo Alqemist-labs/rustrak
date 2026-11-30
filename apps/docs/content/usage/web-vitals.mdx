@@ -52,7 +52,7 @@ Below, a card per vital gives its 75th percentile and the share of page loads th
 | **Page loads** | Page loads in the window |
 | **LCP**, **INP**, **CLS**, **FCP**, **TTFB** | Each vital's 75th percentile on that page |
 
-Filter everything by environment, device (mobile or desktop), browser and window. The window is `14d` by default and goes up to 90 days.
+Filter everything by environment, device (mobile or desktop), browser and window. The window is `14d` by default and goes up to 90 days, or starts at the latest release.
 
 <InteractiveDemo src="/demos/web-vitals.openshowcase" />
 
@@ -84,7 +84,7 @@ Vitals age out with the project's transactions, under the same setting in [Stora
 
 ## API
 
-Read web vitals with an [API token](/usage/tokens). Every endpoint takes `environment`, `browser`, `device` (`mobile` or `desktop`) and `period` (`24h`, `7d`, `14d`; 90 days when absent, and at most):
+Read web vitals with an [API token](/usage/tokens). Every endpoint takes `environment`, `browser`, `device` (`mobile` or `desktop`) and `period` (`24h`, `7d`, `14d`, or `release`; 90 days when absent, and at most):
 
 ```bash
 curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \

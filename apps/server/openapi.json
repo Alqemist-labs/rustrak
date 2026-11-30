@@ -6985,7 +6985,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Time window, e.g. '24h', '7d'. Omit for all time.",
+            "description": "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out. Omit for all time.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6994,7 +6994,7 @@
           {
             "name": "interval",
             "in": "query",
-            "description": "Bucket width in hours (default: 1, max: 24)",
+            "description": "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release', down to a minute.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -7017,6 +7017,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "previous",
+            "in": "query",
+            "description": "Read the window of the same length just before this one (before the deploy, for 'release'), in the same buckets, to compare with. Empty for all time.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -9957,7 +9966,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...); all time if absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out); all time if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -10332,7 +10341,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...); since the oldest log if absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release`); since the\noldest log if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -10772,7 +10781,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "The window (`24h`, `7d`, `30d`...); the last day if absent.",
+            "description": "The window (`24h`, `7d`, `30d`..., or `release` for since the latest\nrelease went out); the last day if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -11500,6 +11509,77 @@
         ]
       }
     },
+    "/api/projects/{project_id}/release-starts": {
+      "get": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "Lists when the project's releases went out: the latest one, which\n`period=release` starts from, and the ones that started in the window,\nnewest first (at most 200). A release starts at its `dateReleased`, else\nwhen it was first seen.",
+        "operationId": "releases.listStarts",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "Only the releases that reached one of these environments,\ncomma-separated.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "The window to list the starts of (`24h`, `7d`..., or `release`); 90\ndays if absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest release and the releases that started in the window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseStarts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Project not found"
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/projects/{project_id}/releases": {
       "get": {
         "tags": [
@@ -11530,7 +11610,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Count only this window (24h, 7d, 14d...); all time if absent",
+            "description": "Count only this window (24h, 7d, 14d..., or release for since the latest release went out); all time if absent",
             "required": false,
             "schema": {
               "type": "string"
@@ -11777,7 +11857,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Count only this window; all time if absent",
+            "description": "Count only this window (24h, 7d..., or release); all time if absent",
             "required": false,
             "schema": {
               "type": "string"
@@ -11899,7 +11979,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Time window in hours (default: 24).",
+            "description": "Time window, e.g. \"24h\" or \"7d\", or \"release\" for since the latest\nrelease went out. Omit for all time.",
             "required": false,
             "schema": {
               "type": [
@@ -12076,7 +12156,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Time window, e.g. '24h', '7d' (default: 24h)",
+            "description": "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12147,7 +12227,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Time window, e.g. '24h', '7d' (default: 24h)",
+            "description": "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, from the minute it falls in. Omit for all time.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12156,7 +12236,7 @@
           {
             "name": "interval",
             "in": "query",
-            "description": "Bucket width in hours (default: 1, max: 24)",
+            "description": "Bucket width in hours (max: 24). Default: 1, or fitted to the window for 'release'.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12302,7 +12382,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only the spans that started in this window (`24h`, `7d`, `14d`...):\n90 days at most, and 90 days if absent. With a `trace_id` and no\nperiod, every span of the trace whatever its age.",
+            "description": "Only the spans that started in this window (`24h`, `7d`, `14d`..., or\n`release` for since the latest release went out):\n90 days at most, and 90 days if absent. With a `trace_id` and no\nperiod, every span of the trace whatever its age.",
             "required": false,
             "schema": {
               "type": [
@@ -12673,7 +12753,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Time window, e.g. '24h', '7d'. Omit for all time.",
+            "description": "Time window, e.g. '24h', '7d', or 'release' for since the latest release went out, compared with as long before it. Omit for all time.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12827,7 +12907,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -13034,7 +13114,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "The window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days if\nabsent. It is compared with the window of the same length before it.",
+            "description": "The window (`24h`, `7d`, `14d`..., or `release` for since the latest\nrelease went out): 90 days at most, and 90 days if absent. It is\ncompared with the window of the same length before it.",
             "required": false,
             "schema": {
               "type": [
@@ -13164,7 +13244,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -13379,7 +13459,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -13494,7 +13574,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -13737,7 +13817,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -13840,7 +13920,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -13953,7 +14033,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -14930,7 +15010,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -15438,7 +15518,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -15585,7 +15665,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -15732,7 +15812,7 @@
           {
             "name": "period",
             "in": "query",
-            "description": "Only this window (`24h`, `7d`, `14d`...): 90 days at most, and 90 days\nif absent.",
+            "description": "Only this window (`24h`, `7d`, `14d`..., or `release` for since the\nlatest release went out): 90 days at most, and 90 days if absent.",
             "required": false,
             "schema": {
               "type": [
@@ -25148,6 +25228,52 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "ReleaseStart": {
+        "type": "object",
+        "description": "When a release went out, as the window \"since the latest release\" and the\ncharts' release markers read it.",
+        "required": [
+          "version",
+          "started_at"
+        ],
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Its `dateReleased`; without one, when it was first seen (its first\nevent or session), and without either when it was created."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseStarts": {
+        "type": "object",
+        "description": "The project's latest release and the ones that went out in a window.",
+        "required": [
+          "latest",
+          "releases"
+        ],
+        "properties": {
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseStart",
+                "description": "The release `period=release` starts from, whatever the window; null\nwhen there is none (in the environments asked for)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseStart"
+            },
+            "description": "The releases that started in the window, newest first."
           }
         }
       },

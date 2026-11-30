@@ -17,7 +17,7 @@ export function tickStatus(bucket: MonitorStatsBucket): TickStatus {
 }
 
 /** The windows a timeline reads: the axis needs a recent edge. */
-export const TIMELINE_PERIODS = ['24h', '7d', '30d'] as const;
+export const TIMELINE_PERIODS = ['24h', '7d', '30d', 'release'] as const;
 export type TimelinePeriod = (typeof TIMELINE_PERIODS)[number];
 
 /** Of the runs that finished in the window, the share that went well. */

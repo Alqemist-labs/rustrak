@@ -44,11 +44,13 @@ Two things differ from a transaction the SDK sends whole:
 | **p95** | 95% of calls were faster than this |
 | **Failures** | Share of calls whose trace status is not `ok` |
 
-The window button (`14d` by default, 90 days at most) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
+The window button (`14d` by default, 90 days at most, or [since the latest release](/usage/releases#since-the-latest-release)) and the environment filter narrow the numbers. Search the list by name, and save a search you repeat as a [view](/usage/saved-views).
 
 ## An endpoint's page
 
 Click an endpoint to see calls per minute, p50 and p95, failures and time spent, then latency and calls over time, and the slowest samples of the window.
+
+On the latency and calls charts of the overview, of an endpoint and of a query, a thin dashed line marks each release that went out in the window, on the bar it went out in, in the environments you filter on. Hover that bar to read which release and when.
 
 Open a sample to see its trace: the transaction and its spans as a waterfall. Click a span for its operation, description, duration, start, status and self time (its duration minus its children's). The request, tags and user the SDK attached are next to the trace.
 
@@ -67,7 +69,7 @@ curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \
 |---|---|
 | `name`, `op`, `status`, `environment`, `release` | Exact match on each |
 | `sort` | `slowest` for the longest first. Newest first otherwise |
-| `period` | Window such as `24h`, `7d`, `14d`. 90 days when absent, and at most |
+| `period` | Window such as `24h`, `7d`, `14d`, or `release` for since the latest release. 90 days when absent, and at most |
 | `page`, `per_page` | Pagination. `per_page` is 20 by default, at most 100 |
 
 `GET /api/projects/{id}/transactions/stats` returns the endpoint list, and `GET /api/projects/{id}/spans` lists spans, filtered by `op`, `status`, `trace_id` or `operation_type` over the same kind of window. With a `trace_id` and no `period`, it returns every span of that trace, whatever its age.

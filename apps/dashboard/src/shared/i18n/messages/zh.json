@@ -1993,10 +1993,18 @@
         "30d": "最近 30 天",
         "90d": "最近 90 天",
         "all": "全部时间",
-        "allShort": "全部"
+        "allShort": "全部",
+        "release": "自最新版本以来",
+        "releaseOf": "自 {version} 以来",
+        "releaseNone": "还没有版本",
+        "releaseTooOld": "最新版本已超过 90 天",
+        "releaseFallback": "90 天，无版本",
+        "releaseDeployed": "部署于 {day} {time}"
       },
       "environment": "环境",
-      "release": "版本"
+      "release": "版本",
+      "sinceDeploy": "本次部署后",
+      "beforeDeploy": "本次部署前"
     },
     "issues": {
       "title": "问题",
@@ -2144,7 +2152,8 @@
       "openIssue": "作为问题打开",
       "back": "返回列表"
     },
-    "spanCount": "{count} 个跨度"
+    "spanCount": "{count} 个跨度",
+    "releaseMarker": "{version} · 部署于 {day} {time}"
   },
   "settings": {
     "nav": {
@@ -2876,11 +2885,6 @@
     "pageOf": "第 {page} 页，共 {total} 页",
     "newer": "较新的签到",
     "older": "较早的签到",
-    "periods": {
-      "24h": "最近 24 小时",
-      "7d": "最近 7 天",
-      "30d": "最近 30 天"
-    },
     "legend": {
       "timeout": "超时（超过 {count} 分钟）",
       "missed": "错过（{count} 分钟内无签到）"
@@ -3037,6 +3041,7 @@
       "callsPerMinute": "每分钟调用",
       "failures": "失败",
       "vsPrevious": "较上一时段 {change}",
+      "vsPreviousRelease": "较本次部署前 {change}",
       "points": "{change} 个百分点",
       "noPrevious": "暂无可对比的数据",
       "latencyHint": "所有调用的 p50 和 p95",

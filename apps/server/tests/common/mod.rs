@@ -524,3 +524,8 @@ macro_rules! call_json {
         )
     }};
 }
+
+/// The window of the last `hours`, as a service takes it.
+pub fn last(hours: i64) -> Option<rustrak::routes::period::Window> {
+    Some(rustrak::routes::period::Window::last_hours(hours))
+}

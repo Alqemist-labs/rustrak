@@ -171,3 +171,34 @@ export const StackedAdoption: Story = {
     </div>
   ),
 };
+
+/**
+ * Releases going out: a thin dashed line on their bucket, no label on the
+ * chart, and their name in that bucket's tooltip. The axes do not move.
+ */
+export const ReleaseMarkers: Story = {
+  render: () => (
+    <div className="w-160 rounded-xl border border-border-subtle bg-surface p-4">
+      <TimeSeriesChart
+        data={DATA}
+        series={[{ key: 'events', label: 'Events' }]}
+        xKey="hour"
+        height={180}
+        formatX={formatHour}
+        formatY={formatCount}
+        label="Events over the last 24 hours, with two releases"
+        markers={[
+          { x: 6, label: 'storefront@2.15.0 · deployed Nov 28 at 6:12 AM' },
+          { x: 15, label: 'storefront@2.16.0 · deployed Nov 28 at 3:31 PM' },
+        ]}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelectorAll('.recharts-reference-line'),
+      ).toHaveLength(2),
+    );
+  },
+};

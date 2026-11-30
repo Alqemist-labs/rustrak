@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, QueryBuilder, Row};
 
-use crate::db::dialect::{bucket, bucket_time, in_list, json_list, since_utc};
+use crate::db::dialect::{bucket, bucket_time, hours_ago, in_list, json_list, since_utc};
 use crate::db::payload::Stored;
 use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
@@ -223,9 +223,9 @@ pub struct SpanFilters {
     pub status: Option<String>,
     pub trace_id: Option<String>,
     pub operation_type: Option<String>,
-    /// Only the spans that started in the last this many hours; all time
-    /// when `None`.
-    pub period_hours: Option<i64>,
+    /// Only the spans that started at this instant or later; all time when
+    /// `None`.
+    pub since: Option<DateTime<Utc>>,
 }
 
 impl SpanFilters {
@@ -258,7 +258,7 @@ impl SpanFilters {
                     .push_bind(value.clone());
             }
         }
-        qb.push(" ").push(span_time_filter(self.period_hours));
+        qb.push(" ").push(span_time_filter(self.since));
     }
 }
 
@@ -402,7 +402,7 @@ impl SpanService {
         interval_hours: i64,
     ) -> AppResult<Vec<AgentDurationPoint>> {
         let scope = filters.sql(2);
-        let time_filter = span_time_filter(period_hours);
+        let time_filter = span_time_filter(hours_ago(period_hours));
         let sql = format!(
             r#"
             SELECT {bucket} AS bucket, duration_ms
@@ -547,7 +547,7 @@ impl SpanService {
         period_hours: Option<i64>,
         filters: &AgentFilters,
     ) -> AppResult<AgentSummary> {
-        let time_filter = span_time_filter(period_hours);
+        let time_filter = span_time_filter(hours_ago(period_hours));
 
         let scope = filters.sql(2);
         let sql = format!(
@@ -625,7 +625,7 @@ impl SpanService {
         period_hours: Option<i64>,
         filters: &AgentFilters,
     ) -> AppResult<Vec<AgentModelRow>> {
-        let time_filter = span_time_filter(period_hours);
+        let time_filter = span_time_filter(hours_ago(period_hours));
 
         let scope = filters.sql(2);
         // Response model where reported, request model otherwise: a failed
@@ -712,7 +712,7 @@ impl SpanService {
         period_hours: Option<i64>,
         filters: &AgentFilters,
     ) -> AppResult<Vec<AgentToolRow>> {
-        let time_filter = span_time_filter(period_hours);
+        let time_filter = span_time_filter(hours_ago(period_hours));
 
         let scope = filters.sql(2);
         let sql = format!(
@@ -779,7 +779,7 @@ impl SpanService {
     ) -> AppResult<(Vec<AgentConversationSummary>, i64)> {
         let offset = crate::pagination::offset(page, per_page);
         let scope = filters.sql(2);
-        let time_filter = span_time_filter(period_hours);
+        let time_filter = span_time_filter(hours_ago(period_hours));
         let turns = format!(
             "SELECT DISTINCT gen_ai_conversation_id AS conversation_id, trace_id FROM spans \
              WHERE project_id = $1 AND gen_ai_conversation_id IS NOT NULL AND trace_id IS NOT NULL \
@@ -984,7 +984,7 @@ impl SpanService {
         let offset = crate::pagination::offset(page, per_page);
 
         let scope = filters.sql(2);
-        let time_filter = span_time_filter(period_hours);
+        let time_filter = span_time_filter(hours_ago(period_hours));
         let trace_having = trace_having();
 
         let total_sql = format!(
@@ -1186,8 +1186,8 @@ const TRACE_INDEX: &str = "";
 const TRACE_INDEX: &str = "INDEXED BY idx_spans_gen_ai_trace_cover";
 
 /// `AND start_timestamp >= ...` time filter for a `spans` query.
-fn span_time_filter(period_hours: Option<i64>) -> String {
-    format!("AND {}", since_utc("start_timestamp", period_hours))
+fn span_time_filter(since: Option<DateTime<Utc>>) -> String {
+    format!("AND {}", since_utc("start_timestamp", since))
 }
 
 /// Time-bucketed `COUNT(*)` of spans matching `operation_type`.
@@ -1226,7 +1226,7 @@ async fn bucketed_aggregate(
 ) -> AppResult<Vec<AgentTimeseriesPoint>> {
     // $3, not $2: this query already spends $2 on the operation type.
     let scope = filters.sql(3);
-    let time_filter = span_time_filter(period_hours);
+    let time_filter = span_time_filter(hours_ago(period_hours));
     let sql = format!(
         r#"
         SELECT
@@ -1283,7 +1283,7 @@ async fn breakdown_query(
     // — Postgres rejects a negative LIMIT and SQLite reads it as "no cap".
     let limit = limit.clamp(1, 100);
 
-    let time_filter = span_time_filter(period_hours);
+    let time_filter = span_time_filter(hours_ago(period_hours));
 
     let scope = filters.sql(3);
 
@@ -1339,7 +1339,7 @@ mod tests {
         }
         let sql = format!(
             "SELECT COUNT(*) FROM spans WHERE 1 = 1 {}",
-            span_time_filter(Some(24))
+            span_time_filter(hours_ago(Some(24)))
         );
         let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .fetch_one(&pool)

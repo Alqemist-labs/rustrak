@@ -133,6 +133,7 @@ impl Modify for SecurityAddon {
         crate::routes::stats::get_stats_summary,
         crate::routes::releases::list_releases,
         crate::routes::releases::get_release,
+        crate::routes::releases::list_release_starts,
         crate::routes::releases::new_issues_for_release,
         crate::routes::releases::create_release,
         crate::routes::releases::finalize_release,
