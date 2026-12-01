@@ -24,8 +24,8 @@ export function QueryFigures({
   windowHours: number;
 }) {
   const t = useTranslations('performance.queries');
-  const duration = useDuration();
   const format = useFormatter();
+  const duration = useDuration();
   const figures: [string, ReactNode, ReactNode][] = [
     [
       t('columns.runs'),
@@ -63,8 +63,8 @@ export function QueryEndpoints({
   scope: { period?: string; environment?: string };
 }) {
   const t = useTranslations('performance.queries');
-  const duration = useDuration();
   const format = useFormatter();
+  const duration = useDuration();
   if (query.transactions.length === 0) {
     return <p className="px-5 text-fg-subtle text-meta">{t('noEndpoints')}</p>;
   }

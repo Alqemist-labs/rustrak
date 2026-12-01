@@ -308,8 +308,8 @@ export function TimeBreakdown({
   breakdown: TimeBreakdownResponse;
 }) {
   const t = useTranslations('performance.detail.breakdown');
-  const duration = useDuration();
   const format = useFormatter();
+  const duration = useDuration();
   const parts = breakdownParts(breakdown);
   if (parts.length === 0) {
     return <p className="text-fg-subtle text-meta">{t('empty')}</p>;
