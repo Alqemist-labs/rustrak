@@ -90,6 +90,10 @@ pub struct TransactionStatsQuery {
     #[cfg_attr(feature = "openapi", param(inline))]
     pub sort: crate::services::transaction::StatsSort,
 
+    /// Largest first (`desc`, the default) or smallest first (`asc`).
+    #[serde(default)]
+    pub order: crate::pagination::SortOrder,
+
     /// Only web requests or only jobs; every endpoint by default.
     #[serde(default)]
     #[cfg_attr(feature = "openapi", param(inline))]
@@ -115,6 +119,7 @@ impl TransactionStatsQuery {
             window: Some(window),
             query: self.query.clone(),
             sort: self.sort,
+            order: self.order,
             kind: self.kind,
         })
     }
@@ -581,6 +586,9 @@ pub struct ListQueriesQuery {
     #[serde(default)]
     #[cfg_attr(feature = "openapi", param(inline))]
     pub sort: crate::services::queries::QuerySort,
+    /// Largest first (`desc`, the default) or smallest first (`asc`).
+    #[serde(default)]
+    pub order: crate::pagination::SortOrder,
 }
 
 /// Query parameters for one query shape's page.
@@ -601,6 +609,7 @@ async fn queries_filter(
     period: &Option<String>,
     query: Option<String>,
     sort: crate::services::queries::QuerySort,
+    order: crate::pagination::SortOrder,
 ) -> AppResult<crate::services::queries::QueriesFilter> {
     let environment = environment.clone().filter(|e| !e.is_empty());
     let window = crate::routes::period::resolve_window(
@@ -615,6 +624,7 @@ async fn queries_filter(
         window,
         query,
         sort,
+        order,
     })
 }
 
@@ -658,6 +668,7 @@ pub async fn list_queries(
         &query.period,
         query.query.clone(),
         query.sort,
+        query.order,
     )
     .await?;
     let (rows, total) = crate::services::queries::QueryService::list(
@@ -706,6 +717,7 @@ pub async fn get_query(
         &query.environment,
         &query.period,
         None,
+        Default::default(),
         Default::default(),
     )
     .await?;
