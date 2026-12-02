@@ -1522,7 +1522,9 @@
     "spanCount": "{count, plural, one {# span} other {# spans}}",
     "table": {
       "most": "Le plus grand d’abord",
+      "least": "Le plus petit d’abord",
       "newest": "Les plus récentes d’abord",
+      "oldest": "Les plus anciennes d’abord",
       "empty": "Aucune trace ne correspond à ces filtres"
     },
     "trace": {
@@ -2960,7 +2962,8 @@
       "lastSeen": "Vu"
     },
     "table": {
-      "most": "Le plus d’abord"
+      "most": "Le plus grand d’abord",
+      "least": "Le plus petit d’abord"
     },
     "detail": {
       "figures": "Chiffres",
