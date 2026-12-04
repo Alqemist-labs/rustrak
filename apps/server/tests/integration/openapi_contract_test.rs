@@ -78,7 +78,9 @@ struct Seed {
     span_row_id: Uuid,
     log_id: Uuid,
     rule_id: i32,
+    uptime_monitor_id: Uuid,
     integration_id: i32,
+    metric_monitor_id: Uuid,
 }
 
 fn test_config() -> Config {
@@ -280,6 +282,8 @@ async fn seed(db: &TestDb) -> (Seed, String) {
         log_id,
         rule_id: 0,
         integration_id: 0,
+        metric_monitor_id: Uuid::nil(),
+        uptime_monitor_id: Uuid::nil(),
     };
     (seed, token.token)
 }
@@ -303,6 +307,8 @@ fn param_value(name: &str, path: &str, schema: &Value, seed: &Seed) -> String {
         "group" => format!("{:016x}", CONTRACT_QUERY_GROUP),
         "log_id" => seed.log_id.to_string(),
         "rule_id" => seed.rule_id.to_string(),
+        "monitor_id" if path.contains("/metric-monitors/") => seed.metric_monitor_id.to_string(),
+        "monitor_id" => seed.uptime_monitor_id.to_string(),
         "slug" | "conversation_id" => "contract".into(),
         "release" | "version" => CONTRACT_RELEASE.into(),
         "project_slug" => seed.project_slug.clone(),
@@ -310,6 +316,8 @@ fn param_value(name: &str, path: &str, schema: &Value, seed: &Seed) -> String {
         "key" => "level".into(),
         "page" if path.ends_with("/views") => "issues".into(),
         "vital" => "lcp".into(),
+        "type" if path.contains("/metrics/") => "counter".into(),
+        "aggregate" if path.contains("/metrics/") => "sum".into(),
         "by" if path.ends_with("/web-vitals/breakdown") => "device".into(),
         "response_type" => "code".into(),
         "client_id" => CONTRACT_CLIENT.into(),
@@ -474,6 +482,17 @@ async fn every_get_matches_the_published_spec() {
         "seed monitor: {}",
         monitor.status()
     );
+    let uptime: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri(&format!("/api/projects/{project}/uptime"))
+            .insert_header(("Authorization", format!("Bearer {token}")))
+            .set_json(json!({"name": "Contract", "config": {
+                "url": "https://example.com", "interval_seconds": 60, "timeout_ms": 1000}}))
+            .to_request(),
+    )
+    .await;
+    seed.uptime_monitor_id = uptime["id"].as_str().unwrap().parse().unwrap();
     let rule: Value = test::call_and_read_body_json(
         &app,
         test::TestRequest::post()
@@ -495,6 +514,21 @@ async fn every_get_matches_the_published_spec() {
     )
     .await;
     seed.integration_id = integration["id"].as_i64().expect("seed integration") as i32;
+    let metric_monitor: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri(&format!("/api/projects/{project}/metric-monitors"))
+            .insert_header(("Authorization", format!("Bearer {token}")))
+            .set_json(json!({"name": "Contract", "metric_name": "contract",
+                "metric_type": "counter", "aggregate": "sum", "window_minutes": 5,
+                "comparison": "above", "threshold": 1.0}))
+            .to_request(),
+    )
+    .await;
+    seed.metric_monitor_id = metric_monitor["id"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .expect("seed metric monitor");
 
     let mut failures = Vec::new();
     let mut checked = 0;

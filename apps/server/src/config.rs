@@ -191,6 +191,11 @@ pub struct OidcConfig {
     /// Refuse password sign-in so SSO is the only way in. Startup rejects the
     /// switch when SSO is not configured: it would lock everyone out.
     pub disable_password_login: bool,
+    /// Skip Rustrak's own two-factor step after an SSO login whose ID token
+    /// says the provider asked for several factors (`amr` holds `mfa`,
+    /// RFC 8176). Off by default: then an account with two-factor sign-in on
+    /// is asked for its code after SSO too.
+    pub trust_provider_mfa: bool,
 }
 
 /// One `OIDC_GROUP_ROLES` entry: members of `group` hold the role named
@@ -257,6 +262,7 @@ impl std::fmt::Debug for OidcConfig {
                 &self.additional_trusted_audiences,
             )
             .field("disable_password_login", &self.disable_password_login)
+            .field("trust_provider_mfa", &self.trust_provider_mfa)
             .finish()
     }
 }
@@ -298,6 +304,16 @@ impl Default for NPlusOneConfig {
 impl NPlusOneConfig {
     pub fn from_env() -> Result<Self, ConfigError> {
         let defaults = Self::default();
+        const MIN_DURATION_MS: &str = "RUSTRAK_N_PLUS_ONE_MIN_DURATION_MS";
+        let min_duration_ms = env_number(MIN_DURATION_MS, defaults.min_duration_ms)?;
+        // `NaN` and `inf` parse: one would turn the threshold off, the other
+        // put it out of reach.
+        if !min_duration_ms.is_finite() {
+            return Err(ConfigError::InvalidNumber {
+                name: MIN_DURATION_MS.to_string(),
+                value: min_duration_ms.to_string(),
+            });
+        }
         Ok(Self {
             enabled: env_bool("RUSTRAK_N_PLUS_ONE_DETECTION", defaults.enabled)?,
             // Below two nothing repeats.
@@ -307,11 +323,7 @@ impl NPlusOneConfig {
                 defaults.min_cycle_repeats,
             )?
             .max(2),
-            min_duration_ms: env_number(
-                "RUSTRAK_N_PLUS_ONE_MIN_DURATION_MS",
-                defaults.min_duration_ms,
-            )?
-            .max(0.0),
+            min_duration_ms: min_duration_ms.max(0.0),
             max_events_per_hour: env_number(
                 "RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR",
                 defaults.max_events_per_hour,
@@ -880,6 +892,7 @@ impl OidcConfig {
             group_roles: GroupRole::parse_list(&env::var("OIDC_GROUP_ROLES").unwrap_or_default())?,
             additional_trusted_audiences: list("OIDC_ADDITIONAL_TRUSTED_AUDIENCES"),
             disable_password_login,
+            trust_provider_mfa: env_bool("OIDC_TRUST_PROVIDER_MFA", false)?,
         }))
     }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   apiPeriod,
+  metricsPeriod,
   overviewInterval,
   performancePeriod,
   periodHours,
@@ -75,5 +76,16 @@ describe('the window since the latest release', () => {
         now,
       ),
     ).toBe('tooOld');
+  });
+});
+
+describe('metricsPeriod', () => {
+  it('adds the last hour and the last six to the performance windows', () => {
+    expect(metricsPeriod('1h')).toBe('1h');
+    expect(metricsPeriod('6h')).toBe('6h');
+    expect(metricsPeriod('90d')).toBe('90d');
+    expect(metricsPeriod('all')).toBe('90d');
+    expect(metricsPeriod('2h')).toBeUndefined();
+    expect(metricsPeriod('release')).toBeUndefined();
   });
 });

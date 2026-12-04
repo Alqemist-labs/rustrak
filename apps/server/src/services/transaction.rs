@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use futures_util::TryStreamExt;
+use sha2::{Digest, Sha256};
 use sqlx::{QueryBuilder, Row};
 use uuid::Uuid;
 
@@ -66,6 +67,23 @@ macro_rules! spans_of_segment {
 /// The most spans of a segment a transaction is served with: what an SDK
 /// puts in one transaction, and in one envelope of streamed spans.
 const SEGMENT_SPANS: i64 = 1000;
+
+/// The id of the transaction a segment's root span is stored as, made from
+/// the span's own: the same root always gives the same id, so a root
+/// delivered again is the same transaction.
+///
+/// Here rather than beside the ingest that writes the root
+/// (`digest::processors::span_v2`), because the spans streamed for a segment
+/// keep no transaction id of their own: this id, from their trace and
+/// segment, is all a read has to find the transaction they ran in (#695).
+pub(crate) fn segment_root_id(project_id: i32, trace_id: &str, span_id: &str) -> Uuid {
+    // A version 8 UUID, since a bare hash has random version and variant
+    // bits, and the client checks a transaction's id with a strict
+    // `z.uuid()` that rejects most of them (#572).
+    let hash = Sha256::digest(format!("{project_id}:{trace_id}:{span_id}"));
+    let bytes: [u8; 16] = hash[..16].try_into().expect("16 bytes");
+    uuid::Builder::from_custom_bytes(bytes).into_uuid()
+}
 
 /// The columns a [`SpanResponse`] is read from.
 macro_rules! span_response_columns {
@@ -519,7 +537,9 @@ impl TransactionService {
     /// with the detector the performance stage runs and the current
     /// settings: the hourly cap does not change what is marked, but a
     /// threshold changed since, or AI spans left out of storage, can mark
-    /// an N+1 no issue was raised for, or miss one.
+    /// an N+1 no issue was raised for, or miss one. A streamed segment is
+    /// read as [`Self::get_by_id`] serves it, its first [`SEGMENT_SPANS`]
+    /// spans by start time.
     pub async fn performance_issues(
         pool: &DbPool,
         config: &NPlusOneConfig,

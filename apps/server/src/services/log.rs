@@ -359,7 +359,7 @@ fn log_response(row: &<crate::db::Db as sqlx::Database>::Row) -> LogResponse {
 
 /// [`bucket_secs`] for the dashboard's windows; past them, as many whole
 /// days as keep it near sixty buckets.
-fn volume_bucket_secs(span_secs: i64) -> i64 {
+pub(crate) fn volume_bucket_secs(span_secs: i64) -> i64 {
     let span_hours = span_secs / 3600;
     if span_hours <= 90 * 24 {
         bucket_secs(span_secs)

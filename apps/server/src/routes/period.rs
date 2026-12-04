@@ -39,6 +39,12 @@ pub fn parse_period_hours(period: Option<&str>) -> Option<i64> {
 /// window costs more every day the instance runs.
 pub const MAX_WINDOW_HOURS: i64 = 90 * 24;
 
+/// A window in whole hours, [`MAX_WINDOW_HOURS`] when it names none, for the
+/// reads that do not take `release` (trace metrics).
+pub fn window_hours(period: Option<&str>) -> i64 {
+    parse_period_hours(period).unwrap_or(MAX_WINDOW_HOURS)
+}
+
 /// What `?period=` asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Period {
@@ -154,6 +160,14 @@ pub async fn resolve_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_defaults_to_the_longest_one() {
+        assert_eq!(window_hours(None), 90 * 24);
+        assert_eq!(window_hours(Some("last tuesday")), 90 * 24);
+        assert_eq!(window_hours(Some("7d")), 168);
+        assert_eq!(window_hours(Some("365d")), 90 * 24);
+    }
 
     #[test]
     fn parses_hour_suffix() {

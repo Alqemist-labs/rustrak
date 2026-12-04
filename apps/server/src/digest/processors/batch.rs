@@ -375,7 +375,9 @@ async fn write_batch(
     }
 
     // The quota, decided once for the batch in batch order. An N+1
-    // occurrence is admitted without a count, as its transaction was.
+    // occurrence is admitted without a count, as its transaction was. It is
+    // still a stored event of its project, which gives it back when the
+    // issue or the event goes.
     let mut quota = None;
     let mut admitted = Vec::new();
     if !fresh.is_empty() {
@@ -390,6 +392,9 @@ async fn write_batch(
         .into_iter();
         for &i in &fresh {
             let scope = if batch[i].performance {
+                if let Some(row) = rows.projects.get_mut(&batch[i].r.project_id) {
+                    row.admitted += 1;
+                }
                 None
             } else {
                 scopes.next().flatten()
@@ -798,6 +803,23 @@ async fn insert_grouping(
 
 /// A new issue for `e`'s first event and the grouping that leads to it.
 async fn create_group(conn: &mut DbConn, e: &PreparedEvent) -> AppResult<(Issue, Grouping)> {
+    let category = match (&e.feedback, e.performance) {
+        (Some(_), _) => feedback::CATEGORY,
+        (None, true) => performance::CATEGORY,
+        (None, false) => "error",
+    };
+    // An uptime outage's issue keeps its own type, which resolution by age
+    // leaves alone (`UPTIME_ISSUE_TYPE`).
+    let issue_type = if e
+        .grouping_key
+        .starts_with(crate::models::uptime::FINGERPRINT_PREFIX)
+    {
+        crate::models::uptime::UPTIME_ISSUE_TYPE
+    } else if e.performance {
+        performance::ISSUE_TYPE
+    } else {
+        category
+    };
     let issue = IssueService::create_in(
         conn,
         e.r.project_id,
@@ -805,11 +827,7 @@ async fn create_group(conn: &mut DbConn, e: &PreparedEvent) -> AppResult<(Issue,
         &e.denormalized,
         e.level,
         e.platform.as_deref(),
-        match (&e.feedback, e.performance) {
-            (Some(_), _) => (feedback::CATEGORY, feedback::CATEGORY),
-            (None, true) => (performance::ISSUE_TYPE, performance::CATEGORY),
-            (None, false) => ("error", "error"),
-        },
+        (category, issue_type),
     )
     .await?;
     let grouping = insert_grouping(

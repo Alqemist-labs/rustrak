@@ -13,7 +13,7 @@ An SDK that [streams its spans](/usage/performance#sdks-that-stream-spans) sends
 Rustrak walks a transaction's spans as Sentry does, depth first and siblings by start time, and reports two shapes:
 
 - **A query repeated in a row.** After a query that loaded the records, the same query runs five times or more in a row, under the same parent span.
-- **A loop of queries.** A run of up to eight spans holding at least one query (an attachment, its blob and its variant, say) repeats three times or more.
+- **A loop of queries.** A run of up to eight spans holding at least one query (an attachment, its blob and its variant, say) repeats three times or more, and its queries take at least 5% of the loop's time: a loop of slow cache reads with a short query inside each is not an N+1.
 
 Either one is reported only when the repeated spans took 50 ms or more together. Two queries are the same when their shapes are, the shape the Queries tab of [Performance](/usage/performance) groups by: values written inline (`"id" = 42`, `'published'`, `IN (1, 2, 3)`) and comments (Rails' query log tags) do not count, so `WHERE id = 7` and `WHERE id = 8` are one query. A command of a store that is not SQL (MongoDB, Elasticsearch) is compared as the SDK sent it.
 
@@ -38,7 +38,7 @@ Issues group as Sentry's do, by where the queries run and what they are, not by 
 
 An issue's title is **N+1 Query** and the query's shape; its culprit is the transaction of its latest occurrence.
 
-Open **Issues** and switch the list from **Errors** to **Performance**. The error list, its counts and the project overview leave performance issues out.
+Open **Issues** and switch the list from **Errors** to **Performance**. The error list, its counts and the project overview leave performance issues out. Their occurrences are stored events all the same, and count in the project's total of stored events.
 
 The issue's page shows, for each occurrence:
 
@@ -57,7 +57,7 @@ A new N+1 fires the project's **New issue** rules, and one that comes back after
 
 ## Volume
 
-Detection never runs while the SDK waits: ingest stores the transaction, puts a copy of its spans on a queue and answers, and a background task reads the queue. The queue holds 256 transactions, and one that arrives while it is full is stored without being looked at. At most 60 occurrences are stored per issue and hour (`RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table. Occurrences do not count against the project's [event quota](/configuration/environment#rate-limiting): they come from transactions already stored, which do not count either. Each server process keeps this count in memory, and it starts over when the process restarts. The transactions themselves are always stored, and the trace still marks the repeated spans.
+Detection never runs while the SDK waits: ingest stores the transaction, puts a copy of its spans on a queue and answers, and a background task reads the queue. The queue holds 256 transactions, and one that arrives while it is full is stored without being looked at. At most 60 occurrences are stored per issue and hour (`RUSTRAK_N_PLUS_ONE_MAX_EVENTS_PER_HOUR`), so a slow endpoint hit every second does not fill the events table. Occurrences do not count against the project's [event quota](/configuration/environment#rate-limiting): they come from transactions already stored, which do not count either. An occurrence still in the spool when the server restarts is the exception: it counts as pending until the digest stores it, so the quota can look fuller for a moment after a restart. Each server process keeps the hourly count in memory, and it starts over when the process restarts. The transactions themselves are always stored, and the trace still marks the repeated spans.
 
 ## API
 
@@ -68,4 +68,4 @@ curl -H "Authorization: Bearer $RUSTRAK_TOKEN" \
   "$RUSTRAK_URL/api/projects/3/issues?category=performance"
 ```
 
-`GET /api/projects/{id}/transactions/{transaction_id}/performance-issues` returns a transaction's N+1 queries, each with the spans it repeats and the issue it belongs to. Rustrak works them out again from the stored spans with the current settings: after a threshold changes, an older transaction can list an N+1 no issue was raised for, or miss one that was. The Sentry-compatible API reports these issues with `issueCategory: "performance"` and `issueType: "performance_n_plus_one_db_queries"`, and its issue search reads `issue.category:performance`.
+`GET /api/projects/{id}/transactions/{transaction_id}/performance-issues` returns a transaction's N+1 queries, each with the spans it repeats and the issue it belongs to. `issue_id` is `null` when no issue holds that N+1 yet: the trace streamed its spans, a threshold was lowered since, or no occurrence of it was stored. A set `issue_id` says the issue exists, not that this transaction stored an occurrence in it: the hourly cap may have left it out. For a trace that streamed its spans, the endpoint reads the first 1,000 spans by start time, the ones the waterfall shows. Rustrak works them out again from the stored spans with the current settings: after a threshold changes, an older transaction can list an N+1 no issue was raised for, or miss one that was. The Sentry-compatible API reports these issues with `issueCategory: "db_query"` and `issueType: "performance_n_plus_one_db_queries"`, as Sentry does, and its issue search reads `issue.category:db_query`.

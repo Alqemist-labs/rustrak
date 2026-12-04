@@ -27,7 +27,7 @@ export type PeriodChoice = (typeof PERIOD_CHOICES)[number];
 export const PLUGIN_PERIOD_CHOICES = [...FIXED_PERIODS, 'all'] as const;
 
 /** The window a page opens on: two weeks, as Sentry's releases do. */
-export const DEFAULT_PERIOD: OverviewPeriod = '14d';
+export const DEFAULT_PERIOD = '14d' satisfies OverviewPeriod;
 
 /**
  * The windows of the performance pages. Their widest is 90 days, not all
@@ -50,6 +50,20 @@ export function performancePeriod(
 ): PerformancePeriod | undefined {
   if (value === 'all') return '90d';
   return PERFORMANCE_PERIODS.find((period) => period === value);
+}
+
+/**
+ * The windows of the metrics page: the performance ones but the release,
+ * which the metrics API does not read, and the last hour and six, which the
+ * server reads in minutes, so a spike that just happened can be seen.
+ */
+export const METRICS_PERIODS = ['1h', '6h', ...FIXED_PERIODS, '90d'] as const;
+export type MetricsPeriod = (typeof METRICS_PERIODS)[number];
+
+/** `?period=` as the metrics page reads it. */
+export function metricsPeriod(value: unknown): MetricsPeriod | undefined {
+  if (value === 'all') return '90d';
+  return METRICS_PERIODS.find((period) => period === value);
 }
 
 /** The `period` the API takes: all time is no period at all. */

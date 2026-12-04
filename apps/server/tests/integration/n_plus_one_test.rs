@@ -340,10 +340,10 @@ async fn an_occurrence_does_not_count_against_the_event_quota() {
 
     // Held in the spool, the occurrence is not among the pending events
     // the ingest check adds to the counters.
-    let slot = std::sync::Arc::clone(&s.state.processors.processing_slot);
-    let paused = slot
-        .clone()
-        .try_acquire_many_owned(slot.available_permits() as u32)
+    // The digest's one commit permit, waited for while it still holds it.
+    let paused = std::sync::Arc::clone(&s.state.processors.processing_slot)
+        .acquire_owned()
+        .await
         .unwrap();
     hand_over(&s, &transaction("PostsController#index", 6)).await;
     assert!(crate::common::has_files(s._ingest.path()));
@@ -354,6 +354,32 @@ async fn an_occurrence_does_not_count_against_the_event_quota() {
     let rows = wait_for_events(&s, 2).await;
     assert_eq!(rows[1].issue_category, "performance");
     assert_eq!(counted().await, (1, 1), "stored, and not counted");
+}
+
+#[actix_web::test]
+async fn an_occurrence_counts_among_the_projects_stored_events() {
+    let s = setup().await;
+    let counted = || async {
+        sqlx::query_as::<_, (i32, i32)>(
+            "SELECT stored_event_count, digested_event_count FROM projects WHERE id = $1",
+        )
+        .bind(s.project.id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap()
+    };
+    let error = json!({ "event_id": new_id(), "message": "boom" });
+    post_to(&s, "store", error.to_string()).await;
+    wait_for_events(&s, 1).await;
+    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
+    let rows = wait_for_events(&s, 2).await;
+    assert_eq!(counted().await, (2, 2));
+
+    // Deleting the issue takes its own event off, and leaves the error's.
+    IssueService::delete(&s.db.pool, rows[1].id, &s.state.processors.errors)
+        .await
+        .unwrap();
+    assert_eq!(counted().await, (1, 1));
 }
 
 #[actix_web::test]
@@ -404,13 +430,18 @@ async fn an_issue_stores_at_most_its_hourly_share_of_occurrences() {
         ..NPlusOneConfig::default()
     })
     .await;
+    let hour = || Utc::now().timestamp() / 3600;
+    let started = hour();
     for _ in 0..4 {
         send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
     }
     wait_for_digest(&s).await;
     let rows = wait_for_events(&s, 2).await;
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].digested_event_count, 2);
+    // Sent across the turn of an hour, each hour rightly stores its share.
+    if hour() == started {
+        assert_eq!(rows[0].digested_event_count, 2);
+    }
     let transactions: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM transactions WHERE project_id = $1")
             .bind(s.project.id)
@@ -439,9 +470,21 @@ async fn a_full_spool_leaves_the_hours_occurrences_to_later_transactions() {
     hand_over(&s, &transaction("PostsController#index", 6)).await;
     pending.remove(s.project.id, waiting);
 
-    send(&s, &new_id(), &transaction("PostsController#index", 6)).await;
+    let later = new_id();
+    send(&s, &later, &transaction("PostsController#index", 6)).await;
     let rows = wait_for_events(&s, 1).await;
     assert_eq!(rows[0].digested_event_count, 1);
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM events WHERE issue_id = $1")
+        .bind(rows[0].id)
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    let data = crate::common::stored_json(&s.db.pool, "events", id).await;
+    assert_eq!(
+        data["occurrence"]["evidence"]["transaction_event_id"],
+        json!(later),
+        "the later transaction's occurrence"
+    );
 }
 
 async fn rule(s: &Setup, alert_type: AlertType, conditions: Value) {
@@ -649,7 +692,7 @@ async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
     let token = crate::common::create_test_token(&s.db.pool).await;
     let request = test::TestRequest::get()
         .uri(&format!(
-            "/api/0/projects/rustrak/{}/issues/?query=issue.category:performance",
+            "/api/0/projects/rustrak/{}/issues/?query=issue.category:db_query",
             s.project.slug
         ))
         .insert_header(crate::common::bearer(&token))
@@ -659,7 +702,7 @@ async fn the_sentry_api_names_the_issue_type_as_sentry_does() {
     let body: Value = test::read_body_json(response).await;
     assert_eq!(body.as_array().unwrap().len(), 1, "{body}");
     assert_eq!(body[0]["issueType"], "performance_n_plus_one_db_queries");
-    assert_eq!(body[0]["issueCategory"], "performance");
+    assert_eq!(body[0]["issueCategory"], "db_query");
     assert_eq!(body[0]["title"], format!("N+1 Query: {AUTHOR_SHAPE}"));
 }
 
